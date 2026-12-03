@@ -23,7 +23,7 @@ const MANUAL = {
       { h: 'No se puede', no: [
         'Apostar más de lo que tenés: el saldo nunca queda negativo.',
         'Pasarle saldo a otro jugador.',
-        'Cambiar tu propio PIN o usuario: lo hace el admin.',
+        'Cambiar tu propio PIN (lo hace el admin) ni tu nombre de usuario (no se puede cambiar).',
         'Retirar una apuesta cuando la ronda ya se cerró.',
         'Jugar dos partidas de truco a la vez (una sala por server).'] },
     ] },
@@ -36,7 +36,7 @@ const MANUAL = {
       { h: 'Cómo se juega una mano', p: [
         'Cada mano tiene hasta 3 bazas. En cada baza cada jugador tira una carta y gana la más alta; quien la gana empieza la siguiente. Gana la mano el equipo que gane 2 bazas.',
         'El "mano" es quien juega primero; va rotando en cada mano.',
-        'Parda (empate de cartas en una baza): si la primera es parda, gana quien gane la segunda; si la segunda también es parda, decide la tercera; si todas son pardas, gana el equipo del mano. Si ganaste la primera y la segunda es parda, ganás la mano.'] },
+        'Parda (empate de cartas en una baza): si la primera es parda, gana quien gane la segunda; si la segunda también es parda, decide la tercera; si todas son pardas, gana el equipo del mano. Si ganaste la primera y la segunda es parda, ganás la mano. Si cada equipo ganó una baza y la tercera es parda, gana quien ganó la primera.'] },
       { h: 'Valor de las cartas (de mayor a menor)', tbl: [
         ['1º', 'Ancho de espada (1 de espada)'], ['2º', 'Ancho de basto (1 de basto)'], ['3º', '7 de espada'], ['4º', '7 de oro'],
         ['5º', 'Todos los 3'], ['6º', 'Todos los 2'], ['7º', '1 de oro y 1 de copa (los "falsos")'], ['8º', 'Todos los 12'],
@@ -49,7 +49,7 @@ const MANUAL = {
       { h: 'Envido', p: [
         'Se juega durante la primera baza, antes de que todos hayan tirado su primera carta. Los cantos son Envido (2 puntos), Real Envido (3) y Falta Envido (los puntos que le faltan al que va ganando para llegar a la meta, mínimo 1).',
         'Subidas permitidas: Envido puede repetirse hasta 2 veces y subirse a Real o Falta; Real solo sube a Falta; Falta no se sube.',
-        'No quiero: quien cantó suma 1 punto si fue un solo canto; si hubo subidas, suma el valor del canto anterior.',
+        'No quiero: quien cantó suma 1 punto si fue un solo canto; si hubo subidas, suma lo que valían, juntos, los cantos anteriores (ej.: Envido + Envido + Real y no quiero: 4 puntos).',
         'Tantos: con dos cartas del mismo palo valen 20 + la suma de ambas (las figuras 10, 11 y 12 valen 0). Si no tenés dos del mismo palo, valés la carta más alta (las figuras valen 0). Se cuentan las cartas originales de la mano aunque ya las hayas tirado.',
         'Gana el equipo con el mejor tanto individual. Si hay empate, gana el primero en orden de juego a partir del mano.'] },
       { h: 'El envido "va primero"', p: [
@@ -77,7 +77,7 @@ const MANUAL = {
         'Empezar con equipos desparejos (1v1, 2v2 o 3v3).',
         'Pasar de 6 jugadores en total.',
         'Unirte con la partida ya empezada, ni salirte a mitad (solo el host puede terminarla).',
-        'Entrar al lobby con apuesta si no tenés saldo para cubrirla: el host no podrá empezar.'] },
+        'Empezar la partida si algún jugador no tiene saldo para cubrir la apuesta.'] },
       { h: 'Glosario', tbl: [
         ['Mano', 'El jugador que abre la baza; rota en cada mano'], ['Baza', 'Una ronda en la que cada uno tira una carta'],
         ['Parda', 'Empate de cartas en una baza'], ['Tanto', 'Los puntos de envido de una mano'], ['Mazo', 'Abandonar la mano'], ['Ancho', 'El 1']] },
@@ -108,7 +108,7 @@ const MANUAL = {
         ['Blackjack tuyo y de la banca', 'Empate']] },
       { h: 'Tiempos', p: ['Tenés 30 segundos por jugada. Si no hacés nada, te plantás solo. Si te quedás sin conexión, pasa lo mismo.'] },
       { h: 'Se puede', ok: [
-        'Apostar de 10 en 10 sumando fichas hasta 100.000 por mano.',
+        'Apostar sumando fichas (10, 50, 100, 500 y 1K) hasta 100.000 por mano.',
         'Sentarte en cualquier momento: si la ronda ya empezó, esperás a la próxima.',
         'Doblar con 2 cartas si tenés saldo.',
         'Levantarte de la mesa entre rondas (se devuelve la apuesta si todavía no repartieron).',
@@ -118,7 +118,7 @@ const MANUAL = {
         'Doblar con más de 2 cartas.',
         'Cambiar la apuesta una vez repartido.',
         'Levantarte en medio de tu mano.',
-        'Apostar más de tu saldo ni más de 100.000 por mano.',
+        'Apostar más de tu saldo ni más de 100.000 por mano (al doblar, la apuesta de esa mano puede llegar a 200.000).',
         'Pedir carta fuera de tu turno.'] },
     ] },
 
@@ -174,23 +174,23 @@ const MANUAL = {
       { h: 'Cómo es la partida', p: [
         'El host elige cuántas rondas se juegan (1, 2 o 3): en cada ronda todos dibujan una vez.',
         '1) Elección: el que dibuja ve 3 palabras y elige una (15 segundos; si no elige, se toma la primera).',
-        '2) Dibujo: 75 segundos. Los demás ven el dibujo en vivo y la palabra como guiones (uno por letra). A los 40% y 70% del tiempo se revela una letra como pista.',
+        '2) Dibujo: 75 segundos. Los demás ven el dibujo en vivo y la palabra como guiones (uno por letra). A los 40% y 70% del tiempo se revela una letra como pista (en palabras muy cortas, la segunda pista puede no aparecer).',
         '3) Fin del turno: termina cuando todos adivinaron o se acaba el tiempo. Se muestra la palabra y los puntos de ese turno.',
         'Después de 6 segundos arranca el siguiente turno con otro dibujante.'] },
       { h: 'Puntos', tbl: [
         ['Adivinar', '100 puntos + hasta 150 más según el tiempo que quedaba (cuanto antes, más)'],
         ['Ser el primero en adivinar', '+25 puntos'],
-        ['Dibujar', '40 puntos + hasta 30 más por cada jugador que acierte (según el tiempo)'],
+        ['Dibujar', 'Por cada jugador que acierta: 40 puntos + hasta 30 más según el tiempo que quedaba'],
         ['Nadie adivina', 'Nadie suma en ese turno']] },
       { h: 'Cómo se adivina', p: [
         'Escribí tu respuesta y mandala. No importan las mayúsculas, los acentos ni los espacios de más.',
-        'La palabra tiene que ser exacta. Si te falta o sobra una letra en palabras de 5 o más letras, te aparece "🔥 ¡Casi!" (solo lo ves vos).',
+        'La palabra tiene que ser exacta. Si tu respuesta difiere en una sola letra (falta, sobra o está cambiada) en palabras de 5 o más letras, te aparece "🔥 ¡Casi!" (solo lo ves vos).',
         'Los intentos incorrectos los ven todos en el chat, así que sirven de pista.',
         'Cuando acertás, tu respuesta no se muestra en el chat para no spoilear a los demás.'] },
       { h: 'Herramientas del dibujante', tbl: [
         ['Colores', '9 colores para elegir'], ['Grosor', '3 tamaños de trazo'], ['🧽 Goma', 'Borra pintando con el color del papel'],
         ['↶ Deshacer', 'Quita el último trazo'], ['🗑 Borrar', 'Limpia toda la pizarra']] },
-      { h: 'Apuesta', p: ['El host puede fijar una apuesta por jugador. Se descuenta al empezar y el pozo completo es para quien termine con más puntos (si hay empate, se reparte en partes iguales). Si el host cancela la partida antes de terminar, se devuelven las apuestas.'] },
+      { h: 'Apuesta', p: ['El host puede fijar una apuesta por jugador. Se descuenta al empezar y el pozo completo es para quien termine con más puntos (si hay empate, se reparte en partes iguales y, si no divide exacto, el resto va al primero). Si el host cancela la partida antes de terminar, se devuelven las apuestas.'] },
       { h: 'Se puede', ok: [
         'Dibujar lo que quieras: formas, símbolos, flechas, cosas relacionadas.',
         'Escribir intentos todas las veces que quieras hasta acertar.',
