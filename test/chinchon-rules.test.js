@@ -1,0 +1,640 @@
+// Reglas del Chinchón: combinaciones (escaleras con salto 7→10, tercias, cuartetas), mejor distribución, puntos,
+// chinchón, condición de cierre, turnos, permisos, apuestas (pozo/devolución), privacidad de manos, tiempos,
+// eliminación a los 100 y una partida completa contra `node server.js`.
+process.env.CHINCHON_TURN_MS = '400';    // 45 s en producción
+process.env.CHINCHON_BOT_MS = '40';      // 1,3 s
+process.env.CHINCHON_REVEAL_MS = '500';  // 14 s
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { beforeEach } = test;
+const { inProcessDb, rigRandom, shuffleSeq, startServer, until, sleep } = require('./helpers');
+
+const db = inProcessDb('ch-unit');
+const C = require('../games/chinchon');
+const ch = C(db);
+const rnd = rigRandom();
+const { bestMelds, cards, isChinchon, closeOptions } = C;
+const ids = (cs) => cs.map((c) => c.id);
+const meldIds = (str) => bestMelds(cards(str)).melds.map((m) => m.t + ':' + ids(m.cards).join(','));
+
+// ================================================================ lógica pura
+test('escaleras: siguen el orden 1-7, 10, 11, 12 (el 7 va seguido del 10; no hay 8 ni 9)', () => {
+  assert.deepEqual(meldIds('7e 10e 11e'), ['run:7e,10e,11e']);
+  assert.deepEqual(meldIds('6o 7o 10o'), ['run:6o,7o,10o']);
+  assert.deepEqual(meldIds('10b 11b 12b'), ['run:10b,11b,12b']);
+  assert.deepEqual(meldIds('4c 5c 6c 7c 10c 11c 12c'), ['run:4c,5c,6c,7c,10c,11c,12c']);
+  // sin comodín de vuelta: el 12 no sigue al 1 ni el 1 al 12
+  assert.deepEqual(meldIds('11e 12e 1e'), []);
+  assert.deepEqual(meldIds('12e 1e 2e'), []);
+  // el 7 no sigue al 6 si falta el 7, ni "10 sigue al 6"
+  assert.deepEqual(meldIds('5e 6e 10e'), []);
+  // 3 cartas no consecutivas no son escalera
+  assert.deepEqual(meldIds('1e 2e 4e'), []);
+});
+
+test('escaleras: tienen que ser del mismo palo y de al menos 3 cartas', () => {
+  assert.deepEqual(meldIds('3e 4o 5c'), []);
+  assert.deepEqual(meldIds('3e 4e 5o'), []);
+  assert.deepEqual(meldIds('3e 4e'), []);
+  assert.deepEqual(meldIds('3e 4e 5e'), ['run:3e,4e,5e']);
+});
+
+test('tercias y cuartetas: 3 o 4 cartas del mismo número y distinto palo', () => {
+  assert.deepEqual(meldIds('5e 5o 5c'), ['set:5e,5b,5o,5c'.replace('5b,', '')]);
+  assert.deepEqual(meldIds('12e 12b 12o 12c'), ['set:12e,12b,12o,12c']);
+  assert.deepEqual(meldIds('5e 5o'), []);
+  assert.deepEqual(meldIds('5e 6o 7c'), []);
+});
+
+test('una carta pertenece a una sola combinación (y se elige la distribución que deja menos puntos)', () => {
+  // 3e sirve para la escalera 3-4-5 de espada o para la tercia de 3, pero no para las dos
+  const r = bestMelds(cards('3e 4e 5e 3o 3c'));
+  assert.equal(r.melds.length, 1);
+  assert.equal(r.pts, 6);              // escalera 3-4-5 y quedan 3o + 3c
+  assert.equal(r.melds[0].t, 'run');
+  const r2 = bestMelds(cards('3e 4e 5e 3o 3c 3b'));
+  assert.equal(r2.pts, 0 + 0 + 0);     // run 3e-4e-5e y tercia 3o-3c-3b: todas combinadas
+  assert.equal(r2.all, true);
+  // con 4 treses y una escalera que usa uno de ellos, conviene la escalera + tercia, no la cuarteta
+  const r3 = bestMelds(cards('3e 3o 3c 3b 4e 5e 1o 12c'));
+  assert.equal(r3.pts, 11);
+  assert.deepEqual(r3.melds.map((m) => m.t).sort(), ['run', 'set']);
+  const usadas = r3.melds.flatMap((m) => ids(m.cards));
+  assert.equal(new Set(usadas).size, usadas.length, 'ninguna carta repetida entre combinaciones');
+});
+
+test('puntos de cartas sueltas: 1 a 7 su número; 10, 11 y 12 valen 10', () => {
+  for (const n of [1, 2, 3, 4, 5, 6, 7]) assert.equal(C.cardPoints(C.parse(n + 'e')), n);
+  for (const n of [10, 11, 12]) assert.equal(C.cardPoints(C.parse(n + 'o')), 10);
+  assert.equal(bestMelds(cards('1e 4o 7c 10b 12e 2c 6b')).pts, 1 + 4 + 7 + 10 + 10 + 2 + 6);
+  assert.equal(C.newDeck().length, 40, 'baraja de 40 cartas');
+  assert.equal(C.newDeck().filter((c) => c.n === 8 || c.n === 9).length, 0, 'sin 8 ni 9');
+});
+
+test('mejor distribución: minimiza los puntos sueltos', () => {
+  assert.equal(bestMelds(cards('7e 10e 11e 3o 3c 3b 12c')).pts, 10);
+  // dos tercias posibles (7 y 10): la mejor deja suelto lo más barato
+  const r = bestMelds(cards('7e 7o 7c 10e 10o 10c 1b'));
+  assert.equal(r.pts, 1);
+  assert.equal(r.melds.length, 2);
+  // escalera larga vs. escalera + tercia con una carta compartida
+  assert.equal(bestMelds(cards('4e 5e 6e 7e 4o 4c 12o')).pts, 10);
+});
+
+test('chinchón: escalera de las 7 cartas del mismo palo', () => {
+  assert.equal(isChinchon(cards('1e 2e 3e 4e 5e 6e 7e')), true);
+  assert.equal(isChinchon(cards('4o 5o 6o 7o 10o 11o 12o')), true);
+  assert.equal(isChinchon(cards('3b 4b 5b 6b 7b 10b 11b')), true);
+  assert.equal(isChinchon(cards('1e 2e 3e 4e 5e 6e 10e')), false, 'salta del 6 al 10');
+  assert.equal(isChinchon(cards('1e 2e 3e 4e 5e 6e 7o')), false, 'otro palo');
+  assert.equal(isChinchon(cards('1e 2e 3e 4e 5e 6e')), false, 'faltan cartas');
+});
+
+test('opciones de cierre: con 8 cartas, cada descarte deja X puntos; se cierra con 5 o menos', () => {
+  const hand = cards('1e 2e 3e 4o 4c 4b 5o 12o');
+  const o = closeOptions(hand, null);
+  assert.deepEqual(o['12o'], { p: 5, close: true, all: false, chin: false });
+  assert.equal(o['5o'].p, 10);
+  assert.equal(o['5o'].close, false);
+  const nope = closeOptions(cards('1e 2e 3e 4o 4c 4b 6o 12o'), null);
+  assert.equal(nope['12o'].p, 6);
+  assert.equal(nope['12o'].close, false, '6 puntos sueltos no alcanzan');
+  const all = closeOptions(cards('1e 2e 3e 4o 4c 4b 12o 12c'), null);
+  assert.equal(all['12o'].p, 10, 'el 12c y el 12o no combinan solos');
+  const ten = closeOptions(cards('1e 2e 3e 4o 4c 4b 5b 5e'), null);
+  assert.equal(ten['5e'].p, 5);
+  const alldone = closeOptions(cards('1e 2e 3e 4o 4c 4b 12o 7c'.replace('12o 7c', '4e 12c')), null);
+  assert.equal(alldone['12c'].all, true, 'con todo combinado se cierra con −10');
+  assert.equal(closeOptions(hand, '12o')['12o'], null, 'la carta recién tomada del descarte no se puede soltar');
+});
+
+test('eliminación: se supera 100 (100 justo sigue); gana el último; si caen todos a la vez, el de menor puntaje', () => {
+  assert.equal(C.eliminated(100), false);
+  assert.equal(C.eliminated(101), true);
+  const P = (score, out) => ({ score, out });
+  assert.equal(C.outcome([P(50, false), P(60, false), P(120, true)]), null);
+  assert.deepEqual(C.outcome([P(50, false), P(130, true)]), { idx: [0], reason: 'last' });
+  assert.deepEqual(C.outcome([P(104, true), P(130, true)]), { idx: [0], reason: 'lowest' });
+  assert.deepEqual(C.outcome([P(104, true), P(104, true), P(130, true)]), { idx: [0, 1], reason: 'lowest' });
+});
+
+// ================================================================ partida en el mismo proceso (mazo arreglado)
+const usuarios = [];
+let nUser = 0;
+function user(saldo = 1000) {
+  const u = db.login('Ch' + String(nUser++).padStart(3, '0'), '1234').user;
+  db.credit(u, saldo - u.balance, 'test');
+  usuarios.push(u);
+  return u;
+}
+const act = (u, a, x = {}) => ch.act(u.token, { a, ...x });
+const V = (u) => ch.view(u.token);
+const handOf = (u) => V(u).hand.map((c) => c.id);
+
+function limpiar() {
+  const host = usuarios.find((u) => V(u).joined && V(u).host);
+  if (host) { act(host, 'reset'); act(host, 'bet', { amount: 0 }); }
+  for (const u of usuarios) act(u, 'leave');
+  rnd.queue.length = 0;
+}
+beforeEach(limpiar);
+test.after(() => { limpiar(); rnd.restore(); });
+
+// Fija el reparto: hands[i] = cartas del asiento i (en orden de reparto); primero reparte `first`. Después va el descarte y las robadas del mazo.
+function rig({ hands, top, draws = [], first = 0 }) {
+  const n = hands.length, order = [];
+  for (let k = 0; k < 7; k++) for (let j = 0; j < n; j++) order.push(hands[(first + j) % n][k]);
+  order.push(top, ...draws);
+  assert.equal(new Set(order).size, order.length, 'cartas repetidas en el reparto');
+  const rest = C.newDeck().filter((c) => !order.includes(c.id));
+  const target = [...rest, ...order.slice().reverse().map((id) => C.parse(id))]; // se roba desde el final
+  rnd.queue.length = 0;
+  rnd.queue.push(...shuffleSeq(C.newDeck(), target, (c) => c.id));
+}
+const H = (s) => s.split(' ');
+
+// n humanos sentados; el primero es host
+function mesa(n, { bet = 0, bots = 0, saldo = 1000 } = {}) {
+  const us = Array.from({ length: n }, () => user(saldo));
+  for (const u of us) assert.equal(act(u, 'join'), null);
+  assert.equal(act(us[0], 'bet', { amount: bet }), null);
+  assert.equal(act(us[0], 'bots', { n: bots }), null);
+  return us;
+}
+const HAND_CIERRE5 = H('1e 2e 3e 4o 4c 4b 5o');   // combinado salvo 5o (5 puntos)
+const HAND_CIERRE6 = H('1e 2e 3e 4o 4c 4b 6o');   // queda 6 suelto: no se puede cerrar
+const HAND_TODO = H('3e 4e 5e 6e 7o 7c 7b');       // escalera 3-6 de espada + tercia de 7: todo combinado
+const HAND_SUELTO = H('10e 11b 12o 10b 11o 12e 6c'); // ninguna combinación: 66 puntos sueltos
+const HAND_CHIN = H('1o 2o 3o 4o 5o 6o 7o');
+const HAND_TERCERA = H('1c 2c 3c 5c 7c 12b 4e');
+
+test('lobby: solo el host cambia apuesta/bots, empieza y cancela; límites de bots y de mesa; mínimo 2 jugadores', () => {
+  const [a, b] = [user(), user()];
+  act(a, 'join'); act(b, 'join');
+  assert.equal(V(a).host, true);
+  assert.equal(V(b).host, false);
+  assert.equal(act(b, 'bet', { amount: 10 }), 'Solo el host en el lobby');
+  assert.equal(act(b, 'bots', { n: 1 }), 'Solo el host en el lobby');
+  assert.equal(act(b, 'start'), 'Solo el host en el lobby');
+  assert.equal(act(b, 'reset'), 'Solo el host');
+  for (const amount of [-1, 100001, 'abc', NaN]) assert.equal(act(a, 'bet', { amount }), 'Apuesta inválida', String(amount));
+  assert.equal(act(a, 'bots', { n: 3 }), 'Bots: de 0 a 2', '2 humanos + bots = 4 como máximo');
+  assert.equal(act(a, 'bots', { n: -1 }), 'Bots: de 0 a 2');
+  assert.equal(act(a, 'bots', { n: 2 }), null);
+  assert.equal(V(a).bots, 2);
+  const c = user(); act(c, 'join');
+  assert.equal(V(a).bots, 1, 'al entrar un humano se achican los bots para no pasar de 4');
+  const d = user(); act(d, 'join');
+  assert.equal(V(a).bots, 0);
+  assert.equal(act(user(), 'join'), 'Mesa llena (máx 4)');
+  assert.equal(act(user(), 'start'), 'Solo el host en el lobby', 'quien no está sentado no empieza');
+});
+
+test('lobby: hace falta al menos 2 jugadores (humanos + bots) y saldo para la apuesta', () => {
+  const [a] = mesa(1);
+  assert.equal(act(a, 'start'), 'Se necesitan al menos 2 jugadores (sumá un bot)');
+  const pobre = user(5);
+  act(pobre, 'join');
+  act(a, 'bet', { amount: 50 });
+  assert.match(act(a, 'start'), /no tiene saldo para la apuesta/);
+  assert.equal(V(a).phase, 'lobby');
+  assert.equal(pobre.balance, 5, 'no se le descontó nada');
+  assert.equal(a.balance, 1000);
+});
+
+test('reparto: 7 cartas a cada uno, 1 al descarte y el resto en el mazo; empieza el host', () => {
+  const [a, b] = mesa(2);
+  assert.equal(act(a, 'start'), null);
+  assert.equal(V(a).phase, 'play');
+  assert.equal(V(a).hand.length, 7);
+  assert.equal(V(b).hand.length, 7);
+  assert.equal(V(a).players[1].n, 7);
+  assert.equal(V(a).deck, 40 - 14 - 1);
+  assert.equal(V(a).pile, 1);
+  assert.ok(V(a).top);
+  assert.equal(V(a).turn, 0);
+  const todas = [...handOf(a), ...handOf(b), V(a).top.id];
+  assert.equal(new Set(todas).size, 15, 'ninguna carta repetida');
+});
+
+test('no se puede entrar ni salir con la partida en curso; solo el host cancela', () => {
+  const [a, b] = mesa(2);
+  const c = user();
+  act(a, 'start');
+  assert.equal(act(c, 'join'), 'Partida en curso');
+  assert.equal(act(b, 'leave'), 'Partida en curso');
+  assert.equal(act(a, 'leave'), 'Partida en curso');
+  assert.equal(act(b, 'reset'), 'Solo el host');
+  assert.equal(act(a, 'bet', { amount: 10 }), 'Solo el host en el lobby');
+  assert.equal(act(a, 'bots', { n: 0 }), 'Solo el host en el lobby');
+  assert.equal(act(a, 'start'), 'Solo el host en el lobby');
+  assert.equal(act(c, 'draw', { from: 'deck' }), 'No estás en la partida');
+  assert.equal(act(c, 'discard', { card: '1e' }), 'No estás en la partida');
+  assert.equal(act(a, 'reset'), null);
+  assert.equal(V(a).phase, 'lobby');
+});
+
+test('turnos: robar antes de descartar, un solo robo, solo en tu turno, solo cartas de tu mano', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE6, HAND_SUELTO], top: '2o', draws: ['7b', '12c'] });
+  act(a, 'start');
+  assert.deepEqual(handOf(a).slice().sort(), HAND_CIERRE6.slice().sort());
+  assert.equal(act(b, 'draw', { from: 'deck' }), 'No es tu turno');
+  assert.equal(act(b, 'discard', { card: '10e' }), 'No es tu turno');
+  assert.equal(act(a, 'discard', { card: '1e' }), 'Primero robá una carta');
+  assert.equal(act(a, 'close', { card: '1e' }), 'Primero robá una carta');
+  assert.equal(act(a, 'draw', { from: 'otro' }), 'Elegí mazo o descarte');
+  assert.equal(act(a, 'draw', { from: 'deck' }), null);
+  assert.equal(V(a).hand.length, 8);
+  assert.equal(V(a).hand.at(-1).id, '7b', 'robó la primera carta del mazo');
+  assert.equal(V(b).players[0].n, 8, 'el otro ve que tenés 8, no cuáles');
+  assert.equal(act(a, 'draw', { from: 'deck' }), 'Ya robaste: ahora descartá');
+  assert.equal(act(a, 'draw', { from: 'discard' }), 'Ya robaste: ahora descartá');
+  assert.equal(act(a, 'discard', { card: '10e' }), 'Esa carta no está en tu mano');
+  assert.equal(act(a, 'discard', { card: 'zz' }), 'Esa carta no está en tu mano');
+  assert.equal(act(a, 'discard', { card: '7b' }), null);
+  assert.equal(V(a).turn, 1);
+  assert.equal(V(a).top.id, '7b');
+  assert.equal(V(a).hand.length, 7);
+  assert.equal(act(a, 'draw', { from: 'deck' }), 'No es tu turno');
+  assert.equal(act(b, 'draw', { from: 'discard' }), null, 'b toma el 7b del descarte');
+  assert.equal(V(b).hand.length, 8);
+  assert.ok(handOf(b).includes('7b'));
+  assert.equal(V(b).pile, 1, 'quedó la carta de debajo (el 2o inicial)');
+  assert.equal(V(b).top.id, '2o');
+});
+
+test('no se puede descartar ni cerrar con la carta que se acaba de tomar del descarte', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE5, HAND_SUELTO], top: '12c' });
+  act(a, 'start');
+  assert.equal(act(a, 'draw', { from: 'discard' }), null);
+  assert.equal(V(a).lastTaken, '12c');
+  assert.equal(V(a).disc['12c'], null, 'la vista lo marca como no descartable');
+  assert.equal(act(a, 'discard', { card: '12c' }), 'No podés descartar la carta que tomaste del descarte');
+  assert.equal(act(a, 'close', { card: '12c' }), 'No podés descartar la carta que tomaste del descarte');
+  assert.equal(act(a, 'discard', { card: '5o' }), null, 'cualquier otra sí');
+  assert.equal(V(b).turn, 1);
+});
+
+test('si se acaba el mazo se mezcla el descarte (menos la carta de arriba): no se pierde ni se repite ninguna carta', () => {
+  const [a, b] = mesa(2);
+  act(a, 'start');
+  const total = () => V(a).hand.length + V(b).hand.length + V(a).deck + V(a).pile;
+  let mezclo = false;
+  for (let i = 0; i < 40; i++) {
+    const u = V(a).turn === 0 ? a : b;
+    const antes = V(a).deck;
+    assert.equal(act(u, 'draw', { from: 'deck' }), null, 'robo ' + i);
+    if (antes === 0) mezclo = true;
+    assert.equal(act(u, 'discard', { card: V(u).hand.at(-1).id }), null);
+    assert.equal(total(), 40, 'total de cartas en juego');
+  }
+  assert.ok(mezclo, 'el mazo llegó a 0 y se rehízo con el descarte');
+  assert.ok(V(a).deck > 0);
+  const todas = [...handOf(a), ...handOf(b)];
+  assert.equal(new Set(todas).size, 14);
+});
+
+test('cerrar: con 6 o más sueltos el server lo rechaza; con 5 o menos se puede y se cuentan los puntos de todos', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE6, HAND_SUELTO], top: '2o', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  assert.match(act(a, 'close', { card: '12c' }), /sumar 5 o menos \(te quedarían 6\)/);
+  assert.equal(V(a).phase, 'play', 'sigue la mano');
+  assert.equal(V(a).hand.length, 8);
+  assert.equal(V(a).disc['12c'].close, false);
+  limpiar();
+  const [c, d] = mesa(2);
+  rig({ hands: [HAND_CIERRE5, HAND_SUELTO], top: '2o', draws: ['12c'] });
+  act(c, 'start'); act(c, 'draw', { from: 'deck' });
+  assert.equal(V(c).disc['12c'].close, true);
+  assert.equal(act(c, 'close', { card: '12c' }), null);
+  assert.equal(V(c).phase, 'reveal');
+  const r = V(d).result;
+  assert.equal(r.closer, 0);
+  assert.equal(r.rows.find((x) => x.i === 0).delta, 5, 'el que cierra suma lo suyo');
+  assert.equal(r.rows.find((x) => x.i === 1).delta, 66, 'el rival suma sus cartas sueltas');
+  assert.equal(V(c).players[0].score, 5);
+  assert.equal(V(c).players[1].score, 66);
+  assert.deepEqual(V(c).hands, [{ n: 1, closer: 0, chin: false, d: [5, 66] }], 'tabla de puntajes por mano');
+  assert.equal(act(d, 'draw', { from: 'deck' }), 'No hay una mano en juego');
+});
+
+test('cerrar con las 7 cartas combinadas vale −10 (el puntaje queda negativo) y el rival suma lo suyo', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_TODO, HAND_SUELTO], top: '2o', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  assert.deepEqual(V(a).disc['12c'], { p: 0, close: true, all: true, chin: false });
+  assert.equal(V(a).sug, '12c');
+  assert.equal(act(a, 'close', { card: '12c' }), null);
+  assert.equal(V(a).players[0].score, -10);
+  assert.equal(V(a).players[1].score, 66);
+  assert.equal(V(b).result.rows[0].delta, -10);
+  assert.deepEqual(V(b).result.rows[0].melds.map((m) => m.t).sort(), ['run', 'set']);
+  assert.deepEqual(V(b).result.rows[0].loose, []);
+});
+
+test('chinchón: cerrar con las 7 cartas de una escalera gana la partida al instante', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CHIN, HAND_SUELTO], top: '2e', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  assert.equal(V(a).disc['12c'].chin, true);
+  assert.equal(act(a, 'close', { card: '12c' }), null);
+  assert.equal(V(a).phase, 'over');
+  assert.equal(V(a).final.reason, 'chinchon');
+  assert.deepEqual(V(a).final.winners, [V(a).players[0].name]);
+  assert.equal(V(a).result.chin, true);
+  assert.equal(V(b).players[1].score, 0, 'no se suman puntos: la partida terminó');
+  assert.equal(act(b, 'draw', { from: 'deck' }), 'No hay una mano en juego');
+});
+
+test('eliminación: quien supera 100 queda afuera y gana el último; la mano siguiente arranca el que sigue al que reparte', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE5, HAND_SUELTO], top: '2o', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  assert.equal(act(a, 'close', { card: '12c' }), null);
+  assert.equal(V(a).phase, 'reveal');
+  assert.equal(V(a).handNo, 1);
+  // mano 2: reparte el primer asiento, arranca el segundo (b)
+  rig({ hands: [H('1b 2b 3b 5o 5c 5e 2o'), HAND_SUELTO], top: '6e', draws: ['6b', '7e'], first: 1 });
+  act(a, 'ready');
+  assert.equal(V(a).phase, 'reveal', 'espera al otro');
+  act(b, 'ready');
+  assert.equal(V(a).phase, 'play');
+  assert.equal(V(a).handNo, 2);
+  assert.equal(V(a).turn, 1);
+  assert.equal(V(a).players[0].dealer, true);
+  assert.equal(act(b, 'draw', { from: 'deck' }), null);
+  assert.equal(act(b, 'discard', { card: '6b' }), null);
+  assert.equal(act(a, 'draw', { from: 'deck' }), null);
+  assert.equal(act(a, 'close', { card: '7e' }), null);
+  assert.equal(V(a).players[0].score, 5 + 2);
+  assert.equal(V(a).players[1].score, 66 + 66);
+  assert.equal(V(a).players[1].out, true);
+  assert.equal(V(a).phase, 'over');
+  assert.equal(V(a).final.reason, 'last');
+  assert.deepEqual(V(a).final.idx, [0]);
+  assert.equal(V(a).hands.length, 2);
+});
+
+test('entre manos: sin que nadie apriete "seguir" la mano nueva arranca sola (CHINCHON_REVEAL_MS)', async () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE5, HAND_SUELTO], top: '2o', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' }); act(a, 'close', { card: '12c' });
+  assert.equal(V(a).phase, 'reveal');
+  assert.ok(V(a).left > 0);
+  await until(() => V(a).phase === 'play', 'mano nueva');
+  assert.equal(V(a).handNo, 2);
+  assert.equal(V(a).hand.length, 7);
+  assert.equal(V(a).players[0].score, 5, 'el puntaje se conserva');
+});
+
+test('tiempo: si un humano no juega, el server roba del mazo y suelta la carta suelta de mayor valor', async () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [H('3e 4e 5e 6e 7o 7c 12c'), HAND_SUELTO], top: '2o', draws: ['7b', '1b', '1c'] });
+  act(a, 'start');
+  assert.ok(V(a).left > 0 && V(a).left <= 400);
+  await until(() => V(a).turn === 1, 'timeout del primero');
+  assert.equal(V(a).top.id, '12c', 'soltó el 12c (suelto de más valor: 10), no el 7b');
+  assert.ok(handOf(a).includes('7b'), 'robó del mazo (el 7b) y se lo quedó');
+  assert.equal(V(a).hand.length, 7);
+  assert.equal(V(a).pile, 2);
+  assert.ok(V(a).log.some((t) => /se quedó sin tiempo/.test(t)));
+  await until(() => V(a).turn === 0, 'timeout del segundo');
+  assert.equal(V(a).phase, 'play', 'el reloj nunca cierra la mano');
+});
+
+test('el timeout no suelta la carta tomada del descarte y nunca cierra aunque se pueda', async () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE5, HAND_SUELTO], top: '12c' });
+  act(a, 'start');
+  assert.equal(act(a, 'draw', { from: 'discard' }), null);
+  await until(() => V(a).turn === 1, 'timeout');
+  assert.notEqual(V(a).top.id, '12c', 'no soltó la que tomó');
+  assert.equal(V(a).phase, 'play', 'aunque podía cerrar, no cierra solo');
+  assert.equal(V(a).hands.length, 0);
+});
+
+test('privacidad: la vista nunca trae manos ajenas ni el mazo; al cerrar se revelan las manos de todos', () => {
+  const [a, b, c] = mesa(3);
+  const manos = [HAND_CIERRE5, HAND_SUELTO, HAND_TERCERA];
+  rig({ hands: manos, top: '2o', draws: ['12c'] });
+  act(a, 'start');
+  const us = [a, b, c];
+  us.forEach((yo, i) => {
+    const s = JSON.stringify(V(yo));
+    manos.forEach((mano, j) => { if (i !== j) for (const id of mano) assert.ok(!s.includes(`"id":"${id}"`), `${id} no debe viajar a otro jugador`); });
+    assert.equal(V(yo).result, null);
+    assert.equal(typeof V(yo).deck, 'number', 'del mazo solo la cantidad');
+    assert.deepEqual(handOf(yo).slice().sort(), manos[i].slice().sort());
+    assert.equal(V(yo).players.every((p) => typeof p.n === 'number' && !p.hand), true);
+  });
+  act(a, 'draw', { from: 'deck' });
+  assert.equal(V(b).players[0].n, 8);
+  assert.ok(!JSON.stringify(V(b)).includes('"id":"12c"'), 'la carta robada del mazo no se ve');
+  assert.equal(V(b).disc, undefined, 'las opciones de cierre son solo de quien juega');
+  assert.equal(V(c).sug, undefined);
+  assert.equal(act(a, 'close', { card: '12c' }), null);
+  us.forEach((u) => {
+    const r = V(u).result;
+    assert.equal(r.rows.length, 3);
+    manos.forEach((mano, i) => assert.deepEqual(r.rows[i].cards.map((x) => x.id).sort(), mano.slice().sort()));
+  });
+});
+
+test('un espectador sin sentarse no ve manos y no puede jugar', () => {
+  const [a, b] = mesa(2);
+  const x = user();
+  act(a, 'start');
+  const v = V(x);
+  assert.equal(v.joined, false);
+  assert.equal(v.hand, undefined);
+  assert.equal(act(x, 'ready'), 'No estás en la partida');
+  assert.equal(act(x, 'draw', { from: 'deck' }), 'No estás en la partida');
+});
+
+test('apuesta: cada humano pone su monto, el pozo es apuesta × total y se lo lleva el ganador', () => {
+  const [a, b, c] = mesa(3, { bet: 100 });
+  rig({ hands: [HAND_CHIN, HAND_SUELTO, HAND_TERCERA], top: '2e', draws: ['12c'] });
+  assert.equal(act(a, 'start'), null);
+  for (const u of [a, b, c]) assert.equal(u.balance, 900);
+  assert.equal(V(a).pot, 300);
+  act(a, 'draw', { from: 'deck' });
+  assert.equal(act(a, 'close', { card: '12c' }), null);
+  assert.equal(V(a).final.payout, 300);
+  assert.equal(V(a).final.pot, 300);
+  assert.equal(a.balance, 1200);
+  assert.equal(b.balance, 900);
+  assert.equal(c.balance, 900);
+});
+
+test('apuesta con bots: la casa pone la parte de los bots; el pozo cuenta a todos los jugadores', () => {
+  const [a] = mesa(1, { bet: 100, bots: 1 });
+  rig({ hands: [HAND_CHIN, HAND_SUELTO], top: '2e', draws: ['12c'] });
+  assert.equal(act(a, 'start'), null);
+  assert.equal(a.balance, 900, 'solo el humano paga');
+  assert.equal(V(a).pot, 200);
+  assert.equal(V(a).players.length, 2);
+  assert.equal(V(a).players[1].bot, true);
+  act(a, 'draw', { from: 'deck' }); act(a, 'close', { card: '12c' });
+  assert.equal(a.balance, 1100, 'gana el pozo de 200: ganancia neta 100');
+});
+
+test('apuesta: si gana un bot se la queda la casa', async () => {
+  const [a] = mesa(1, { bet: 100, bots: 1 });
+  rig({ hands: [HAND_SUELTO, HAND_CHIN], top: '2e', draws: ['7b', '12c'] }); // el bot tiene chinchón y roba después del humano
+  act(a, 'start');
+  assert.equal(a.balance, 900);
+  act(a, 'draw', { from: 'deck' }); act(a, 'discard', { card: '7b' });
+  await until(() => V(a).phase === 'over', 'el bot cierra con chinchón');
+  assert.equal(V(a).final.reason, 'chinchon');
+  assert.equal(V(a).final.winners[0], V(a).players[1].name);
+  assert.equal(V(a).final.payout, 0, 'el humano no cobra');
+  assert.equal(a.balance, 900, 'perdió su apuesta; el pozo queda en la casa');
+});
+
+test('apuesta: si el host cancela a medias se devuelve todo (una sola vez); terminada la partida no se devuelve', () => {
+  const [b, c] = mesa(2, { bet: 50 });
+  assert.equal(act(b, 'start'), null);
+  assert.equal(b.balance, 950);
+  assert.equal(c.balance, 950);
+  act(b, 'draw', { from: 'deck' });
+  assert.equal(act(c, 'reset'), 'Solo el host');
+  assert.equal(act(b, 'reset'), null);
+  assert.equal(b.balance, 1000);
+  assert.equal(c.balance, 1000);
+  assert.equal(V(b).phase, 'lobby');
+  assert.equal(act(b, 'reset'), null, 'cancelar de nuevo no devuelve dos veces');
+  assert.equal(b.balance, 1000);
+  // partida terminada: el pozo ya se pagó, resetear no devuelve nada
+  rig({ hands: [HAND_CHIN, HAND_SUELTO], top: '2e', draws: ['12c'] });
+  act(b, 'start'); act(b, 'draw', { from: 'deck' }); act(b, 'close', { card: '12c' });
+  assert.equal(b.balance, 1050);
+  assert.equal(c.balance, 950);
+  assert.equal(act(b, 'leave'), null, 'terminada la partida se puede salir');
+  assert.equal(V(c).host, true, 'el host pasa al siguiente');
+  assert.equal(act(c, 'reset'), null);
+  assert.equal(c.balance, 950, 'resetear una partida ya cobrada no devuelve nada');
+});
+
+test('apuesta: el saldo nunca queda negativo', () => {
+  const [a, b] = mesa(2, { bet: 100, saldo: 100 });
+  assert.equal(act(a, 'start'), null);
+  assert.equal(a.balance, 0);
+  assert.equal(b.balance, 0);
+  assert.equal(db.credit(a, -1, 'x'), false, 'no se puede ir por debajo de cero');
+  assert.equal(a.balance, 0);
+  limpiar();
+  const [c, d] = mesa(2, { bet: 100, saldo: 100 });
+  d.balance -= 1; // alguien gastó plata entre el lobby y el inicio
+  assert.match(act(c, 'start'), /no tiene saldo/);
+  assert.equal(c.balance, 100);
+});
+
+test('bots: toman el descarte si les arma una combinación y juegan solos hasta el final de la partida', async () => {
+  const [a] = mesa(1, { bots: 1 });
+  rig({ hands: [H('1b 2b 4b 10c 11c 7e 3c'), H('4o 5o 1c 10b 12c 7b 2e')], top: '12e', draws: ['3o', '6c'] });
+  act(a, 'start');
+  act(a, 'draw', { from: 'deck' });
+  assert.equal(act(a, 'discard', { card: '3o' }), null);
+  await until(() => V(a).turn === 0 || V(a).phase !== 'play', 'turno del bot');
+  assert.ok(V(a).log.some((t) => /Tano tomó el 3 de oro/.test(t)), 'el bot tomó el 3 de oro del descarte: ' + V(a).log);
+  assert.ok(V(a).log.some((t) => /Tano descartó/.test(t)));
+  assert.equal(V(a).hands.length, 0);
+  // una partida entera contra un bot, con el humano jugando al instante
+  limpiar();
+  const [b] = mesa(1, { bots: 1 });
+  act(b, 'start');
+  await until(() => {
+    const w = V(b);
+    if (w.phase === 'play' && w.turn === 0 && !w.drawn) act(b, 'draw', { from: 'deck' });
+    const x = V(b);
+    if (x.phase === 'play' && x.turn === 0 && x.drawn) act(b, 'discard', { card: x.sug });
+    if (x.phase === 'reveal') act(b, 'ready');
+    return V(b).phase === 'over';
+  }, 'fin de la partida con un bot', 40000);
+  assert.ok(V(b).hands.length >= 1);
+  assert.ok(['last', 'chinchon', 'lowest'].includes(V(b).final.reason));
+  for (const h of V(b).hands) assert.equal(h.d.length, 2);
+});
+
+// ================================================================ contra el server real
+const sseOnce = async (base, id) => {
+  const ac = new AbortController();
+  const r = await fetch(`${base}/g/chinchon/events?id=${id}`, { signal: ac.signal });
+  const reader = r.body.getReader();
+  const { value } = await reader.read();
+  ac.abort();
+  return JSON.parse(new TextDecoder().decode(value).replace(/^data: /, '').trim());
+};
+
+test('server: rutas /g/chinchon/{events,state,act}, apuesta y partida completa contra un bot', async () => {
+  const srv = await startServer('ch', { CHINCHON_TURN_MS: '5000', CHINCHON_BOT_MS: '15', CHINCHON_REVEAL_MS: '150', START_BALANCE: '1000' });
+  try {
+    const a = await srv.login('Ana'), b = await srv.login('Beto');
+    const A = (id, body) => srv.post('/g/chinchon/act', { id, ...body });
+    const S = async (id) => (await srv.get('/g/chinchon/state?id=' + id)).j;
+    assert.equal((await srv.get('/g/chinchon/state?id=nadie')).s, 200);
+    assert.equal((await A(a, { a: 'join' })).s, 200);
+    assert.equal((await A(b, { a: 'join' })).s, 200);
+    assert.equal((await A(b, { a: 'bet', amount: 10 })).s, 400, 'solo el host');
+    assert.equal((await A(a, { a: 'bet', amount: 100 })).s, 200);
+    assert.equal((await A(a, { a: 'bots', n: 2 })).j.error, 'Bots: de 0 a 2');
+    assert.equal((await A(a, { a: 'bots', n: 1 })).s, 200);
+    const sse = await sseOnce(srv.base, a);
+    assert.equal(sse.phase, 'lobby');
+    assert.equal((await A(a, { a: 'start' })).s, 200);
+    assert.equal(await srv.balance(a), 900);
+    assert.equal(await srv.balance(b), 900);
+    const vb = await S(b);
+    assert.equal(vb.pot, 300);
+    assert.equal(vb.hand.length, 7);
+    assert.equal(vb.players.length, 3);
+    assert.equal((await A('basura', { a: 'draw', from: 'deck' })).s, 400);
+    // juegan los dos humanos hasta que termina: roban del mazo y sueltan la sugerida
+    const t0 = Date.now();
+    for (;;) {
+      if (Date.now() - t0 > 60000) throw new Error('la partida no terminó');
+      let fin = false, movio = false;
+      for (const id of [a, b]) {
+        const v = await S(id);
+        if (v.phase === 'over') { fin = true; break; }
+        if (v.phase === 'reveal') { await A(id, { a: 'ready' }); movio = true; continue; }
+        if (v.phase === 'play' && v.you === v.turn) {
+          if (!v.drawn) await A(id, { a: 'draw', from: 'deck' });
+          const w = await S(id);
+          if (w.drawn && w.phase === 'play' && w.you === w.turn) await A(id, { a: 'discard', card: w.sug });
+          movio = true;
+        }
+        assert.ok(!('hand' in (await S(id))) || (await S(id)).hand.length >= 7);
+      }
+      if (fin) break;
+      if (!movio) await sleep(10);
+    }
+    const f = (await S(a)).final;
+    assert.ok(f.winners.length >= 1);
+    const [ba, bb] = [await srv.balance(a), await srv.balance(b)];
+    const premio = f.payout * f.winners.filter((n) => ['Ana', 'Beto'].includes(n)).length;
+    assert.equal(ba + bb, 1800 + premio, 'solo se paga el pozo a humanos ganadores; el resto es de la casa');
+    assert.ok(ba >= 0 && bb >= 0);
+  } finally { await srv.stop(); }
+});
+
+test('server: el reloj juega por quien no actúa (CHINCHON_TURN_MS) y la vista no filtra manos por HTTP', async () => {
+  const srv = await startServer('ch2', { CHINCHON_TURN_MS: '300', CHINCHON_BOT_MS: '15', CHINCHON_REVEAL_MS: '150' });
+  try {
+    const a = await srv.login('Ana'), b = await srv.login('Beto');
+    const A = (id, body) => srv.post('/g/chinchon/act', { id, ...body });
+    const S = async (id) => (await srv.get('/g/chinchon/state?id=' + id)).j;
+    await A(a, { a: 'join' }); await A(b, { a: 'join' });
+    await A(a, { a: 'start' });
+    const va = await S(a), vb = await S(b);
+    const handA = va.hand.map((c) => c.id);
+    for (const id of handA) if (vb.top.id !== id) assert.ok(!JSON.stringify(vb).includes(`"id":"${id}"`), 'la mano de A no viaja a B');
+    await until(async () => (await S(a)).turn === 1, 'el reloj juega por Ana', 3000);
+    assert.equal((await S(a)).pile, 2);
+    await until(async () => (await S(a)).turn === 0, 'el reloj juega por Beto', 3000);
+    assert.equal((await S(b)).hand.length, 7);
+  } finally { await srv.stop(); }
+});
