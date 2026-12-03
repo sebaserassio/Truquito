@@ -69,12 +69,12 @@ function vdOver(d) {
 }
 
 // ---------- pantallas ----------
-SCREENS.vida = (app) => {
+function vdScreen(app) {
   if (!VD || !vd.board) return (app.innerHTML = '<div class="lobby">Conectando…</div>');
   if (VD.phase === 'lobby' || !VD.joined) { vd.mode = 'lobby'; return vdLobby(app); }
   if (vd.mode !== 'game' || !$('vd')) vdBuild(app);
   vdUpdate();
-};
+}
 
 function vdLobby(app) {
   const ae = document.activeElement;
@@ -160,9 +160,9 @@ function vdTurnText() {
   const nm = mine ? 'Vos' : esc(p.name);
   switch (d.tp) {
     case 'roll': return mine ? (p.jail ? '🚓 Estás preso: elegí cómo salir' : d.again ? '🎲 ¡Dobles! Tirá de nuevo' : '🎲 Tu turno: tirá los dados') : `🎲 Juega ${nm}`;
-    case 'rolling': return `🎲 ${nm} tira los dados…`;
-    case 'moving': return `👣 ${nm} se mueve…`;
-    case 'card': return `🃏 ${nm} saca una carta…`;
+    case 'rolling': return mine ? '🎲 Tirás los dados…' : `🎲 ${nm} tira los dados…`;
+    case 'moving': return mine ? '👣 Te movés…' : `👣 ${nm} se mueve…`;
+    case 'card': return mine ? '🃏 Sacás una carta…' : `🃏 ${nm} saca una carta…`;
     case 'buy': return mine ? `🏷️ ¿Comprás ${esc(vd.board[p.pos].n)}?` : `🏷️ ${nm} decide si compra`;
     case 'debt': return mine ? `💸 Debés ${vm(d.debt.amt)}: juntá plata` : `💸 ${nm} tiene que juntar plata`;
     default: return mine ? '✅ Podés construir o negociar. ¿Terminás el turno?' : `⏳ ${nm} está terminando su turno`;
@@ -424,9 +424,8 @@ async function vdTradeSend() {
   if (j) { Snd.chip(); vdModalClose(); toast('Oferta enviada'); }
 }
 
-POLLS.vida = vdPoll;
 registerGame({
-  k: 'vida', cls: 'vida', ic: '🎲', t: 'La Vida', d: 'Propiedades, alquileres y dados · 2 a 6 con bots', go: 'enterVida()', poll: vdPoll,
+  k: 'vida', cls: 'vida', ic: '🎲', t: 'La Vida', d: 'Propiedades, alquileres y dados · 2 a 6 con bots', go: 'enterVida()', screen: vdScreen, poll: vdPoll,
   manual: {
     ic: '🎲', t: 'La Vida', s: [
       { h: 'Objetivo', p: [

@@ -1,7 +1,7 @@
 // Póker Texas Hold'em (mesa única). El DOM de la mesa se construye una vez y cada mensaje del server solo actualiza partes
 // (asientos, cartas, fichas, dock) para poder animar reparto, giro de cartas y viaje de fichas.
 let PK = null;
-const pk = { built: false, prev: null, mode: null, buy: 0, raise: 0, rkey: '', deadline: 0, dur: 30000, raf: 0, lastMsg: 0, dockKey: '', panelKey: '', lkey: '', sc: {}, bets: {}, slots: [], tickS: -1, preloaded: false, leaving: false, sndBoard: 0 };
+const pk = { built: false, prev: null, mode: null, buy: 0, raise: 0, deadline: 0, dur: 30000, raf: 0, lastMsg: 0, dockKey: '', panelKey: '', lkey: '', sc: {}, bets: {}, slots: [], tickS: -1, preloaded: false, leaving: false, cfg: false };
 const pkAct = (a, extra = {}) => api('/g/poker/act', { a, ...extra });
 const PK_SUIT = { s: 'S', h: 'H', d: 'D', c: 'C' }, PK_RANK = { A: 'a', J: 'j', Q: 'q', K: 'k', T: '10' };
 const pkImg = (c) => `/img/cards/${PK_SUIT[c[1]]}${PK_RANK[c[0]] || c[0]}.svg`;
@@ -25,7 +25,7 @@ function pkApply(d) {
   window._lbpk = JSON.stringify(d);
   render();
 }
-POLLS.poker = async () => {
+const pkPoll = async () => {
   if (performance.now() - pk.lastMsg < 2500) return; // el SSE sigue vivo
   const r = await fetch('/g/poker/state?id=' + id, { cache: 'no-store' }), t = await r.text();
   if (t !== window._lbpk) { window._lbpk = t; pkApply(JSON.parse(t)); }
@@ -41,12 +41,12 @@ function pkCardEl(cls) {
 function pkBuild(app) {
   app.innerHTML = `<div id="pk" class="split pk"><div id="pkhdr" class="pkh"></div>
     <div class="sa">
-      <div class="pkt o1" id="pkt">
+      <div class="pkt o1" id="pkt"><div class="pkin">
         <div class="pkrail"><div class="pkfelt"><span class="pkmark">♠ TRUQUITO ♥</span></div></div>
         <div class="pktag" id="pktag"></div>
         <div class="pkmid"><div class="pkpots" id="pkpots"></div><div class="pkboard" id="pkboard"></div><div class="pkwin" id="pkwin"></div></div>
         <div id="pkbets"></div><div id="pkseats"></div><div id="pkfx"></div>
-      </div>
+      </div></div>
     </div>
     <div class="sb"><div class="pkpanel o3" id="pkpanel"></div><div class="pklog o4" id="pklog"></div><div class="dock pkdock o9" id="pkdock"></div></div></div>`;
   const b = $('pkboard');
@@ -55,11 +55,11 @@ function pkBuild(app) {
   pk.sc = {}; pk.bets = {}; pk.lkey = ''; pk.dockKey = ''; pk.panelKey = ''; pk.built = true; pk.prev = null;
   if (!pk.raf) pk.raf = requestAnimationFrame(pkLoop);
 }
-SCREENS.poker = (app) => {
+function pkScreen(app) {
   if (!PK) { pk.built = false; return (app.innerHTML = '<div class="lobby">Conectando…</div>'); }
   if (!pk.built || !$('pk')) pkBuild(app);
   pkUpdate();
-};
+}
 
 // ---------- utilidades de DOM / animación ----------
 const pkHue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
@@ -106,7 +106,7 @@ function pkLayout() {
     const a = Math.PI / 2 + ((i - me + N) % N) * 2 * Math.PI / N;
     const cx = +Math.cos(a).toFixed(4), cy = +Math.sin(a).toFixed(4);
     for (const el of [sc.el, sc.bet]) { el.style.setProperty('--cx', cx); el.style.setProperty('--cy', cy); }
-    sc.el.classList.toggle('bot-half', cy < -0.2);
+    sc.el.classList.toggle('bot-half', cy < -0.2); sc.bet.classList.toggle('bot-half', cy < -0.2);
     sc.el.style.zIndex = 3 + Math.round(cy * 3) + 3;
   });
 }
@@ -130,7 +130,7 @@ function pkLabel(s, i) {
 
 function pkSeatCards(s, i, sc, ctx) {
   const d = PK, N = d.seats.length, L = ctx.players;
-  const winU = ctx.winners, show = d.phase === 'result' && !d.result.byFold && d.reveal;
+  const winU = ctx.winners, show = d.phase === 'result' && !!d.result && !d.result.byFold && d.reveal;
   sc.cards.forEach((el, k) => {
     const c = s.cards[k];
     let isNew = false;
@@ -172,7 +172,7 @@ function pkSeats(ctx) {
     el.classList.toggle('winner', !!win);
     sc.ini.innerHTML = s.bot ? '🤖' : esc(s.name.slice(0, 1).toUpperCase());
     sc.ini.style.setProperty('--ac', `hsl(${pkHue(s.name)} 50% 34%)`);
-    sc.nm.textContent = s.name + (i === d.me ? ' (vos)' : '');
+    sc.nm.textContent = s.name;
     sc.st.textContent = pkMoney(s.stack);
     if (sc.stack !== s.stack) { if (ctx.animate && sc.stack >= 0 && s.stack > sc.stack) { sc.st.classList.remove('bump'); pkReflow(sc.st); sc.st.classList.add('bump'); } sc.stack = s.stack; }
     const lb = pkLabel(s, i);
@@ -216,14 +216,14 @@ function pkCenterUpdate(ctx) {
   const d = PK, tag = $('pktag');
   tag.innerHTML = d.handNo ? `Mano ${d.handNo} · <b>${d.cfg.sb}/${d.cfg.bb}</b>${d.street ? ' · ' + { preflop: 'Preflop', flop: 'Flop', turn: 'Turn', river: 'River' }[d.street] : ''}` : `Ciegas <b>${d.cfg.sb}/${d.cfg.bb}</b>`;
   let h = '';
-  if (d.pot > 0) {
+  if (d.pot > 0 && d.phase !== 'result') {
     h += `<div class="pkpot">${pkStackHtml(d.pot)}<span>Bote <b>${pkMoney(d.pot)}</b></span></div>`;
-    if (d.pots.length > 1) h += `<div class="pkside">${d.pots.map((p, i) => `<span>${i ? 'Lateral ' + i : 'Principal'} ${pkMoney(p.amount)}${p.eligible.length < d.seats.filter((x) => x.st !== 'fold' && x.cards.length).length ? ` · ${p.eligible.length}` : ''}</span>`).join('')}</div>`;
+    if (d.pots.length > 1 && d.seats.some((x) => x.st === 'allin')) h += `<div class="pkside">${d.pots.map((p, i) => `<span>${i ? 'Lateral' + (d.pots.length > 2 ? ' ' + i : '') : 'Principal'} ${pkMoney(p.amount)} · ${p.eligible.length} jug.</span>`).join('')}</div>`;
   }
   $('pkpots').innerHTML = h;
   // tablero
   const prevN = ctx.prevBoard;
-  const winU = ctx.bestUnion, show = d.phase === 'result' && !d.result.byFold && d.reveal;
+  const winU = ctx.bestUnion, show = d.phase === 'result' && !!d.result && !d.result.byFold && d.reveal;
   pk.slots.forEach((el, i) => {
     const c = d.board[i];
     if (ctx.newHand) { pkCardReset(el); el.classList.add('off'); }
@@ -251,12 +251,12 @@ function pkCenterUpdate(ctx) {
 function pkPanel() {
   const d = PK, mine = d.me >= 0 ? d.seats[d.me] : null, p = $('pkpanel');
   const bots = d.seats.filter((s) => s.bot);
-  const canCfg = d.host && !d.started, canBots = d.host && d.phase !== 'play';
-  const key = JSON.stringify([d.started, d.cfg.sb, d.cfg.bb, d.host, canBots, bots.map((b) => [b.uid, b.name]), d.seats.length, d.hostName, !!mine, d.phase === 'play']);
+  const canCfg = d.host && !d.started, canBots = d.host && d.phase !== 'play', open = !d.started || pk.cfg;
+  const key = JSON.stringify([open, d.started, d.cfg.sb, d.cfg.bb, d.host, canBots, bots.map((b) => [b.uid, b.name]), d.seats.length, d.hostName, !!mine, d.phase === 'play']);
   if (key === pk.panelKey) return;
   pk.panelKey = key;
   let h = '';
-  if (!d.started || (canBots && mine)) {
+  if (open && (!d.started || (canBots && mine))) {
     h += `<div class="box pkcfg"><div class="pkrow"><b class="serif">Mesa</b><span>Buy-in 🪙 ${pkMoney(d.cfg.minBuy)} – ${pkMoney(d.cfg.maxBuy)}</span></div>`;
     h += `<div class="pkrow"><span>Ciegas</span><div class="btns">${d.cfg.blinds.map(([a, b]) => `<button class="sec sm ${a === d.cfg.sb ? 'sel' : ''}" ${canCfg ? '' : 'disabled'} onclick="Snd.click();pkAct('config',{sb:${a},bb:${b}})">${a}/${b}</button>`).join('')}</div></div>`;
     if (d.host) h += `<div class="pkrow"><span>Bots</span><div class="btns"><button class="sec sm" ${canBots && d.seats.length < d.cfg.maxSeats ? '' : 'disabled'} onclick="Snd.chip();pkAct('addbot')">＋ Bot</button>${bots.map((b) => `<button class="sec sm" ${canBots ? '' : 'disabled'} onclick="pkAct('rmbot',{uid:${b.uid}})">🤖 ${esc(b.name)} ✕</button>`).join('')}</div></div>`;
@@ -300,6 +300,7 @@ async function pkBuyGo(sit) {
   const j = await pkAct(sit ? 'sit' : 'rebuy', sit ? { buyin: pk.buy } : { amount: pk.buy });
   if (j && !sit) pkMode(null);
 }
+function pkCfg() { pk.cfg = !pk.cfg; Snd.click(); pk.panelKey = ''; pk.dockKey = ''; pkPanel(); pkDock(); }
 function pkMode(m) { pk.mode = m; pk.dockKey = ''; Snd.click(); pkDock(); }
 
 function pkRaiseHtml(o) {
@@ -326,8 +327,10 @@ function pkRaiseGo() {
 function pkDo(a) { Snd.click(); if (a === 'fold') Snd.vib(12); else Snd.chip(); pkAct(a); }
 async function pkLeave() {
   Snd.click();
+  const s = PK.seats[PK.me];
+  const pending = !!s && s.cards.length > 0 && s.st !== 'fold' && (PK.phase === 'play' || PK.phase === 'result'); // en la mano: se levanta al terminar
   const j = await pkAct('leave');
-  if (j) { pk.leaving = true; if (!PK.seats[PK.me] || !PK.seats[PK.me].leaving) home(); else toast('Te levantás al terminar la mano'); }
+  if (j) { if (pending) toast('Te levantás al terminar la mano'); else home(); }
 }
 
 function pkDock() {
@@ -345,17 +348,17 @@ function pkDock() {
     const toCall = o.toCall, call = o.canCheck ? `<button class="ok" onclick="pkDo('check')">Pasar</button>` : `<button class="${o.callAmt < toCall ? 'no' : 'ok'}" onclick="pkDo('call')">${o.callAmt < toCall ? 'All-in ' + pkMoney(o.callAmt) : 'Igualar ' + pkMoney(o.callAmt)}</button>`;
     html = `<div class="pkturn"><span>👉 Tu turno</span><b id="pktime"></b><div class="bar"><i id="pkbar"></i></div></div>
       ${o.kind ? pkRaiseHtml(o) : `<div class="me">${o.toCall > 0 ? `Para seguir hay que poner 🪙 ${pkMoney(o.callAmt)}${o.callAmt < toCall ? ' (todo lo que tenés)' : ''}.` : ''}</div>`}
-      <div class="btns pkbtns"><button class="no" onclick="pkDo('fold')">Retirarme</button>${call}${o.kind ? `<button id="pkgo" onclick="pkRaiseGo()"></button>` : ''}</div>`;
+      <div class="btns pkbtns"><button class="no" onclick="pkDo('fold')">Retirar</button>${call}${o.kind ? `<button id="pkgo" onclick="pkRaiseGo()"></button>` : ''}</div>`;
   } else {
     const turnName = d.turn >= 0 ? d.seats[d.turn].name : '';
     const btns = [];
-    if (d.phase === 'lobby' || !d.started) {
-      if (d.host) btns.push(`<button class="ok" ${d.seats.filter((s) => s.stack > 0).length >= 2 ? '' : 'disabled'} onclick="Snd.bell();pkAct('start')">Repartir</button>`);
-    }
-    if (mine.leaving) btns.push(`<button class="ok" onclick="pkAct('stay')">Quedarme</button>`);
+    if (!d.started && d.host) btns.push(`<button class="ok full" ${d.seats.filter((s) => s.stack > 0).length >= 2 ? '' : 'disabled'} onclick="Snd.bell();pkAct('start')">Repartir</button>`);
+    if (mine.leaving) btns.push(`<button class="ok full" onclick="pkAct('stay')">Quedarme</button>`);
     else {
-      if (mine.stack === 0 || (mine.stack < d.cfg.maxBuy && !(d.phase === 'play' && mine.cards.length && mine.st !== 'fold'))) btns.push(`<button class="${mine.stack === 0 ? 'ok' : 'sec'}" onclick="pkMode('rebuy')">Recomprar</button>`);
-      btns.push(mine.sitOut ? `<button class="ok" onclick="pkAct('sitin')">Volver a jugar</button>` : `<button class="sec" onclick="pkAct('sitout')">Sentarme afuera</button>`);
+      if (mine.stack === 0 && d.started) btns.push(`<button class="ok full" onclick="pkMode('rebuy')">Recomprar</button>`);
+      else if (mine.stack < d.cfg.maxBuy && !(d.phase === 'play' && mine.cards.length && mine.st !== 'fold')) btns.push(`<button class="sec" onclick="pkMode('rebuy')">Recomprar</button>`);
+      if (d.host && d.started && d.phase !== 'play') btns.push(`<button class="sec ${pk.cfg ? 'sel' : ''}" onclick="pkCfg()">Bots</button>`);
+      if (d.started) btns.push(mine.sitOut ? `<button class="ok" onclick="pkAct('sitin')">Volver a jugar</button>` : `<button class="sec" onclick="pkAct('sitout')">Sentarme afuera</button>`);
       btns.push(`<button class="sec" onclick="pkLeave()">Levantarme</button>`);
     }
     let msg;
@@ -368,10 +371,10 @@ function pkDock() {
     else if (mine.stack === 0 && !mine.cards.length) msg = 'Sin fichas: recomprá para jugar.';
     else if (!mine.cards.length) msg = 'Entrás en la próxima mano.';
     else msg = turnName ? `Juega <b>${esc(turnName)}</b>…` : '…';
-    key = ['wait', msg, btns.length, mine.stack, mine.sitOut, mine.leaving, d.started, d.phase === 'result' ? 'r' : '', d.seats.filter((s) => s.stack > 0).length >= 2].join('|');
-    html = `<div class="me pkmsg">${msg}</div><div class="btns pkbtns">${btns.join('')}</div>`;
+    key = ['wait', msg, btns.join('').length, mine.stack, mine.sitOut, mine.leaving, d.started, pk.cfg, d.phase === 'play', d.seats.filter((s) => s.stack > 0).length >= 2].join('|');
+    html = `<div class="me pkmsg">${msg}</div><div class="btns pkbtns wrap">${btns.join('')}</div>`;
   }
-  if (key !== pk.dockKey) { pk.dockKey = key; dock.innerHTML = html; dock.hidden = false; if (o && !pk.rkey.startsWith(key)) { pk.rkey = key; pk.raise = o.kind ? o.min : 0; } if (o && o.kind) pkRaiseSet(pk.raise); }
+  if (key !== pk.dockKey) { pk.dockKey = key; dock.innerHTML = html; if (o && o.kind) { pk.raise = o.min; pkRaiseSet(pk.raise); } }
 }
 
 // ---------- actualización general ----------
@@ -380,6 +383,7 @@ function pkUpdate() {
   d.players = d.seats.filter((s) => s.cards.length).length;
   const mine = d.me >= 0 ? d.seats[d.me] : null;
   $('pkhdr').innerHTML = hdr(d.balance);
+  $('pk').classList.toggle('lb', !d.started || pk.cfg);
   const newHand = !!prev && d.handNo !== prev.handNo || (!!prev && prev.phase !== 'play' && d.phase === 'play');
   const winners = new Set(d.result && !d.result.byFold ? d.result.winners.map((w) => w.uid) : []);
   const bestUnion = new Set();
@@ -443,8 +447,7 @@ function pkLoop() {
 // ---------- registro ----------
 registerGame({
   k: 'poker', cls: 'poker', ic: '<span class="pk-ic"><i></i></span>', t: 'Póker', d: "Texas Hold'em · hasta 8 con bots · fichas reales", go: 'enterPoker()',
-  screen: SCREENS_POKER_PLACEHOLDER,
-  poll: null,
+  screen: pkScreen, poll: pkPoll,
   manual: {
     ic: '♠️', t: "Póker Texas Hold'em", s: [
       { h: 'Objetivo', p: [
@@ -474,22 +477,23 @@ registerGame({
         'Solo podés actuar en tu turno. Podés retirarte, pasar (si nadie apostó), igualar, apostar (si nadie apostó) o subir (si ya hay una apuesta). Con "Todo" (all-in) ponés todo tu stack.',
         'Apuesta mínima: la ciega grande. Subida mínima: tiene que ser al menos tan grande como la última subida de la ronda (si apostaron 40 sobre 20, la próxima es a 60 como mínimo). Si no te alcanzan las fichas para la mínima, podés ir all-in por lo que tengas.',
         'Un all-in por menos de una subida completa no reabre las apuestas: quien ya había actuado solo puede igualar o retirarse (el que todavía no actuó sí puede subir).',
-        'Si apostás más de lo que igualan los demás (porque se quedaron all-in con menos), el sobrante te vuelve enseguida.',
+        'Si apostás más de lo que pudieron igualar los demás (porque se quedaron all-in con menos), al cerrarse la ronda el sobrante te vuelve.',
         'Ciegas por mesa (las fija el host en el lobby): 5/10, 10/20, 25/50 o 50/100. Una vez que empieza la mesa quedan fijas.'] },
       { h: 'Botes laterales', p: [
         'Cuando alguien va all-in con menos fichas que los demás, se arma un bote principal con lo que cada uno pudo igualar y un bote lateral con el resto entre los que siguen. Solo ganan cada bote los jugadores que pusieron fichas en él y no se retiraron.',
         'Ejemplo: A va all-in con 400, B con 800 y C con 1.500. El principal (1.200) lo disputan los tres; el lateral (800) solo B y C; los 700 de C que nadie igualó le vuelven. Si A tiene la mejor mano cobra solo el principal; el lateral va para el mejor entre B y C.',
-        'Se ven los botes en el centro de la mesa y a cuántos jugadores corresponde cada uno.'] },
+        'Los botes se ven en el centro de la mesa.'] },
       { h: 'Fichas, buy-in y recompra', p: [
         'Buy-in: entre 20 y 100 ciegas grandes (con 10/20: de 400 a 2.000). Se descuenta del saldo al sentarte. Necesitás saldo suficiente.',
         'Al levantarte se te devuelve tu stack. Si estás jugando una mano, te levantás al terminarla (podés cancelarlo con "Quedarme"); si ya te retiraste de la mano, se te devuelve en el momento.',
-        'Si te quedás sin fichas seguís sentado sin jugar hasta que recompres (mínimo 20 ciegas grandes). También podés recomprar entre manos si tenés menos del máximo (20 ciegas grandes... hasta completar el máximo de 100).',
+        'Si te quedás sin fichas seguís sentado sin jugar hasta que recompres (mínimo 20 ciegas grandes). Mientras tengas menos del máximo (100 ciegas grandes) también podés sumar fichas entre manos.',
+        'Si salís al inicio sin levantarte seguís sentado y tus fichas quedan en la mesa: volvé a entrar y tocá "Levantarme" para cobrarlas.',
         'La plata de la mesa nunca se crea ni se destruye: lo que uno gana, otro lo pierde. Los bots son "la casa": juegan con fichas propias y no tocan el saldo de nadie.'] },
       { h: 'Bots', p: [
         'El host puede agregar o sacar bots (hasta completar 8 jugadores en total) en el lobby y entre manos. Los bots calculan sus chances según su mano y el tablero, apuestan, suben y se retiran con criterio, y tienen "personalidad" distinta (más agresivos o más prudentes).'] },
       { h: 'Tiempos', p: [
         'Cada jugada tiene 30 segundos (la barra gira alrededor de tu avatar). Si se vence, pasás si se puede y, si no, te retirás.',
-        'Con 2 vencimientos seguidos quedás "sentado afuera": no recibís cartas hasta que toques "Volver a jugar". Si además estás desconectado más de 10 minutos, al terminar la mano se te devuelven las fichas al saldo y te sacan de la mesa.',
+        'Con 2 vencimientos seguidos quedás "sentado afuera": no recibís cartas hasta que toques "Volver a jugar". Si seguís sentado afuera y desconectado más de 10 minutos, al terminar la mano se te devuelven las fichas al saldo y te sacan de la mesa.',
         'Entre mano y mano hay una pausa de 5 segundos con la mano a la vista; la siguiente arranca sola mientras haya 2 o más jugadores con fichas.'] },
       { h: 'Se puede', ok: [
         'Mirar la mesa sin sentarte y sentarte cuando quieras (si hay lugar y saldo).',

@@ -161,7 +161,7 @@ function chInfo() {
   const key = [who, loose, me.score, CH.handNo, mineTurn].join('|');
   if (key === chv.infoKey) return; chv.infoKey = key;
   $('chinfo').innerHTML = `<div class="ch-turn ${mineTurn ? 'mine' : ''}"><span>${who}</span><b id="chtime"></b></div><div class="bar"><i id="chbar"></i></div>
-    <div class="ch-pills"><span class="pl">Mano ${CH.handNo}</span><span class="pl">Vos <b>${me.score}</b>/${CH.limit}</span>${loose != null ? `<span class="pl ${loose <= CH.closeMax ? 'ok' : ''}">${CH.drawn && mineTurn ? 'Si soltás la mejor' : 'Sueltas'}: <b>${loose}</b></span>` : ''}<button class="sec sm" onclick="chShowTable()" title="Puntajes">📊 Puntajes</button></div>`;
+    <div class="ch-pills"><span class="pp">Mano ${CH.handNo}</span><span class="pp">Vos <b>${me.score}</b>/${CH.limit}</span>${loose != null ? `<span class="pp ${loose <= CH.closeMax ? 'ok' : ''}">${CH.drawn && mineTurn ? 'Si soltás la mejor' : 'Sueltas'}: <b>${loose}</b></span>` : ''}<button class="sec sm" onclick="chShowTable()" title="Puntajes">📊 Puntajes</button></div>`;
 }
 function chMsg() {
   const t = CH.log.length ? CH.log[CH.log.length - 1] : '';
@@ -189,7 +189,7 @@ function chHand() {
   chv.handKey = key;
   const NAME = { run: 'Escalera', set: 'Tercia', loose: 'Sueltas' };
   let i = 0;
-  el.innerHTML = gs.map((g) => `<div class="ch-grp ${g.t}"><i class="lb">${g.t === 'set' && g.cs.length === 4 ? 'Cuarteta' : NAME[g.t]}</i>${g.cs.map((c) => {
+  el.innerHTML = gs.map((g) => `<div class="ch-grp ${g.t}"><i class="gl">${g.t === 'set' && g.cs.length === 4 ? 'Cuarteta' : NAME[g.t]}</i>${g.cs.map((c) => {
     const o = CH.disc && CH.disc[c.id];
     const bd = o && o.close ? `<u class="bd ${o.all ? 'all' : ''}">${o.all ? '−10' : o.p}</u>` : '';
     const cls = [chv.sel === c.id ? 'sel' : '', CH.sug === c.id && chCan() ? 'sug' : '', CH.disc && o === null ? 'lock' : '', chv.dealAnim ? 'deal' : ''].join(' ');
@@ -204,7 +204,7 @@ function chFit() {
   const cs = getComputedStyle(hd), avail = hd.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const E = 14, GAP = 6;
   const land = window.innerWidth > window.innerHeight;
-  const cwMax = Math.max(40, Math.min(94, land ? (window.innerHeight - 200) / 1.45 : (window.innerHeight * 0.205) / 1.45));
+  const cwMax = Math.max(40, Math.min(innerWidth >= 700 && !land ? 120 : 94, land ? (window.innerHeight - 200) / 1.45 : (window.innerHeight * 0.205) / 1.45));
   let cw = 34, st = 14;
   for (let w = Math.floor(cwMax); w >= 34; w--) {
     const step = n > ng ? (avail - ng * E - (ng - 1) * GAP - ng * w) / (n - ng) : Infinity;
@@ -377,7 +377,7 @@ function chOverlay() {
     x.melds.forEach((m, mi) => m.ids.forEach((cid) => melded.set(cid, { t: m.t, mi })));
     const byGroup = x.melds.map((m) => `<div class="ch-mg ${m.t}">${m.ids.map((cid) => chMini(x.cards.find((c) => c.id === cid))).join('')}</div>`).join('');
     const loose = x.cards.filter((c) => !melded.has(c.id)).map((c) => chMini(c, 'lo')).join('');
-    return `<div class="ch-row ${x.i === r.closer ? 'closer' : ''} ${x.i === CH.you ? 'me' : ''}" style="--k:${k}"><div class="rh"><b>${p.bot ? '🤖 ' : ''}${esc(p.name)}${x.i === CH.you ? ' (vos)' : ''}</b><span class="dl ${x.delta < 0 ? 'neg' : ''}">${r.chin ? '' : x.delta > 0 ? '+' : ''}${r.chin ? '' : x.delta}</span></div><div class="rc">${byGroup}${loose ? `<div class="ch-mg loose">${loose}</div>` : ''}</div></div>`;
+    return `<div class="ch-row ${x.i === r.closer ? 'closer' : ''} ${x.i === CH.you ? 'me' : ''}" style="--k:${k}"><div class="rh"><b>${p.bot ? '🤖 ' : ''}${esc(p.name)}${x.i === CH.you ? ' (vos)' : ''}</b><span class="dl ${x.delta < 0 ? 'neg' : ''}">${r.chin ? '' : x.delta > 0 ? '+' : ''}${r.chin ? '' : x.delta}</span></div><div class="crd">${byGroup}${loose ? `<div class="ch-mg loose">${loose}</div>` : ''}</div></div>`;
   }).join('');
   let foot;
   if (CH.phase === 'over' && f) {
@@ -388,7 +388,7 @@ function chOverlay() {
     const me = CH.players[CH.you], ready = me.ready;
     foot = `<div class="btns"><button onclick="chCall('ready');this.disabled=true" ${ready || me.out ? 'disabled' : ''}>${ready ? 'Esperando…' : 'Seguir ▸'}<span id="chcd"></span></button>${chv.panel ? '<button class="sec" onclick="chHideTable()">Ocultar</button>' : ''}</div><div class="idle">${CH.players.filter((p) => !p.bot && !p.out).map((p) => `${esc(p.name)} ${p.ready ? '✅' : '⏳'}`).join(' · ')}</div>`;
   }
-  ov.innerHTML = `<div class="ch-ov"><div class="ch-panel"><div class="ch-res"><h2 class="serif gold">${title}</h2><div class="sub">${sub}</div></div>${rows}<h3 class="serif">Puntajes</h3>${chScoreTable()}${foot}</div></div>`;
+  ov.innerHTML = `<div class="ch-ov"><div class="ch-panel"><div class="ch-res"><h2 class="serif gold">${title}</h2><div class="sub">${sub}</div></div>${rows}<h3 class="serif">Puntajes</h3>${chScoreTable()}<div class="ch-act">${foot}</div></div></div>`;
 }
 
 // ---------- registro (tile, manual, pantalla) ----------
