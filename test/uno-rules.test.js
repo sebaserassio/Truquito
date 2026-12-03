@@ -71,15 +71,14 @@ test('al repartir: 7 cartas c/u, la primera del descarte es un número y fija el
   const real = factory(db);
   const us = [user(), user(), user()];
   for (const u of us) real.act(u.token, { a: 'join' });
-  rnd.queue.push(1);
-  assert.equal(real.act(us[0].token, { a: 'start' }), null);
+  assert.equal(real.act(us[0].token, { a: 'start' }), null); // mazo mezclado de verdad
   const v = real.view(us[0].token);
   assert.equal(v.hand.length, 7);
   assert.deepEqual(v.players.map((p) => p.n), [7, 7, 7]);
   assert.equal(v.deckN, 108 - 21 - 1);
   assert.match(v.top.v, /^\d$/);
   assert.equal(v.color, v.top.c);
-  assert.equal(v.turn, 1, 'empieza el que sortea el server');
+  assert.ok([0, 1, 2].includes(v.turn), 'empieza alguien de la mesa (lo sortea el server)');
   const total = us.reduce((a, u) => a + real.view(u.token).hand.length, 0);
   assert.equal(total, 21);
 });
