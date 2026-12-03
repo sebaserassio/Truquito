@@ -39,6 +39,7 @@ Cada juego tiene su **manual con buscador** (botón 📖 arriba, también en ple
 - **Dibuja y adivina**: 2 a 12 jugadores, uno dibuja y el resto adivina. Puntos por rapidez, pistas que se revelan, pozo opcional.
 - **Uno**: 2 a 10 jugadores (con bots). Reglas oficiales: +4 solo sin cartas del color, cantar UNO o te cazan, robar y jugar o pasar.
 - **Chinchón**: baraja española, 2 a 4 jugadores (con bots). Escaleras, tercias, cerrar con 5 o menos, hasta 100 puntos.
+- **Póker Texas Hold'em**: mesa única de 2 a 10 jugadores (con bots). Fichas = tu saldo (buy-in), ciegas a elección, botes laterales, all-in, showdown. Bots con simulación de equidad.
 - **La Vida**: juego de tablero con dados, 2 a 8 jugadores (con bots). Comprar y vender propiedades, alquileres, construir, hipotecar, intercambios, cárcel y quiebra. Tema argentino propio. La partida se guarda en disco.
 
 ## Pantallas
