@@ -18,7 +18,7 @@ try {
     try { data = tryLoad(FILE + '.bak'); } catch { console.error('Sin backup valido: arranco vacio'); }
   }
 }
-data.users = data.users || {};
+data.users = Object.assign(Object.create(null), data.users); // sin prototipo: 'constructor' o '__proto__' no son usuarios
 data.ledger = data.ledger || [];
 
 const byToken = new Map(Object.values(data.users).map((u) => [u.token, u]));
@@ -54,9 +54,9 @@ function credit(u, amount, why) {
 }
 
 function login(name, pin) {
-  name = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 12);
+  name = String(name || '').trim().replace(/\s+/g, ' ');
   pin = String(pin || '').trim();
-  if (name.length < 2) return { error: 'Usuario: de 2 a 12 caracteres' };
+  if (name.length < 2 || name.length > 12) return { error: 'Usuario: de 2 a 12 caracteres' };
   if (pin.length < 3 || pin.length > 12) return { error: 'PIN: de 3 a 12 caracteres' };
   let u = data.users[name.toLowerCase()];
   if (u) return u.pin === pin ? { user: u } : { error: 'PIN incorrecto' };

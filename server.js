@@ -7,8 +7,9 @@ const crypto = require('crypto');
 const db = require('./db');
 const blackjack = require('./blackjack')(db);
 const roulette = require('./roulette')(db);
+const drawing = require('./drawing')(db);
 const PUBLIC = path.join(__dirname, 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
 
 const PORT = process.env.PORT || 3000;
 const SUITS = ['espada', 'basto', 'oro', 'copa'];
@@ -396,11 +397,11 @@ const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'applic
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
-  if (req.method === 'GET' && (u.pathname === '/' || /^\/(js|css|img)\//.test(u.pathname))) {
+  if (req.method === 'GET' && (u.pathname === '/' || /^\/(js|css|img|vendor)\//.test(u.pathname))) {
     const rel = u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname).slice(1);
     const file = path.join(PUBLIC, rel);
     if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('404'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /^\/(img|vendor)\//.test(u.pathname) ? 'public, max-age=604800' : 'no-cache' });
     return res.end(fs.readFileSync(file));
   }
   if (req.method === 'GET' && u.pathname === '/events') {
@@ -510,7 +511,7 @@ const server = http.createServer(async (req, res) => {
     const inTruco = room.players.some((p) => p.id === id);
     return json(res, 200, {
       name: acct.name, balance: acct.balance, admin: acct.admin,
-      in: inTruco ? 'truco' : blackjack.has(id) ? 'bj' : roulette.has(id) ? 'rl' : null,
+      in: inTruco ? 'truco' : blackjack.has(id) ? 'bj' : roulette.has(id) ? 'rl' : drawing.has(id) ? 'dr' : null,
       ranking: db.list().slice(0, 10),
     });
   }
@@ -536,6 +537,18 @@ const server = http.createServer(async (req, res) => {
     const m = await readBody(req);
     const err = roulette.act(m.id, m);
     roulette.broadcast();
+    return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
+  }
+  // ----- dibuja y adivina -----
+  if (req.method === 'GET' && u.pathname === '/dr/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    return drawing.addClient(u.searchParams.get('id') || '', res);
+  }
+  if (req.method === 'GET' && u.pathname === '/dr/state') return json(res, 200, drawing.poll(u.searchParams.get('id') || '', +u.searchParams.get('since') || 0, +u.searchParams.get('ver') || 0));
+  if (req.method === 'POST' && (u.pathname === '/dr/act' || u.pathname === '/dr/stroke')) {
+    const m = await readBody(req);
+    const err = u.pathname === '/dr/act' ? drawing.act(m.id, m) : drawing.stroke(m.id, m);
+    if (u.pathname === '/dr/act') drawing.broadcast();
     return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
   }
   // ----- admin -----
@@ -564,16 +577,17 @@ const server = http.createServer(async (req, res) => {
         if (pin.length < 3 || pin.length > 12) return json(res, 400, { error: 'PIN: de 3 a 12 caracteres' });
         target.pin = pin; db.save();
       } else return json(res, 400, { error: 'Acción desconocida' });
-      broadcast(); blackjack.broadcast(); roulette.broadcast();
+      broadcast(); blackjack.broadcast(); roulette.broadcast(); drawing.broadcast();
       return json(res, 200, { users: db.list(), ledger: db.ledger(40) });
     }
   }
   res.writeHead(404); res.end('404');
 });
 
-setInterval(() => { for (const set of clients.values()) for (const r of set) r.write(': ping\n\n'); blackjack.ping(); roulette.ping(); }, 15000);
+setInterval(() => { for (const set of clients.values()) for (const r of set) r.write(': ping\n\n'); blackjack.ping(); roulette.ping(); drawing.ping(); }, 15000).unref();
 
-server.listen(PORT, '0.0.0.0', () => {
+// solo escucha si se ejecuta `node server.js` (los tests hacen require para probar las reglas)
+if (require.main === module) server.listen(PORT, '0.0.0.0', () => {
   console.log(`\nTruquito corriendo en el puerto ${PORT}`);
   console.log(`  Host (este celular):  http://localhost:${PORT}`);
   try {
@@ -585,7 +599,9 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('');
 });
 
-process.on('uncaughtException', (e) => console.error('ERR', e));
-process.on('unhandledRejection', (e) => console.error('ERR', e));
+if (require.main === module) {
+  process.on('uncaughtException', (e) => console.error('ERR', e));
+  process.on('unhandledRejection', (e) => console.error('ERR', e));
+}
 
-module.exports = { room, server };
+module.exports = { room, server, db, power, envVal, envidoPts, handWinner, envidoRaises, envidoValue, canEnvido, options, act, deal, startGame, view };

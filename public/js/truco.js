@@ -1,8 +1,16 @@
 // Pantalla del Truco (estado en el server: /events /state /act)
 let S = null;
-const SYM = { espada: '🗡️', basto: '🌿', oro: '🪙', copa: '🍷' };
 const LABEL = { envido: 'Envido', real: 'Real envido', falta: 'Falta envido', truco: '¡Truco!', retruco: '¡Retruco!', valecuatro: '¡Vale cuatro!', quiero: 'Quiero', noquiero: 'No quiero', mazo: 'Al mazo' };
-const cardHtml = (c, cls = '') => `<div class="card ${cls} s-${c.s}"><b>${c.n}</b><i>${SYM[c.s]}</i></div>`;
+// Palos de la baraja española dibujados en SVG (viewBox 100x100)
+const SUIT_SVG = {
+  espada: '<path d="M50 4 L60 18 L60 64 L40 64 L40 18 Z" fill="#dfe7f5" stroke="#1b3fa0" stroke-width="4" stroke-linejoin="round"/><path d="M50 10 V62" stroke="#9fb3d9" stroke-width="3"/><rect x="22" y="64" width="56" height="10" rx="5" fill="#1b4fd8" stroke="#10286b" stroke-width="3"/><rect x="45" y="74" width="10" height="14" fill="#7a4a1c" stroke="#3b2310" stroke-width="2.5"/><circle cx="50" cy="93" r="6" fill="#1b4fd8" stroke="#10286b" stroke-width="3"/>',
+  basto: '<path d="M50 5 C72 8 74 32 62 44 L60 90 C60 97 40 97 40 90 L38 44 C26 32 28 8 50 5 Z" fill="#4a9a35" stroke="#1d4a14" stroke-width="4" stroke-linejoin="round"/><path d="M44 30 C46 40 46 60 45 86" stroke="#7fd25f" stroke-width="3.5" fill="none" stroke-linecap="round"/><circle cx="52" cy="32" r="4" fill="#1d4a14"/><circle cx="48" cy="62" r="3.5" fill="#1d4a14"/>',
+  oro: '<circle cx="50" cy="50" r="44" fill="#f2c230" stroke="#9a6a10" stroke-width="5"/><circle cx="50" cy="50" r="31" fill="#ffe27a" stroke="#b8861a" stroke-width="3"/><path d="M50 26 L56 42 L73 43 L60 54 L64 71 L50 62 L36 71 L40 54 L27 43 L44 42 Z" fill="#e0a418" stroke="#9a6a10" stroke-width="2.5" stroke-linejoin="round"/>',
+  copa: '<path d="M20 18 H80 C80 52 66 64 50 64 C34 64 20 52 20 18 Z" fill="#d6283c" stroke="#7a0f1d" stroke-width="4.5" stroke-linejoin="round"/><path d="M30 24 C32 40 38 48 46 52" stroke="#ff9aa6" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="44" y="62" width="12" height="18" fill="#e8b93a" stroke="#8a6a14" stroke-width="3"/><path d="M28 92 H72 L62 80 H38 Z" fill="#e8b93a" stroke="#8a6a14" stroke-width="3.5" stroke-linejoin="round"/>',
+};
+const suit = (s) => `<svg viewBox="0 0 100 100" class="su-svg" aria-hidden="true">${SUIT_SVG[s]}</svg>`;
+const FIG = { 10: 'S', 11: 'C', 12: 'R' };
+const cardHtml = (c, cls = '') => `<div class="card sp ${cls} s-${c.s}"><b class="cn">${c.n}</b>${suit(c.s)}<b class="cn bt">${c.n}</b></div>`;
 const nameOf = (seat) => { const p = S.players.find((x) => x.seat === seat); return p ? p.name : '?'; };
 
 function enterTruco() {
@@ -15,7 +23,7 @@ function trucoApply(d) {
   if (S.you < 0 && S.phase === 'lobby' && !joinTried) { joinTried = true; api('/join', {}); }
   if (prev && prev.phase === 'playing' && S.phase === 'over') {
     const win = S.winner === S.you % 2;
-    if (win) { Snd.win(); Snd.vib([60, 40, 120]); if (S.bet) confetti(); } else Snd.lose();
+    if (win) { Snd.win(); Snd.vib([60, 40, 120]); if (S.bet) celebrate(); } else Snd.lose();
   }
   if (prev && S.you >= 0 && S.hand.length < prev.hand.length) Snd.card();
   render();
@@ -32,16 +40,17 @@ SCREENS.truco = (app) => {
     return renderTrucoLobby(app);
   }
   const myT = S.you % 2, t0 = S.scores[myT], t1 = S.scores[1 - myT], names = S.teamNames;
-  let h = hdr(S.balance) + `<div class="top"><div><small>Nosotros</small>${esc(names[myT])}<br><span style="font-size:24px">${t0}</span></div>
+  let h = hdr(S.balance) + `<div class="split"><div class="sa"><div class="top"><div><small>Nosotros</small>${esc(names[myT])}<br><span style="font-size:24px">${t0}</span></div>
     <div style="text-align:center"><small>a ${S.target}${S.bet ? ` · 🪙${fmt(S.bet)}` : ''}</small>${S.trucoLevel ? ['', 'Truco', 'Retruco', 'Vale 4'][S.trucoLevel] : ''}</div>
     <div style="text-align:right"><small>Ellos</small>${esc(names[1 - myT])}<br><span style="font-size:24px">${t1}</span></div></div>`;
   h += '<div class="row">' + S.players.filter((p) => p.seat !== S.you).map((p) =>
     `<div class="opp ${S.turn === p.seat ? 'turn' : ''} ${p.online ? '' : 'off'}">${esc(p.name)}${p.seat % 2 === myT ? ' 🤝' : ''}<br>${'<span class="back"></span>'.repeat(p.cards)}</div>`).join('') + '</div>';
-  h += '<div class="table">';
+  h += '<div class="felt table">';
   const all = [...S.tricks, ...(S.cur.length ? [{ plays: S.cur, w: null }] : [])];
   if (!all.length) h += '<div style="text-align:center;opacity:.6">Mesa vacía</div>';
   for (const t of all) h += `<div class="trick">` + t.plays.map((p) => `<div class="pl">${cardHtml(p.card, 'sm')}${esc(nameOf(p.seat))}</div>`).join('') + `</div>`;
   h += '</div>';
+  h += '</div><div class="sb">';
   if (S.banner) h += `<div class="tbanner">${esc(S.banner)}</div>`;
   if (S.phase === 'over') {
     const win = S.winner === myT;
@@ -54,7 +63,8 @@ SCREENS.truco = (app) => {
   const canPlay = o.includes('play');
   h += `<div class="me ${canPlay ? 'turn' : ''}">${S.handOver ? 'Fin de mano…' : canPlay ? '👉 Tu turno: tocá una carta' : S.turn >= 0 && !S.banner ? 'Juega ' + esc(nameOf(S.turn)) : ''}</div>`;
   h += `<div class="row hand">${S.hand.map((c) => `<div onclick="${canPlay ? `act('play',{card:'${c.id}'})` : ''}">${cardHtml(c, canPlay ? 'can' : '')}</div>`).join('')}</div>`;
-  if (S.phase === 'playing') h += `<div class="btns"><button class="sec" onclick="if(confirm('¿Reiniciar la mano? Se reparte de nuevo y se pierde lo jugado.'))act('rehand')">🔄 Reiniciar mano</button>${S.host ? `<button class="sec" onclick="if(confirm('¿Terminar la partida?${S.bet ? ' Se devuelven las apuestas.' : ''}'))act('reset')">Terminar partida</button>` : ''}<button class="sec" onclick="home()">Inicio</button></div>`;
+  if (S.phase === 'playing') h += `<div class="btns"><button class="sec" onclick="if(confirm('¿Reiniciar la mano? Se reparte de nuevo y se pierde lo jugado.'))act('rehand')">🔄 Reiniciar mano</button>${S.host ? `<button class="sec" onclick="if(confirm('¿Terminar la partida?${S.bet ? ' Se devuelven las apuestas.' : ''}'))act('reset')">Terminar partida</button>` : ''}</div>`;
+  h += '</div></div>';
   app.innerHTML = h;
 };
 

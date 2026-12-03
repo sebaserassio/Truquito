@@ -4,10 +4,13 @@ App de juegos de casino y cartas para jugar entre amigos, cada uno desde su celu
 Un celular hace de servidor (Termux); los demás entran por wifi o por un túnel (`run.sh`).
 
 ## Reglas del proyecto (decisiones del dueño, no se re-discuten)
-- **Sin dependencias, sin build, sin base de datos.** Solo Node (módulos nativos) en el server y JS/CSS/HTML plano en el cliente. Nada de npm install, bundlers ni frameworks. Todo debe correr offline en Termux.
+- **Sin dependencias, sin build, sin base de datos.** Solo Node (módulos nativos) en el server y JS/CSS/HTML plano en el cliente. Nada de `npm install` en el proyecto, bundlers ni frameworks. Todo debe correr offline en Termux.
+- **Librerías gratuitas: permitidas si mejoran la calidad, pero copiadas dentro del repo** (`public/vendor`, `public/img`), nunca por CDN, para que funcione sin internet. Hoy: fuentes Playfair Display e Inter (OFL), canvas-confetti (ISC), cartas de poker SVG (CC0). Toda pieza de terceros se registra en `public/vendor/LICENSES.md`. Para traerlas se usa `npm pack`/`npm i` en un directorio temporal y se copian solo los archivos necesarios.
 - **Gratis y en el celular.** Los datos viven en `data.json` junto al server. No proponer hosting pago, ni DB, ni servicios externos.
 - **Seguridad mínima a propósito.** Usuario + PIN en texto plano, token fijo por usuario. No endurecer ni agregar hashing/rate limits salvo que se pida. Lo único que importa: nadie puede tocar saldo ajeno ni usar el panel admin sin serlo, y el saldo nunca queda negativo.
 - **Calidad visual alta es requisito**, no un extra: diseño profesional tipo casino, 3D (perspectiva CSS/canvas), animaciones, sonido, vibración. Los amigos tienen que disfrutar jugando juntos. Sin pantallas "de prueba".
+- **Responsive real, vertical y horizontal.** Toda pantalla debe verse bien y sin desbordes en celular parado (360×640 a 430×932), acostado (667×375 a 932×430) y tablet. Se verifica con capturas en esos tamaños antes de dar algo por terminado.
+- **Las reglas se validan en el código, no solo se escriben.** Toda regla que figure en el manual debe estar forzada por el servidor y cubierta por un test (`test/`). Si se cambia una regla: se cambia el server, el test y `public/js/manual.js` juntos.
 - **UI en español rioplatense.** Mensajes cortos. Mobile-first (390px de ancho), a una mano.
 - **Server autoritativo.** El cliente solo muestra y envía intenciones. Las cartas ocultas nunca viajan al cliente que no las ve (`view(id)` filtra por jugador).
 
@@ -20,13 +23,19 @@ roulette.js        ruleta europea, mesa única
 public/
   index.html       shell
   css/app.css      tema casino (variables, fichas, cartas, ruleta, truco)
-  js/core.js       estado global, api(), navegación, Snd (WebAudio), fichas, login, inicio, admin
+  css/fonts.css    @font-face de las fuentes locales
+  js/core.js       estado global, api(), navegación, Snd (WebAudio), fichas, celebrate(), login, inicio, admin
+  js/manual.js     manual de reglas con buscador (panel encima de cualquier pantalla, botón 📖)
   js/boot.js       arranque + polling de respaldo (POLLS[pantalla])
-  js/truco.js · blackjack.js · roulette.js   una pantalla por juego (registran SCREENS[nombre])
+  js/truco.js · blackjack.js · roulette.js · drawing.js   una pantalla por juego (registran SCREENS[nombre])
   js/shared-roulette.js   reglas de apuestas/pagos, usado por server (require) y cliente (window.RL)
+  vendor/ img/     fuentes, confeti y cartas (terceros, ver LICENSES.md)
+drawing.js         dibuja y adivina, sala única
+test/              tests de reglas con node:test (`npm test`), sin dependencias
 ```
 - **Tiempo real:** cada juego expone `/<juego>/events` (SSE), `/<juego>/state` (polling de respaldo, necesario para túneles) y `/<juego>/act` (POST). Truco usa `/events`, `/state`, `/act`.
-- **Cada juego nuevo** = módulo `<juego>.js` en el server con `act(id,m)`, `view(id)`, `broadcast()`, `addClient()`, `has(id)`, `ping()` + `public/js/<juego>.js` + tarjeta en `GAMES` de core.js + rutas en server.js. El truco todavía no sigue este molde (migrarlo cuando se toque).
+- **Layout responsive:** cada pantalla de juego se arma con `.split > .sa + .sb`. En vertical son `display:contents` (una columna, el orden lo dan `.o1…o6`); en horizontal (`orientation:landscape` y ≥600px de ancho) son dos columnas (`.sa` escenario, `.sb` controles con scroll propio). La ruleta usa dos posiciones por casillero (`--pc/--pr` vertical, `--lc/--lr` mesa horizontal clásica). Pantallas bajas (≤540px de alto) se compactan en `app.css`.
+- **Cada juego nuevo** = módulo `<juego>.js` en el server con `act(id,m)`, `view(id)`, `broadcast()`, `addClient()`, `has(id)`, `ping()` + `public/js/<juego>.js` + tarjeta en `GAMES` de core.js + rutas en server.js + sección en `manual.js` + tests en `test/`. El truco todavía no sigue este molde (migrarlo cuando se toque).
 - Las pantallas de juego con canvas/animación **no deben recrear el DOM en cada mensaje**: construir el esqueleto una vez y actualizar partes (ver ruleta).
 
 ## Cuentas y saldo
@@ -43,16 +52,18 @@ public/
 
 **Ruleta europea** (37 números, mesa única): ventana de apuestas de 20 s que arranca con la primera ficha; el server sortea con `crypto.randomInt(37)` al cerrar; giro 7,5 s; resultado 7 s. Pagos (incluyen lo apostado): pleno 36, caballo 18, calle/trío con 0 12, cuadro/primeros cuatro 9, línea 6, docena/columna 3, rojo/negro/par/impar/1-18/19-36 2. El 0 pierde todas las externas. Apuestas internas combinadas se validan por geometría de la mesa en `shared-roulette.js` (única fuente de verdad). Acciones: apostar, deshacer, limpiar, repetir, doblar.
 
+**Dibuja y adivina** (2–8 jugadores, sala única): rondas 1–3 (cada uno dibuja una vez por ronda). Por turno: el dibujante elige 1 de 3 palabras en 15 s (si no elige, la primera), dibuja 75 s; el resto adivina escribiendo. El server es el único que conoce la palabra: a los que adivinan solo les llega la máscara de guiones (se revela una letra al 40% y 70% del tiempo). Acierto = 100 + hasta 150 por tiempo restante (+25 al primero); el dibujante suma 40 + hasta 30 por acierto. Compara sin mayúsculas/acentos/espacios de más; "¡Casi!" (privado) si falta/sobra una letra en palabras de ≥5. El turno cierra cuando todos aciertan o se acaba el tiempo. Trazos: el dibujante manda fragmentos (`/dr/stroke`) que el server acota y retransmite por SSE (`stroke`/`sync`/`clear`); polling de respaldo con `since`+`ver`. Apuesta opcional: pozo para el de más puntos (empate se reparte). No se entra ni se sale con la partida en curso; el host cancela y se devuelven las apuestas.
+
 ## Pendiente (en este orden de prioridad)
-1. **Dibujar y adivinar** (estilo Pictionary): uno dibuja una palabra, los demás adivinan escribiendo; puntos por rapidez al que acierta y al que dibuja; rondas rotativas.
-2. Chinchón, Uno, Póker Texas Hold'em (el más complejo: side pots, all-in).
-3. Juego de tablero de propiedades (dados, comprar/vender/construir) con tema propio argentino, no copiar marca. Estado persistido en disco; intercambios y subastas en v2.
-4. Rediseño visual del truco al nivel del resto; migrarlo al molde de módulos.
+1. Chinchón, Uno, Póker Texas Hold'em (el más complejo: side pots, all-in).
+2. Juego de tablero de propiedades (dados, comprar/vender/construir) con tema propio argentino, no copiar marca. Estado persistido en disco; intercambios y subastas en v2.
+3. Migrar el truco al molde de módulos (`truco.js` en el server). Evaluar una rueda de ruleta 3D con three.js (copiado en `vendor/`) si el rendimiento en celulares lo permite.
 
 ## Cómo probar
 - Levantar con datos descartables: `PORT=3111 DATA_FILE=/tmp/x.json BOT_SPEED=0.02 node server.js`.
 - Variables útiles: `START_BALANCE`, `BOT_SPEED` (acelera bots), `RL_BET_MS` / `RL_SPIN_MS` / `RL_RESULT_MS` (ruleta).
-- Verificar con scripts HTTP (pagos, escrow, reglas) y con Playwright en viewport 390×780 (sin errores de consola, capturas). No dar algo por andando sin correrlo.
+- `npm test` corre `node --test test/` (reglas de cada juego, pagos, escrow, permisos). Debe pasar siempre antes de commitear.
+- Verificar la UI con Playwright en vertical y horizontal (ver tamaños arriba), sin errores de consola, mirando las capturas. No dar algo por andando sin correrlo.
 
 ## Convenciones
 - Commits en español, en la rama de trabajo asignada. No crear PR salvo pedido.

@@ -38,40 +38,47 @@ function rlStartSpin(d) {
 function rlFx(d) {
   const y = d.round.you;
   if (!y || !y.bet) return;
-  if (y.net > 0) { y.win >= y.bet * 12 ? Snd.bigwin() : Snd.win(); Snd.vib([60, 40, 60, 40, 160]); confetti(y.net >= y.bet * 10 ? 40 : 16); }
+  if (y.net > 0) { y.win >= y.bet * 12 ? Snd.bigwin() : Snd.win(); Snd.vib([60, 40, 60, 40, 160]); celebrate(y.net >= y.bet * 10 ? 40 : 16); }
   else if (y.net < 0) Snd.lose();
 }
 
 // ---------- tabla ----------
+// Cada casillero lleva dos posiciones en la grilla: vertical (--pc/--pr, celular parado)
+// y horizontal (--lc/--lr, la mesa clasica, celular acostado). El CSS elige segun la orientacion.
 function rlCells() {
-  let h = `<div class="rc green" data-n="0" style="grid-column:2/5;grid-row:1">0</div>`;
-  for (let n = 1; n <= 36; n++) h += `<div class="rc ${RL.color(n)}" data-n="${n}" style="grid-column:${2 + ((n - 1) % 3)};grid-row:${2 + Math.floor((n - 1) / 3)}">${n}</div>`;
-  [['dozen1', '1ª 12', 2], ['dozen2', '2ª 12', 6], ['dozen3', '3ª 12', 10]].forEach(([k, l, r]) => (h += `<div class="rc out" data-k="${k}" style="grid-column:1;grid-row:${r}/span 4">${l}</div>`));
-  [['low', '1-18', 2, ''], ['even', 'PAR', 4, ''], ['red', 'ROJO', 6, 'red'], ['black', 'NEGRO', 8, 'black'], ['odd', 'IMPAR', 10, ''], ['high', '19-36', 12, '']]
-    .forEach(([k, l, r, c]) => (h += `<div class="rc out ${c}" data-k="${k}" style="grid-column:5;grid-row:${r}/span 2">${l}</div>`));
-  [['col1', 2], ['col2', 3], ['col3', 4]].forEach(([k, c]) => (h += `<div class="rc out" data-k="${k}" style="grid-column:${c};grid-row:14">2:1</div>`));
+  const cell = (cls, attr, label, pc, pr, lc, lr) => `<div class="rc ${cls}" ${attr} style="--pc:${pc};--pr:${pr};--lc:${lc};--lr:${lr}">${label}</div>`;
+  let h = cell('green', 'data-n="0"', 0, '2/5', 1, 1, '1/4');
+  for (let n = 1; n <= 36; n++) h += cell(RL.color(n), `data-n="${n}"`, n, 2 + ((n - 1) % 3), 2 + Math.floor((n - 1) / 3), 2 + Math.floor((n - 1) / 3), 3 - ((n - 1) % 3));
+  [['dozen1', '1ª 12', 2, 2], ['dozen2', '2ª 12', 6, 6], ['dozen3', '3ª 12', 10, 10]].forEach(([k, l, r, c]) => (h += cell('out', `data-k="${k}"`, l, 1, `${r}/span 4`, `${c}/span 4`, 4)));
+  [['low', '1-18', 2, 2, ''], ['even', 'PAR', 4, 4, ''], ['red', 'ROJO', 6, 6, 'red'], ['black', 'NEGRO', 8, 8, 'black'], ['odd', 'IMPAR', 10, 10, ''], ['high', '19-36', 12, 12, '']]
+    .forEach(([k, l, r, c, cl]) => (h += cell('out ' + cl, `data-k="${k}"`, l, 5, `${r}/span 2`, `${c}/span 2`, 5)));
+  [['col1', 2, 3], ['col2', 3, 2], ['col3', 4, 1]].forEach(([k, c, lr]) => (h += cell('out', `data-k="${k}"`, '2:1', c, 14, 14, lr)));
   return h;
 }
 
 function rlBuild(app) {
-  app.innerHTML = `<div id="rl" style="display:flex;flex-direction:column;gap:10px">
-    <div id="rlhdr"></div>
-    <div class="status"><div id="rlst"></div><div class="bar"><i id="rlbar"></i></div></div>
-    <div class="wheelwrap"><canvas id="wheel"></canvas><div id="rlres" class="resbig"></div></div>
-    <div class="hist" id="rlhist"></div>
-    <div id="rlbanner"></div>
-    <div class="rt" id="rt">${rlCells()}<div class="mks" id="mks"></div></div>
-    <div class="led" id="rlpl"></div>
-    <div class="btns"><button class="sec" onclick="home()">Inicio</button><button class="sec" onclick="leaveRl()">Levantarme</button></div>
-    <div class="dock" id="dock">
-      <div class="chips" id="rlchips">${CHIPS.map((v) => chipBtn(v, v === rl.chip, `rlChip(${v})`)).join('')}</div>
-      <div class="btns"><button class="sec" onclick="rlCall('undo')">↶ Deshacer</button><button class="sec" onclick="rlCall('clear')">Limpiar</button>
-        <button class="sec" id="bRe" onclick="rlCall('rebet')">Repetir</button><button class="sec" onclick="rlCall('double')">×2</button>
-        <button class="sec" id="bCombo" onclick="rlToggleCombo()">Combinar</button></div>
-      <div id="rlcombo"></div><div class="me" id="rlsum"></div></div></div>`;
+  app.innerHTML = `<div id="rl" class="split"><div id="rlhdr" style="order:-1;grid-column:1/-1"></div>
+    <div class="sa">
+      <div class="status"><div id="rlst"></div><div class="bar"><i id="rlbar"></i></div></div>
+      <div class="wheelwrap"><canvas id="wheel"></canvas><div id="rlres" class="resbig"></div></div>
+      <div class="hist" id="rlhist"></div>
+      <div id="rlbanner"></div>
+    </div>
+    <div class="sb">
+      <div class="rt" id="rt">${rlCells()}<div class="mks" id="mks"></div></div>
+      <div class="led" id="rlpl"></div>
+      <div class="btns hide-land"><button class="sec" onclick="home()">Inicio</button><button class="sec" onclick="leaveRl()">Levantarme</button></div>
+      <div class="dock" id="dock">
+        <div class="chips" id="rlchips">${CHIPS.map((v) => chipBtn(v, v === rl.chip, `rlChip(${v})`)).join('')}</div>
+        <div class="btns"><button class="sec" onclick="rlCall('undo')">↶ Deshacer</button><button class="sec" onclick="rlCall('clear')">Limpiar</button>
+          <button class="sec" id="bRe" onclick="rlCall('rebet')">Repetir</button><button class="sec" onclick="rlCall('double')">×2</button>
+          <button class="sec" id="bCombo" onclick="rlToggleCombo()">Combinar</button></div>
+        <div id="rlcombo"></div><div class="me" id="rlsum"></div></div>
+    </div></div>`;
   $('rt').onclick = (e) => { const c = e.target.closest('.rc'); if (c) rlCell(c); };
   rl.built = true; rl.txt = ''; rl.resKey = '';
   rlInitCanvas();
+  if (document.fonts && document.fonts.load) document.fonts.load('700 20px "Playfair Display"').then(() => { if ($('wheel')) rlInitCanvas(); }); // repinta la rueda con la tipografia ya cargada
   if (!rl.raf) rl.raf = requestAnimationFrame(rlLoop);
 }
 SCREENS.rl = (app) => {
@@ -170,7 +177,7 @@ function rlInitCanvas() {
   rl.S = Math.round(css * dpr); cv.width = cv.height = rl.S;
   rl.rim = rlMakeRim(rl.S); rl.rotor = rlMakeRotor(rl.S);
 }
-window.addEventListener('resize', () => { if (screen === 'rl' && $('wheel')) rlInitCanvas(); });
+window.addEventListener('resize', () => { if (screen === 'rl' && $('wheel')) { rlInitCanvas(); if (R) setTimeout(rlMarkers, 60); } });
 const mkCanvas = (S) => { const c = document.createElement('canvas'); c.width = c.height = S; return c; };
 
 function rlMakeRim(S) {
@@ -201,7 +208,7 @@ function rlMakeRotor(S) {
     x.strokeStyle = '#e8c35a'; x.lineWidth = R0 * 0.006;
     x.beginPath(); x.moveTo(cx + Math.cos(a0) * R0 * 0.56, cy + Math.sin(a0) * R0 * 0.56); x.lineTo(cx + Math.cos(a0) * R0 * 0.78, cy + Math.sin(a0) * R0 * 0.78); x.stroke();
     x.save(); x.translate(cx, cy); x.rotate(i * A37); x.translate(0, -R0 * 0.715);
-    x.fillStyle = '#fff'; x.font = `bold ${R0 * 0.072}px Georgia,serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = '#000a'; x.shadowBlur = R0 * 0.01;
+    x.fillStyle = '#fff'; x.font = `700 ${R0 * 0.072}px "Playfair Display",Georgia,serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = '#000a'; x.shadowBlur = R0 * 0.01;
     x.fillText(n, 0, 0); x.restore();
   }
   x.strokeStyle = '#e8c35a'; x.lineWidth = R0 * 0.012;

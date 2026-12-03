@@ -7,8 +7,8 @@ const SUITS = ['♠', '♥', '♦', '♣'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const MAX_SEATS = 6;
 const MAX_BET = 100000;
-const TURN_MS = 30000;
-const NEXT_MS = 15000;
+const TURN_MS = +process.env.BJ_TURN_MS || 30000;  // por jugada (override solo para tests)
+const NEXT_MS = +process.env.BJ_NEXT_MS || 15000;  // hasta la ronda automatica siguiente
 
 module.exports = function (db) {
   const T = { phase: 'betting', seats: [], dealer: [], reveal: false, turn: -1, deck: [], log: [] };
@@ -128,11 +128,14 @@ module.exports = function (db) {
     }
     if (!s) return 'No estás en la mesa';
     switch (a) {
-      case 'leave':
+      case 'leave': {
         if (s.inRound && T.phase === 'playing') return 'Esperá a que termine la ronda';
         if (T.phase === 'betting' && s.bet > 0) db.credit(u, s.bet, 'Blackjack: apuesta devuelta');
-        T.seats = T.seats.filter((x) => x !== s);
+        const i = T.seats.indexOf(s);
+        T.seats.splice(i, 1);
+        if (T.phase === 'playing' && T.turn > i) { T.turn--; arm(T.turn); } // el turno sigue siendo del mismo jugador
         return null;
+      }
       case 'bet': case 'rebet': {
         if (T.phase !== 'betting') return 'La ronda ya empezó';
         const amount = a === 'rebet' ? s.lastBet : Math.trunc(+m.amount);

@@ -34,6 +34,19 @@ module.exports = function (db) {
     if (!T.endsAt) { T.endsAt = Date.now() + BET_MS; timer = setTimeout(startSpin, BET_MS); }
     return null;
   }
+  // rebet/doblar son todo o nada: se validan los limites de todo el lote antes de poner la primera ficha
+  function batchErr(id, items) {
+    const list = bets.get(id) || [];
+    const add = new Map();
+    for (const b of items) add.set(b.key, (add.get(b.key) || 0) + b.amount);
+    let tot = total(id);
+    for (const [key, amt] of add) {
+      const spot = list.find((b) => b.key === key);
+      if ((spot ? spot.amount : 0) + amt > MAX_SPOT) return 'Máximo por casillero: ' + MAX_SPOT;
+      tot += amt;
+    }
+    return tot > MAX_TOTAL ? 'Máximo por ronda: ' + MAX_TOTAL : null;
+  }
   function remove(id, key, amount) {
     const list = bets.get(id) || [];
     const spot = list.find((b) => b.key === key);
@@ -45,7 +58,7 @@ module.exports = function (db) {
 
   function startSpin() {
     timer = null;
-    if (!bets.size) { T.endsAt = 0; return broadcast(); } // todos retiraron sus apuestas
+    if (![...bets.values()].some((l) => l.length)) { T.endsAt = 0; return broadcast(); } // todos retiraron sus apuestas
     T.phase = 'spinning';
     T.startedAt = Date.now();
     T.result = crypto.randomInt(37);
@@ -57,6 +70,7 @@ module.exports = function (db) {
     const n = T.result;
     const rows = [];
     for (const [id, list] of bets) {
+      if (!list.length) continue; // retiró todo con deshacer
       const bet = list.reduce((a, b) => a + b.amount, 0);
       const win = list.reduce((a, b) => a + (b.nums.includes(n) ? b.amount * b.mult : 0), 0);
       if (win > 0) db.credit(user(id), win, `Ruleta: salió ${n}`);
@@ -115,6 +129,8 @@ module.exports = function (db) {
         if (!prev || !prev.length) return 'No hay apuesta anterior';
         const need = prev.reduce((a, b) => a + b.amount, 0);
         if (u.balance < need) return 'Saldo insuficiente para repetir';
+        const lim = batchErr(id, prev);
+        if (lim) return lim;
         for (const b of prev) { const e = place(id, b.key, b.nums, b.mult, b.amount); if (e) return e; }
         return null;
       }
@@ -122,6 +138,8 @@ module.exports = function (db) {
         const cur = (bets.get(id) || []).map((b) => ({ ...b }));
         if (!cur.length) return 'No hay nada para doblar';
         if (u.balance < cur.reduce((a, b) => a + b.amount, 0)) return 'Saldo insuficiente para doblar';
+        const lim = batchErr(id, cur);
+        if (lim) return lim;
         for (const b of cur) { const e = place(id, b.key, b.nums, b.mult, b.amount); if (e) return e; }
         return null;
       }

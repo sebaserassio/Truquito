@@ -3,6 +3,7 @@ let B = null, bjSeen = new Set(), bjBet = 50;
 const bjCall = (a, extra = {}) => api('/bj/act', { a, ...extra });
 
 function enterBj() {
+  bjPreload();
   B = null; joinTried = false; bjSeen = new Set(); screen = 'bj'; render();
   openStream('bj', '/bj/events?id=' + id, bjApply);
 }
@@ -16,7 +17,7 @@ function bjApply(d) {
   if (prev && prev.phase === 'playing' && B.phase === 'done' && B.me >= 0) {
     const s = B.seats[B.me];
     if (s.inRound) {
-      if (s.payout > s.bet) { s.result === 'blackjack' ? Snd.bigwin() : Snd.win(); Snd.vib([50, 30, 90]); confetti(s.result === 'blackjack' ? 34 : 14); }
+      if (s.payout > s.bet) { s.result === 'blackjack' ? Snd.bigwin() : Snd.win(); Snd.vib([50, 30, 90]); celebrate(s.result === 'blackjack' ? 34 : 14); }
       else if (s.payout < s.bet) Snd.lose();
     }
   }
@@ -27,6 +28,14 @@ POLLS.bj = async () => {
   if (t !== window._lb) { window._lb = t; bjApply(JSON.parse(t)); }
 };
 
+const SUIT_L = { '♠': 'S', '♥': 'H', '♦': 'D', '♣': 'C' }, RANK_L = { A: 'a', J: 'j', Q: 'q', K: 'k' };
+let bjPre = false;
+function bjPreload() { // cartas en cache antes de repartir (evita que aparezcan "a saltos")
+  if (bjPre) return; bjPre = true;
+  const ranks = ['a', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'j', 'q', 'k'];
+  for (const s of ['S', 'H', 'D', 'C']) for (const r of ranks) new Image().src = `/img/cards/${s}${r}.svg`;
+  new Image().src = '/img/cards/back.svg';
+}
 // una carta; `key` identifica la posicion para animar solo las nuevas
 function pcard(c, key, delay = 0) {
   const k = key + ':' + (c ? c.r + c.s : 'x');
@@ -35,9 +44,8 @@ function pcard(c, key, delay = 0) {
     cls = bjSeen.has(key + ':x') && c ? 'flip' : 'new'; // la tapada de la banca se da vuelta
     bjSeen.add(k);
   }
-  if (!c) return `<div class="pcard back ${cls}" style="--d:${delay}s"></div>`;
-  const red = c.s === '♥' || c.s === '♦';
-  return `<div class="pcard ${red ? 'red' : ''} ${cls}" style="--d:${delay}s"><span class="rk">${c.r}</span><span class="su">${c.s}</span><span class="bg">${c.s}</span></div>`;
+  const src = c ? `/img/cards/${SUIT_L[c.s]}${RANK_L[c.r] || c.r}.svg` : '/img/cards/back.svg';
+  return `<img class="pcard ${cls}" style="--d:${delay}s" src="${src}" alt="${c ? c.r + c.s : 'carta tapada'}" draggable="false">`;
 }
 const scoreTag = (sc, bust, bjk) => `<span class="score ${bust ? 'bust' : bjk ? 'bjk' : ''}">${sc}</span>`;
 
@@ -46,10 +54,10 @@ SCREENS.bj = (app) => {
   const mine = B.me >= 0 ? B.seats[B.me] : null;
   const st = { bust: 'Se pasó', bj: '¡Blackjack!', stand: 'Plantado', play: 'Jugando', idle: 'Mirando', done: '' };
   const hid = B.dealer.cards.includes(null);
-  let h = hdr(B.balance) + `<div class="felt"><div class="serif" style="font-size:15px;color:var(--gold)">BANCA ${B.dealer.cards.length ? scoreTag(B.dealer.score + (hid ? '+?' : ''), !hid && B.dealer.score > 21, false) : ''}</div>
-    <div class="hand-row">${B.dealer.cards.length ? B.dealer.cards.map((c, i) => pcard(c, 'd' + i, i * 0.18)).join('') : '<span style="opacity:.6">Esperando apuestas…</span>'}</div>
-    <div class="arc">Blackjack paga 3 a 2 · La banca se planta en 17</div></div>`;
-  h += B.seats.map((s, i) => {
+  const felt = `<div class="felt o1"><div class="serif dlabel">BANCA ${B.dealer.cards.length ? scoreTag(B.dealer.score + (hid ? '+?' : ''), !hid && B.dealer.score > 21, false) : ''}</div>
+    <div class="hand-row">${B.dealer.cards.length ? B.dealer.cards.map((c, i) => pcard(c, 'd' + i, i * 0.18)).join('') : '<span class="idle">Esperando apuestas…</span>'}</div>
+    <div class="arc">Blackjack paga 3 a 2</div></div>`;
+  const seats = B.seats.map((s, i) => {
     let label = st[s.state] || '', cls = '';
     if (B.phase === 'done' && s.inRound) {
       const net = s.payout - s.bet;
@@ -57,24 +65,25 @@ SCREENS.bj = (app) => {
       cls = s.result === 'push' ? 'push' : net > 0 ? 'win' : 'lose';
     }
     const seatCls = (B.phase === 'done' && s.inRound) ? (s.payout > s.bet ? 'won' : s.payout < s.bet ? 'lost' : '') : '';
-    return `<div class="seat ${i === B.me ? 'me' : ''} ${B.turn === i ? 'turn' : ''} ${seatCls}"><div class="nm"><span>${esc(s.name)}${i === B.me ? ' (vos)' : ''}${s.online ? '' : ' 💤'}</span><span>${s.bet ? miniChip(s.bet).replace('chip mini', 'chip mini') : ''}</span></div>
+    return `<div class="seat ${i === B.me ? 'me' : ''} ${B.turn === i ? 'turn' : ''} ${seatCls}"><div class="nm"><span>${esc(s.name)}${i === B.me ? ' (vos)' : ''}${s.online ? '' : ' 💤'}</span><span>${s.bet ? miniChip(s.bet) : ''}</span></div>
       <div class="hand-row">${s.hand.map((c, j) => pcard(c, 's' + i + '_' + j, j * 0.18 + 0.1)).join('') || '<small style="opacity:.5">—</small>'}${s.hand.length ? scoreTag(s.score, s.score > 21, s.state === 'bj') : ''}</div>
       <div class="st ${cls}">${label}</div></div>`;
-  }).join('');
-  h += `<div class="log">${B.log.map(esc).join('<br>') || '&nbsp;'}</div>`;
+  }).join('') || '<div class="box idle">Nadie en la mesa todavía</div>';
+  let ctl = '';
   if (mine) {
     if (B.phase === 'betting') {
-      h += `<div class="me">Tu apuesta: <b style="color:var(--gold)">🪙 ${fmt(mine.bet)}</b></div>
+      ctl = `<div class="me">Tu apuesta: <b style="color:var(--gold)">🪙 ${fmt(mine.bet)}</b></div>
         <div class="chips">${CHIPS.map((c) => chipBtn(c, false, `Snd.chip();bjCall('bet',{amount:${mine.bet + c}})`)).join('')}</div>
         <div class="btns">${mine.lastBet ? `<button class="sec" onclick="Snd.chip();bjCall('rebet')">Repetir ${fmt(mine.lastBet)}</button>` : ''}<button class="sec" onclick="bjCall('bet',{amount:0})">Limpiar</button>
         <button class="ok" ${mine.bet > 0 ? '' : 'disabled'} onclick="Snd.click();bjCall('deal')">Repartir</button></div>`;
     } else if (B.phase === 'playing') {
-      h += B.opts.length
+      ctl = B.opts.length
         ? `<div class="me turn">👉 Tu turno (30 s)</div><div class="btns"><button onclick="Snd.click();bjCall('hit')">Pedir</button><button class="no" onclick="Snd.click();bjCall('stand')">Plantarse</button>${B.opts.includes('double') ? `<button class="sec" onclick="Snd.chip();bjCall('double')">Doblar</button>` : ''}</div>`
         : `<div class="me">${B.turn >= 0 ? 'Juega ' + esc(B.seats[B.turn].name) : ''}${mine.inRound ? '' : ' · esperá la próxima ronda'}</div>`;
-    } else h += `<div class="btns"><button onclick="bjCall('next')">Nueva ronda</button></div><div class="me">Arranca sola en unos segundos</div>`;
+    } else ctl = `<div class="btns"><button onclick="bjCall('next')">Nueva ronda</button></div><div class="me">Arranca sola en unos segundos</div>`;
   }
-  h += `<div class="btns"><button class="sec" onclick="home()">Inicio</button>${mine && !(mine.inRound && B.phase === 'playing') ? `<button class="sec" onclick="leaveBj()">Levantarme</button>` : ''}</div>`;
-  app.innerHTML = h;
+  const foot = mine && !(mine.inRound && B.phase === 'playing') ? `<div class="btns"><button class="sec" onclick="leaveBj()">Levantarme</button></div>` : '';
+  app.innerHTML = hdr(B.balance) + `<div class="split"><div class="sa">${felt}<div class="log o3">${B.log.map(esc).join('<br>') || '&nbsp;'}</div><div class="ctl o4">${ctl}</div></div>
+    <div class="sb"><div class="seats o2">${seats}</div><div class="o5">${foot}</div></div></div>`;
 };
 async function leaveBj() { const j = await bjCall('leave'); if (j) home(); }

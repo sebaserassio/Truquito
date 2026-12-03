@@ -53,8 +53,8 @@ const Snd = {
 };
 document.addEventListener('pointerdown', () => Snd.init());
 function toggleSnd() { Snd.on = !Snd.on; localStorage.setItem('snd', Snd.on ? '1' : '0'); Snd.init(); render(); }
-const muteBtn = () => `<button class="mute" onclick="toggleSnd()">${Snd.on ? '🔊' : '🔇'}</button>`;
-const hdr = (bal) => `<div class="hdr"><span class="pill">👤 ${esc(me ? me.name : '')}</span><span class="pill bal">🪙 ${fmt(bal)}</span>${muteBtn()}</div>`;
+const muteBtn = () => `<span class="tbtns">${screen !== 'home' && screen !== 'login' ? `<button class="mute" onclick="home()" title="Inicio">🏠</button>` : ''}<button class="mute" onclick="openManual()" title="Manual de reglas">📖</button><button class="mute" onclick="toggleSnd()" title="Sonido">${Snd.on ? '🔊' : '🔇'}</button></span>`;
+const hdr = (bal) => `<div class="hdr"><span class="pill">👤 ${esc(me ? me.name : '')}</span><span class="pill wal">🪙 ${fmt(bal)}</span>${muteBtn()}</div>`;
 
 // ---------- fichas ----------
 const CHIPS = [10, 50, 100, 500, 1000];
@@ -62,14 +62,14 @@ const chipLbl = (v) => (v >= 1000 ? v / 1000 + 'K' : v);
 const chipBtn = (v, sel, fn) => `<button class="chip v${v} ${sel ? 'sel' : ''}" onclick="${fn}">${chipLbl(v)}</button>`;
 const miniChip = (amt) => { const v = [1000, 500, 100, 50, 10].find((x) => amt >= x) || 10; return `<div class="chip mini v${v}">${amt >= 10000 ? Math.round(amt / 1000) + 'K' : amt >= 1000 ? (amt / 1000).toFixed(amt % 1000 ? 1 : 0) + 'K' : amt}</div>`; };
 
-function confetti(n = 26) {
-  const em = ['🪙', '✨', '🎉', '💰', '⭐'];
-  for (let i = 0; i < n; i++) {
-    const s = document.createElement('span');
-    s.className = 'confetti'; s.textContent = em[i % em.length];
-    s.style.left = Math.random() * 100 + 'vw'; s.style.animationDelay = Math.random() * 0.6 + 's';
-    s.style.fontSize = 16 + Math.random() * 16 + 'px';
-    document.body.appendChild(s); setTimeout(() => s.remove(), 3400);
+// festejo: confeti real (canvas-confetti, copiado en /vendor). n grande = premio grande.
+function celebrate(n = 20) {
+  if (typeof window.confetti !== 'function') return;
+  const colors = ['#f0cf6b', '#e8b93a', '#fff3c2', '#5ed17d', '#e0243a'];
+  window.confetti({ particleCount: Math.min(160, n * 4), spread: 75, startVelocity: 42, origin: { y: 0.45 }, colors, disableForReducedMotion: true });
+  if (n >= 30) {
+    setTimeout(() => window.confetti({ particleCount: 70, angle: 60, spread: 65, origin: { x: 0, y: 0.7 }, colors }), 250);
+    setTimeout(() => window.confetti({ particleCount: 70, angle: 120, spread: 65, origin: { x: 1, y: 0.7 }, colors }), 400);
   }
 }
 
@@ -89,10 +89,11 @@ const act = (a, extra = {}) => api('/act', { a, ...extra });
 
 // ---------- navegacion ----------
 function closeStreams() { for (const k of Object.keys(streams)) { streams[k].close(); delete streams[k]; } }
-function openStream(name, url, onmsg) {
+function openStream(name, url, onmsg, named = {}) {
   closeStreams();
   const es = new EventSource(url);
   es.onmessage = (e) => onmsg(JSON.parse(e.data));
+  for (const [ev, fn] of Object.entries(named)) es.addEventListener(ev, (e) => fn(JSON.parse(e.data)));
   streams[name] = es;
 }
 function go(s) { closeStreams(); screen = s; render(); }
@@ -141,15 +142,16 @@ const GAMES = [
   { k: 'truco', cls: 'truco', ic: '🃏', t: 'Truco', d: '1v1, 2v2 o 3v3 · con apuesta y bots', go: 'enterTruco()' },
   { k: 'bj', cls: 'bj', ic: '♠️', t: 'Blackjack', d: 'Contra la banca · hasta 6 jugadores', go: 'enterBj()' },
   { k: 'rl', cls: 'rl', ic: '🎡', t: 'Ruleta', d: 'Europea · mesa compartida', go: 'enterRl()' },
+  { k: 'dr', cls: 'dr', ic: '✏️', t: 'Dibuja y adivina', d: 'Uno dibuja, el resto adivina · 2 a 8', go: 'enterDr()' },
 ];
 function renderHome(app) {
   if (!me) return;
-  app.innerHTML = `${hdr(me.balance)}<div class="lobby" style="margin-top:2px"><h1 class="gold">♠ Truquito ♥</h1>
-  <div class="box" style="text-align:center">Hola <b>${esc(me.name)}</b><div class="bal">🪙 ${fmt(me.balance)}</div></div>
-  <div class="tiles">${GAMES.map((g) => `<button class="tile ${g.cls}" onclick="${g.go}"><span class="ic">${g.ic}</span><span><b>${g.t}${me.in === g.k ? ' · en juego' : ''}</b><small>${g.d}</small></span></button>`).join('')}</div>
-  ${me.admin ? `<button class="sec" onclick="openAdmin()">⚙️ Panel admin</button>` : ''}
-  <div class="box rank"><b class="serif">🏆 Ranking</b>${me.ranking.map((u, i) => `<div><span>${i + 1}. ${esc(u.name)}</span><span>🪙 ${fmt(u.balance)}</span></div>`).join('')}</div>
-  <button class="sec" onclick="logout()">Cerrar sesión</button></div>`;
+  app.innerHTML = `${hdr(me.balance)}<div class="split home"><div class="sa">
+    <h1 class="gold brand o1">♠ Truquito ♥</h1>
+    <div class="box wallet o2"><span>Hola <b>${esc(me.name)}</b></span><div class="balbig">🪙 ${fmt(me.balance)}</div></div>
+    <div class="box rank o5"><b class="serif">🏆 Ranking</b>${me.ranking.map((u, i) => `<div><span>${i + 1}. ${esc(u.name)}</span><span>🪙 ${fmt(u.balance)}</span></div>`).join('')}</div></div>
+    <div class="sb"><div class="tiles o3">${GAMES.map((g) => `<button class="tile ${g.cls}" onclick="${g.go}"><span class="ic">${g.ic}</span><span><b>${g.t}${me.in === g.k ? ' · en juego' : ''}</b><small>${g.d}</small></span></button>`).join('')}</div>
+    <div class="btns o4">${me.admin ? `<button class="sec" onclick="openAdmin()">⚙️ Panel admin</button>` : ''}<button class="sec" onclick="logout()">Cerrar sesión</button></div></div></div>`;
 }
 
 // ---------- admin ----------
