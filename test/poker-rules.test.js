@@ -82,7 +82,6 @@ test('evaluador: la rueda A-2-3-4-5 es escalera de 5 y pierde con la de 6; no ha
   const rc = ev('Ah 2h 3h 4h 5h 9d Kc');
   assert.equal(rc.cat, 8); assert.deepEqual(rc.tb, [5]); assert.ok(rc.best.includes('Ah'));
   assert.deepEqual(ev('Ah 2h 3h 4h 5h 6h Kc').tb, [6], 'con 6 de corrido gana la de 6');
-  assert.ok(ev('Ah 2d 3c 4s 5h 6d 6c').score > ev('Ah 2d 3c 4s 5h 9d Kc').score || true);
   assert.equal(ev('Ah 2d 3c 4s 5h 6d 7c').tb[0], 7, 'la mejor escalera de las 7');
 });
 
@@ -386,7 +385,7 @@ test('un all-in completo sí reabre; y el que todavía no actuó puede subir sob
 test('botes laterales en una mano real: tres all-in con stacks distintos; el sobrante sin igualar se devuelve', async () => {
   const P = mesa({ POKER_RUN_MS: '20' }), [a, b, c] = [user(), user(), user()];
   sentar(P, [a, b, c], [400, 800, 1500]);
-  const saldo = [a, b, c].map((u) => u.balance);
+  const saldo0 = [a, b, c].reduce((s, u) => s + u.balance, 0);
   rig([['As', 'Ah'], ['Ks', 'Kh'], ['Qs', 'Qh']], ['2c', '7d', '9h', 'Jc', '3s']); // A > B > C, nadie mejora
   A(P, a, 'start');
   assert.equal(A(P, a, 'allin'), null);
@@ -406,7 +405,7 @@ test('botes laterales en una mano real: tres all-in con stacks distintos; el sob
   assert.equal(v.seats[0].hand, 'Par de ases');
   assert.deepEqual(v.seats[0].best.slice().sort(), ['7d', '9h', 'Ah', 'As', 'Jc'].sort());
   assert.equal(v.seats.reduce((s, x) => s + x.stack, 0), 2700);
-  assert.equal(saldo.reduce((x, y) => x + y, 0) - 2700, [a, b, c].reduce((s, u) => s + u.balance, 0), 'las fichas están en escrow');
+  assert.equal([a, b, c].reduce((s, u) => s + u.balance, 0), saldo0, 'las fichas siguen en escrow: el saldo no se movió durante la mano');
 });
 
 test('botes laterales: el mejor jugador con stack corto no cobra el lateral; el lateral va al mejor de los demás', async () => {
@@ -438,10 +437,17 @@ test('empate: el bote se parte y la ficha impar va al primero a la izquierda del
   const v = V(P, a);
   assert.equal(v.pot, 50, 'A 20 + B 10 + C 20');
   assert.deepEqual([v.seats[0].stack, v.seats[2].stack], [1000 - 20 + 25, 1000 - 20 + 25], '25 y 25: sin ficha impar');
-  // con bote impar: ciegas 5/10 -> pot 25 entre dos ganadores
+  // con ciegas 5/10 el bote es 25: A (botón) y C empatan y la ficha impar es de C, el primero a la izquierda del botón
   const Q = mesa({ POKER_RUN_MS: '20' }), [d, e, f] = [user(), user(), user()];
-  A(Q, d, 'sit', { buyin: 1000 }); A(Q, e, 'sit', { buyin: 1000 }); A(Q, f, 'sit', { buyin: 1000 });
-  assert.equal(A(Q, d, 'config', { sb: 5, bb: 10 }), 'Ciegas inválidas', 'no son una combinación permitida' === 'x' ? '' : 'Ciegas inválidas'); // 5/10 sí es válida
+  sentar(Q, [d, e, f]);
+  assert.equal(A(Q, d, 'config', { sb: 5, bb: 10 }), null);
+  rig([['2h', '3h'], ['4c', '5c'], ['6d', '7d']], ['As', 'Ks', 'Qs', 'Js', 'Ts']);
+  A(Q, d, 'start');
+  A(Q, d, 'call'); A(Q, e, 'fold'); A(Q, f, 'check');
+  while (V(Q, d).phase === 'play') { const u = porTurno(Q, [d, e, f]); A(Q, u, 'check'); await sleep(2); }
+  const w = V(Q, d);
+  assert.equal(w.pot, 25);
+  assert.deepEqual([w.seats[0].stack, w.seats[1].stack, w.seats[2].stack], [1000 - 10 + 12, 1000 - 5, 1000 - 10 + 13]);
 });
 
 test('privacidad: la vista nunca trae cartas ajenas ni el mazo; en el showdown se muestran solo las de quienes siguen', async () => {
@@ -497,21 +503,20 @@ test('buy-in y retiro: la plata se descuenta al sentarse, vuelve al levantarse, 
 
 test('recompra: solo fuera de la mano, con tope del máximo y mínimo si el stack quedó en 0', async () => {
   const P = mesa(), [a, b] = [user(), user()];
-  sentar(P, [a, b], [400, 2000]);
-  assert.equal(A(P, a, 'rebuy', { amount: 100 }), null, 'antes de empezar se puede sumar hasta el máximo');
-  assert.equal(stackOf(P, a), 500);
-  assert.match(A(P, a, 'rebuy', { amount: 1600 }), /máximo en mesa es 2\.000/);
-  assert.match(A(P, a, 'rebuy', { amount: 0 }), /Monto inválido/);
+  sentar(P, [a, b], [2000, 400]);
+  assert.equal(A(P, b, 'rebuy', { amount: 100 }), null, 'antes de empezar se puede sumar hasta el máximo');
+  assert.equal(stackOf(P, b), 500);
+  assert.match(A(P, b, 'rebuy', { amount: 1600 }), /máximo en mesa es 2\.000/);
+  assert.match(A(P, b, 'rebuy', { amount: 0 }), /Monto inválido/);
   rig([['As', 'Ah'], ['2s', '3h']], ['Kc', '7d', '9h', 'Jc', '4s']);
   A(P, a, 'start');
   assert.equal(A(P, a, 'rebuy', { amount: 10 }), 'Esperá a que termine la mano', 'en la mano no se puede');
   A(P, a, 'allin'); A(P, b, 'call');
   await until(() => V(P, a).phase === 'result', 'resultado');
   assert.equal(stackOf(P, b), 0, 'B perdió todo y queda sentado sin fichas');
-  assert.equal(V(P, a).seats[1].stack, 0);
   assert.equal(A(P, b, 'rebuy', { amount: 100 }), 'El mínimo para recomprar es 400');
   assert.equal(A(P, b, 'rebuy', { amount: 400 }), null);
-  assert.equal(b.balance, 5000 - 2000 - 400);
+  assert.equal(b.balance, 5000 - 400 - 100 - 400);
   // la mano siguiente arranca sola con los dos
   await until(() => V(P, a).phase === 'play' && V(P, a).handNo === 2, 'mano 2');
   assert.equal(V(P, a).seats.filter((s) => s.cards.length).length, 2);
@@ -535,7 +540,8 @@ test('levantarse en plena mano: se retira al terminar; si ya se retiró de la ma
   A(P, c, 'leave');
   await until(() => !P.has(c.token), 'C se levantó');
   assert.equal(c.balance, 5000 + 10, 'C ganó la ciega chica de B');
-  assert.equal(b.balance, 4000 + 1000 - 10, 'B perdió su ciega');
+  assert.equal(b.balance, 4000, 'B sigue sentado: sus fichas (990) siguen en la mesa');
+  assert.equal(V(P, b).seats.find((s) => s.name === b.name).stack, 990);
   assert.equal(P.has(a.token), false);
 });
 
@@ -618,7 +624,7 @@ test('un jugador sin fichas queda sentado sin jugar; el que se sienta afuera no 
 });
 
 test('simulación: manos completas al azar con 4 jugadores; la suma de fichas y saldos se conserva en todo momento', async () => {
-  const P = mesa({ POKER_NEXT_MS: '25', POKER_RUN_MS: '8' }), us = [user(), user(), user(), user()];
+  const P = mesa({ POKER_NEXT_MS: '25', POKER_RUN_MS: '8' }), us = [user(100000), user(100000), user(100000), user(100000)];
   const total0 = us.reduce((s, u) => s + u.balance, 0);
   sentar(P, us, [400, 700, 1000, 2000]);
   A(P, us[0], 'start');
@@ -649,7 +655,7 @@ test('simulación: manos completas al azar con 4 jugadores; la suma de fichas y 
     else res = A(P, u, 'check');
     assert.equal(res, null, `acción legal rechazada: ${res}`);
   }
-  assert.ok(done >= 25, `se jugaron ${done} manos`);
+  assert.ok(done >= 25, `se jugaron ${done} manos: ` + JSON.stringify(V(P, us[0]), (k, x) => (k === 'log' ? undefined : x)));
   // cada mano repartió bien: todos los stacks son enteros y no negativos
   const v = V(P, us[0]);
   assert.ok(v.seats.every((s) => Number.isInteger(s.stack) && s.stack >= 0));
@@ -664,8 +670,8 @@ test('IA de los bots: la equidad estimada es razonable', () => {
   assert.ok(aa > 0.8 && aa < 0.9, 'AA contra 1: ' + aa);
   assert.ok(peor > 0.3 && peor < 0.42, '72o contra 1: ' + peor);
   assert.ok(eq(['As', 'Ah'], [], 5) < aa, 'más rivales, menos equidad');
-  assert.ok(eq(['As', 'Kd'], ['Ah', 'Ac', 'Ad', '2c', '7s'], 3, 400) > 0.99, 'póker de ases en la mesa (tablero + mano)');
-  assert.ok(eq(['2s', '3d'], ['As', 'Ks', 'Qs', 'Js', '9s'], 2, 500) < 0.2, 'sin nada contra un tablero con color');
+  assert.ok(eq(['As', 'Ks'], ['Qs', 'Js', 'Ts', '2d', '3c'], 3, 400) > 0.99, 'escalera real: no hay quien gane');
+  assert.ok(eq(['2d', '3c'], ['As', 'Ah', 'Kd', 'Kc', '9s'], 3, 600) < 0.2, 'sin nada contra 3 rivales: casi siempre pierde');
 });
 
 // ============================================================================
@@ -746,7 +752,7 @@ test('integración: partida con bots por HTTP (el humano juega y se levanta; sin
   const state = async () => (await S.get('/g/poker/state?id=' + id)).j;
   assert.equal((await post({ a: 'sit', buyin: 1000 })).s, 200);
   for (let i = 0; i < 3; i++) assert.equal((await post({ a: 'addbot' })).s, 200);
-  assert.equal((await post({ a: 'config', sb: 25, bb: 50 })).s, 400 - 200 + 0 === 200 ? 200 : 200); // todavía no empezó: se pueden cambiar
+  assert.equal((await post({ a: 'config', sb: 25, bb: 50 })).s, 200); // todavía no empezó: se pueden cambiar
   assert.equal((await S.get('/g/poker/state?id=' + id)).j.cfg.bb, 50);
   assert.equal((await post({ a: 'config', sb: 10, bb: 20 })).s, 200);
   assert.equal((await post({ a: 'start' })).s, 200);

@@ -3,3 +3,5 @@ data.json.bak
 data.json.tmp
 *.log
 data-*.json
+.server.pid
+.tunnel.pid

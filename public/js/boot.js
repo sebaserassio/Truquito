@@ -12,4 +12,5 @@ setInterval(async () => {
     else if (screen === 'home' && tick % 3 === 0 && (await refreshMe())) render();
   } catch (e) {}
 }, 1000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); // instalable como app
 boot();

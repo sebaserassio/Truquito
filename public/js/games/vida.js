@@ -1,0 +1,483 @@
+// La Vida · cliente. El tablero se arma una sola vez (DOM incremental); cada mensaje del server solo actualiza partes.
+// Todo lo que muestra sale de la vista del server (VD): el cliente envía intenciones y anima las diferencias.
+let VD = null;
+const vd = {
+  board: null, groups: null, unmort: null, mode: '', lastMsg: 0, seq: -1, rid: -1, dl: 0, joinTried: false,
+  shown: [], queue: [], walking: [], cash: [], keys: {}, timer: 0, modal: null, tr: null, trades: new Set(), curSeen: -1, cardKey: '', over: false,
+};
+const VPC = ['#e63946', '#2d7dd2', '#2fbf71', '#f4c430', '#9b5de5', '#ff8c42']; // colores de los peones
+const vm = (n) => '$' + fmt(n);
+const vdAct = (a, x = {}) => api('/g/vida/act', { a, ...x });
+
+// ---------- geometría del tablero (11x11, esquinas más grandes) ----------
+const vdPos = (sq) => (sq <= 10 ? [11, 11 - sq] : sq <= 19 ? [21 - sq, 1] : sq <= 30 ? [1, sq - 19] : [sq - 29, 11]); // [fila, columna]
+const vdSide = (sq) => (sq % 10 === 0 ? 'c' : sq < 10 ? 'b' : sq < 20 ? 'l' : sq < 30 ? 't' : 'r');
+const vdAxis = (c) => (((c === 1 ? 0 : 1.5 + c - 2) + (c === 1 || c === 11 ? 1.5 : 1) / 2) / 12) * 100;
+const vdXY = (sq) => { const [r, c] = vdPos(sq); return [vdAxis(c), vdAxis(r)]; };
+
+// ---------- entrada ----------
+async function enterVida() {
+  VD = null; vd.mode = ''; vd.joinTried = false; vd.seq = -1; vd.rid = -1; vd.shown = []; vd.queue = []; vd.walking = []; vd.cash = []; vd.keys = {}; vd.modal = null; vd.tr = null; vd.trades = new Set(); vd.over = false; vd.cardKey = '';
+  screen = 'vida'; render();
+  if (!vd.board) {
+    try { const b = await (await fetch(`/g/vida/state?id=${id}&board=1`, { cache: 'no-store' })).json(); vd.board = b.board; vd.groups = b.groups; vd.unmort = b.unmort; } catch (e) { return toast('Sin conexión con el host'); }
+  }
+  if (screen !== 'vida') return;
+  openStream('vida', '/g/vida/events?id=' + id, vdApply);
+  clearInterval(vd.timer); vd.timer = setInterval(vdTick, 250);
+}
+async function vdPoll() {
+  if (performance.now() - vd.lastMsg < 2500) return;
+  vdApply(await (await fetch('/g/vida/state?id=' + id, { cache: 'no-store' })).json());
+}
+
+// ---------- mensajes del server ----------
+function vdApply(d) {
+  vd.lastMsg = performance.now();
+  const prev = VD; VD = d;
+  vd.dl = d.left != null ? performance.now() + d.left : 0;
+  if (!d.joined && d.phase === 'lobby' && !vd.joinTried) { vd.joinTried = true; vdAct('join'); }
+  if (prev && d.phase === 'playing' && vd.mode === 'game') vdEffects(prev, d);
+  if (d.phase === 'playing' || d.phase === 'over') vdSyncPawns(d, !prev || prev.phase !== d.phase && !!vd.shown.length === false);
+  render();
+}
+// sonidos, vibración, dinero flotante y animaciones según lo que cambió
+function vdEffects(p, d) {
+  const me = d.you;
+  if (d.rid !== p.rid && d.dice) { vdRoll(d.dice); }
+  d.players.forEach((q, k) => {
+    const pq = p.players[k]; if (!pq) return;
+    if (q.cash !== pq.cash && vd.mode === 'game') { const df = q.cash - pq.cash; if (Math.abs(df) >= 1) vdFloat(k, (df > 0 ? '+' : '−') + vm(Math.abs(df)), df > 0 ? 'up' : 'dn'); if (k === me) { df > 0 ? Snd.chip() : Snd.tone(300, 0.14, 'sawtooth', 0.04, 0, 190); } }
+    if (q.alive !== pq.alive && !q.alive) { Snd.lose(); }
+    if (q.jail && !pq.jail) { Snd.lose(); if (k === me) Snd.vib([80, 40, 80]); }
+  });
+  if (d.cur !== p.cur || d.tp !== p.tp) {
+    if (d.cur === me && d.tp === 'roll' && (p.cur !== me || p.tp !== 'roll') && !d.again) { Snd.bell(); Snd.vib(40); }
+    if (d.tp === 'buy' && d.cur === me) Snd.tone(988, 0.2, 'triangle', 0.07);
+  }
+  if (d.card && !p.card) Snd.card();
+  d.log.filter((l) => l.n > vd.seq && vd.seq >= 0 && l.k === 'b' && l.a < 0 && l.p >= 0 && /compra/.test(l.t)).forEach(() => { Snd.bell(); });
+  const mine = new Set(d.trades.filter((t) => t.to === me).map((t) => t.id));
+  for (const id of mine) if (!vd.trades.has(id)) { Snd.bell(); Snd.vib([40, 30, 40]); toast('🤝 Te hicieron una oferta de intercambio'); }
+  vd.trades = mine;
+  if (d.phase === 'over' && p.phase !== 'over') vdOver(d);
+}
+function vdOver(d) {
+  if (vd.over) return; vd.over = true;
+  const f = d.final, mine = f && d.you >= 0 && f.winners.includes(d.players[d.you].name);
+  if (mine) { Snd.bigwin(); Snd.vib([60, 40, 60, 40, 160]); celebrate(40); } else Snd.win();
+}
+
+// ---------- pantallas ----------
+SCREENS.vida = (app) => {
+  if (!VD || !vd.board) return (app.innerHTML = '<div class="lobby">Conectando…</div>');
+  if (VD.phase === 'lobby' || !VD.joined) { vd.mode = 'lobby'; return vdLobby(app); }
+  if (vd.mode !== 'game' || !$('vd')) vdBuild(app);
+  vdUpdate();
+};
+
+function vdLobby(app) {
+  const ae = document.activeElement;
+  if (ae && ae.tagName === 'INPUT' && app.contains(ae)) return;
+  let a = '', b = '';
+  if (!VD.joined) b = VD.phase !== 'lobby' ? `<div class="box idle">Hay una partida en curso. Esperá a que termine.</div><button class="sec" onclick="home()">Inicio</button>` : `<div class="idle">Entrando…</div>`;
+  else {
+    a = `<div class="box vdlist"><b>Mesa (${VD.players.length}/${VD.max})</b>${VD.players.map((p, k) => `<div class="vdlrow"><i class="vdpawn mini" style="--pc:${VPC[p.col]}"></i><span>${esc(p.name)}${p.bot ? ' 🤖' : ''}${p.host ? ' 👑' : ''}${p.online ? '' : ' 💤'}</span>${VD.host && p.bot ? `<button class="sec sm" onclick="vdAct('rmbot',{idx:${k}})">Quitar</button>` : ''}</div>`).join('')}</div>
+      <div class="box" style="text-align:center;font-size:13px">Recorré el tablero, comprá propiedades, cobrá alquileres y construí para dejar sin un peso a tus rivales. El último que queda en pie gana.${VD.limit ? `<br>Termina a la ronda ${VD.limit}: gana el de más patrimonio.` : ''}</div>`;
+    if (VD.host) {
+      const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(VD.bet)) bets.push(VD.bet);
+      b = `<select onchange="this.blur();vdAct('bet',{amount:+this.value})">${bets.map((x) => `<option value="${x}" ${x === VD.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u (el ganador se lleva el pozo)` : 'Sin apuesta'}</option>`).join('')}</select>
+        <select onchange="this.blur();vdAct('cash',{n:+this.value})">${[1000, 1500, 2500].map((x) => `<option value="${x}" ${x === VD.cash0 ? 'selected' : ''}>Cada uno arranca con $${fmt(x)}</option>`).join('')}</select>
+        <select onchange="this.blur();vdAct('limit',{n:+this.value})">${[0, 20, 40, 60].map((x) => `<option value="${x}" ${x === VD.limit ? 'selected' : ''}>${x ? `Límite: ${x} rondas (gana el de más patrimonio)` : 'Sin límite de rondas'}</option>`).join('')}</select>
+        <button class="sec" onclick="vdAct('addbot')" ${VD.players.length >= VD.max ? 'disabled' : ''}>🤖 Sumar bot</button>
+        <button onclick="vdAct('start')" ${VD.players.length >= 2 ? '' : 'disabled'}>${VD.players.length >= 2 ? 'Empezar' : 'Esperando jugadores (mín. 2)…'}</button>`;
+    } else b = `<div class="box idle">${VD.bet ? `Apuesta: 🪙 ${fmt(VD.bet)} c/u · pozo 🪙 ${fmt(VD.pot)}<br>` : ''}Arrancan con $${fmt(VD.cash0)}.<br>Esperando que el host empiece…</div>`;
+    b += `<button class="sec" onclick="vdLeave()">Salir</button>`;
+  }
+  app.innerHTML = hdr(VD.balance) + `<div class="lobby">${ttl('🎲', 'La Vida')}<div class="lsplit"><div class="la">${a}</div><div class="lb">${b}</div></div></div>`;
+}
+async function vdLeave() { const j = await vdAct('leave'); if (j) { clearInterval(vd.timer); home(); } }
+function vdHome() { clearInterval(vd.timer); home(); }
+
+// ---------- armado del tablero ----------
+function vdCellHtml(sq) {
+  const s = vd.board[sq], [r, c] = vdPos(sq), side = vdSide(sq);
+  const col = s.t === 'prop' ? vd.groups[s.g].c : '';
+  const price = s.p ? vm(s.p) : s.amt ? '−' + vm(s.amt) : s.t === 'go' ? '+' + vm(200) : '';
+  return `<div class="vdcell t-${s.t} s-${side}" data-sq="${sq}" style="grid-row:${r};grid-column:${c};${col ? '--gc:' + col : ''}">
+    ${s.t === 'prop' ? '<i class="vdband"></i>' : ''}<span class="vdic">${s.ic}</span><span class="vdab">${esc(s.ab)}</span><span class="vdpr">${price}</span><i class="vdown"></i></div>`;
+}
+const vdPips = { 1: [[2, 2]], 2: [[1, 1], [3, 3]], 3: [[1, 1], [2, 2], [3, 3]], 4: [[1, 1], [1, 3], [3, 1], [3, 3]], 5: [[1, 1], [1, 3], [2, 2], [3, 1], [3, 3]], 6: [[1, 1], [1, 3], [2, 1], [2, 3], [3, 1], [3, 3]] };
+const vdDie = (k) => `<div class="vddie" id="vdie${k}"><div class="vdcube" id="vcube${k}">${[1, 2, 3, 4, 5, 6].map((v) => `<div class="vdf f${v}">${vdPips[v].map(([r, c]) => `<i style="grid-area:${r}/${c}"></i>`).join('')}</div>`).join('')}</div></div>`;
+
+function vdBuild(app) {
+  vd.mode = 'game'; vd.keys = {}; vd.shown = []; vd.queue = []; vd.walking = []; vd.cash = VD.players.map((p) => p.cash); vd.seq = VD.seq; vd.rid = VD.rid; vd.over = VD.phase === 'over'; vd.cardKey = '';
+  app.innerHTML = `<div id="vd" class="split vida"><div id="vdhdr" style="order:-1;grid-column:1/-1"></div>
+    <div class="sa"><div class="vdstage o2" id="vdstage"><div class="vdscene"><div class="vdboard" id="vdboard">
+      ${Array.from({ length: 40 }, (_, k) => vdCellHtml(k)).join('')}
+      <div class="vdcenter" id="vdcenter">
+        <div class="vdlogo"><b>La Vida</b><small>propiedades · negocios · suerte</small></div>
+        <div class="vdcard" id="vdcard"><div class="vdcin"><div class="vdcfront"></div><div class="vdcback" id="vdcback"></div></div></div>
+        <div class="vddeed" id="vddeed"></div>
+        <div class="vddice" id="vddice">${vdDie(0)}${vdDie(1)}</div>
+      </div>
+      <div class="vdpawns" id="vdpawns"></div>
+    </div></div>
+    <div class="vdover" id="vdover"></div></div></div>
+    <div class="sb">
+      <div class="vdstatus o1" id="vdstatus"><div id="vdst"></div><div class="bar"><i id="vdbar"></i></div></div>
+      <div class="vdplayers o3" id="vdplayers"></div>
+      <div class="vdtrades o4" id="vdtrades"></div>
+      <div class="vdlog o5" id="vdlog"></div>
+      <div class="dock vddock" id="vddock"></div>
+    </div></div>`;
+  $('vdboard').onclick = (e) => { const c = e.target.closest('.vdcell'); if (c) { Snd.click(); vdModal('card', +c.dataset.sq); } };
+  vdDiceSet(VD.dice || [1, 1], false);
+}
+
+// ---------- actualización ----------
+const vdSet = (id, html, key) => { const el = $(id); if (!el) return; const k = key !== undefined ? key : html; if (vd.keys[id] !== k) { vd.keys[id] = k; el.innerHTML = html; } };
+function vdUpdate() {
+  const d = VD, me = d.you, mine = d.cur === me && d.players[me] && d.players[me].alive;
+  $('vdhdr').innerHTML = hdr(d.balance);
+  // casilleros
+  document.querySelectorAll('#vdboard .vdcell').forEach((el) => {
+    const sq = +el.dataset.sq, o = d.own[sq], l = d.lvl[sq], m = d.mort[sq], key = `${o}|${l}|${m}`;
+    if (el.dataset.k === key) return;
+    el.dataset.k = key;
+    el.style.setProperty('--oc', o >= 0 ? VPC[d.players[o].col] : 'transparent');
+    el.classList.toggle('owned', o >= 0); el.classList.toggle('mort', !!m);
+    const band = el.querySelector('.vdband');
+    if (band) band.innerHTML = l >= 5 ? '<u class="big"></u>' : '<u></u>'.repeat(l);
+  });
+  vdPawns(); vdCenter(); vdStatus(); vdPlayersPanel(); vdTradesPanel(); vdDock(); vdLogPanel(); vdOverPanel();
+  if (vd.modal) vdModalRender();
+}
+function vdTurnText() {
+  const d = VD, p = d.players[d.cur], me = d.you, mine = d.cur === me;
+  if (d.phase === 'over') return '🏆 Fin de la partida';
+  const nm = mine ? 'Vos' : esc(p.name);
+  switch (d.tp) {
+    case 'roll': return mine ? (p.jail ? '🚓 Estás preso: elegí cómo salir' : d.again ? '🎲 ¡Dobles! Tirá de nuevo' : '🎲 Tu turno: tirá los dados') : `🎲 Juega ${nm}`;
+    case 'rolling': return `🎲 ${nm} tira los dados…`;
+    case 'moving': return `👣 ${nm} se mueve…`;
+    case 'card': return `🃏 ${nm} saca una carta…`;
+    case 'buy': return mine ? `🏷️ ¿Comprás ${esc(vd.board[p.pos].n)}?` : `🏷️ ${nm} decide si compra`;
+    case 'debt': return mine ? `💸 Debés ${vm(d.debt.amt)}: juntá plata` : `💸 ${nm} tiene que juntar plata`;
+    default: return mine ? '✅ Podés construir o negociar. ¿Terminás el turno?' : `⏳ ${nm} está terminando su turno`;
+  }
+}
+function vdStatus() {
+  const d = VD;
+  $('vdstatus').classList.toggle('mine', d.cur === d.you);
+  vdSet('vdst', `<span>${vdTurnText()}</span><small>Ronda ${d.round}${d.limit ? '/' + d.limit : ''}${d.bet ? ` · pozo 🪙 ${fmt(d.pot)}` : ''}</small>`);
+}
+function vdTick() {
+  if (screen !== 'vida') return clearInterval(vd.timer);
+  const bar = $('vdbar'); if (!bar || !VD) return;
+  const left = vd.dl ? Math.max(0, vd.dl - performance.now()) : 0;
+  bar.style.width = vd.dl && VD.durMs ? (left / VD.durMs) * 100 + '%' : '0';
+  if (VD.cur === VD.you && vd.dl && left < 10000 && left > 0) { const s = Math.ceil(left / 1000); if (s !== vd.tickS) { vd.tickS = s; Snd.tick(0.05); } }
+}
+
+// ---------- paneles ----------
+function vdPlayersPanel() {
+  const d = VD;
+  vdSet('vdplayers', d.players.map((p, k) => `<button class="vdpl ${k === d.cur ? 'turn' : ''} ${k === d.you ? 'me' : ''} ${p.alive ? '' : 'dead'}" onclick="vdPlayerTap(${k})">
+    <i class="vdpawn mini" style="--pc:${VPC[p.col]}"></i><span class="nm">${esc(p.name)}${p.bot ? ' 🤖' : p.auto ? ' 🤖' : ''}${p.online ? '' : ' 💤'}${p.jail ? ' 🚓' : ''}${p.jc ? ' 🎟️' : ''}</span>
+    <b class="cash">${p.alive ? vm(p.cash) : 'Quebró'}</b><small>${p.alive ? `Patrim. ${vm(p.net)} · ${p.n} prop.` : ''}</small></button>`).join(''));
+}
+function vdPlayerTap(k) {
+  const d = VD; Snd.click();
+  if (k === d.you || !d.players[k].alive || !d.players[d.you] || !d.players[d.you].alive) return;
+  vdTradeOpen(k);
+}
+const vdLogLine = (l) => `<div class="k-${l.k}">${esc(l.t)}</div>`;
+function vdLogPanel() {
+  const el = $('vdlog'); if (!el) return;
+  const html = VD.log.slice(-30).map(vdLogLine).join('');
+  if (vd.keys.vdlog !== html) { vd.keys.vdlog = html; el.innerHTML = html; el.scrollTop = el.scrollHeight; }
+}
+const vdSq = (sq) => { const s = vd.board[sq]; return `<span class="vdsq" style="--gc:${s.t === 'prop' ? vd.groups[s.g].c : '#c9bfa0'}">${s.ic} ${esc(s.n)}</span>`; };
+const vdSide = (x) => [x.cash ? `<b>${vm(x.cash)}</b>` : '', ...x.props.map(vdSq)].filter(Boolean).join(' ') || '<i>nada</i>';
+function vdTradesPanel() {
+  const d = VD, me = d.you;
+  vdSet('vdtrades', d.trades.map((t) => t.to === me
+    ? `<div class="vdoffer in"><b>🤝 ${esc(d.players[t.from].name)} te ofrece</b><div>${vdSide(t.give)}</div><b>y pide</b><div>${vdSide(t.get)}</div><div class="btns"><button class="ok sm" onclick="Snd.click();vdAct('taccept',{tid:${t.id}})">Aceptar</button><button class="no sm" onclick="Snd.click();vdAct('treject',{tid:${t.id}})">Rechazar</button></div></div>`
+    : `<div class="vdoffer out"><b>Tu oferta a ${esc(d.players[t.to].name)}</b><div>das ${vdSide(t.give)}</div><div>pedís ${vdSide(t.get)}</div><div class="btns"><button class="sec sm" onclick="Snd.click();vdAct('tcancel',{tid:${t.id}})">Cancelar oferta</button></div></div>`).join(''));
+}
+function vdDock() {
+  const d = VD, me = d.you, p = d.players[me];
+  if (d.phase === 'over') {
+    return vdSet('vddock', `<div class="btns">${d.host ? `<button onclick="vdAct('reset')">Volver al lobby</button>` : '<div class="me">Esperá que el host vuelva al lobby</div>'}<button class="sec" onclick="vdLeave()">Salir</button></div>`);
+  }
+  if (!p || !p.alive) return vdSet('vddock', `<div class="me">Quedaste fuera de la partida. Mirá cómo sigue 👀</div><div class="btns">${d.host ? '<button class="sec sm" onclick="if(confirm(\'¿Cancelar la partida y devolver las apuestas?\'))vdAct(\'reset\')">Cancelar partida</button>' : ''}<button class="sec sm" onclick="vdHome()">Inicio</button></div>`);
+  const mine = d.cur === me, st = d.tp;
+  let main = '';
+  if (p.auto) main = `<div class="me turn">🤖 Un bot juega por vos (no respondiste a tiempo)</div><button onclick="vdAct('resume')">Volver a jugar</button>`;
+  else if (mine && st === 'roll') {
+    main = p.jail
+      ? `<div class="btns"><button onclick="vdAct('roll')">🎲 Tirar (dobles = salís) · ${p.jt}/3</button><button class="sec" onclick="vdAct('jailpay')" ${p.cash >= 50 ? '' : 'disabled'}>Pagar $50</button><button class="sec" onclick="vdAct('jailcard')" ${p.jc ? '' : 'disabled'}>🎟️ Usar carta</button></div>`
+      : `<button class="vdroll" onclick="vdAct('roll')">🎲 ${d.again ? 'Tirar de nuevo' : 'Tirar los dados'}</button>`;
+  } else if (mine && st === 'buy') {
+    const s = vd.board[p.pos];
+    main = `<div class="btns"><button class="ok" onclick="vdAct('buy')" ${p.cash >= s.p ? '' : 'disabled'}>Comprar ${vm(s.p)}</button><button class="no" onclick="vdAct('pass')">No comprar</button></div>${p.cash >= s.p ? '' : `<div class="me">Te faltan ${vm(s.p - p.cash)}: hipotecá o vendé algo si querés comprar.</div>`}`;
+  } else if (mine && st === 'post') main = `<button onclick="vdAct('endturn')">Terminar turno</button>`;
+  else if (mine && st === 'debt') main = `<div class="me turn">Debés ${vm(d.debt.amt)}${d.debt.to >= 0 ? ' a ' + esc(d.players[d.debt.to].name) : ''} (${esc(d.debt.why)}). Vendé construcciones o hipotecá; se paga solo al juntar.</div><div class="btns"><button onclick="vdModal('props')">🏘️ Mis propiedades</button><button class="no" onclick="vdSurrender()">Declararme en quiebra</button></div>`;
+  else main = `<div class="me">${vdTurnText()}</div>`;
+  const sec = `<div class="btns"><button class="sec sm" onclick="Snd.click();vdModal('props')">🏘️ Propiedades</button><button class="sec sm" onclick="Snd.click();vdTradeOpen()">🤝 Intercambio</button></div>`;
+  vdSet('vddock', main + sec);
+}
+function vdSurrender() { if (confirm('¿Rendirte? Perdés la partida y tus propiedades vuelven al banco (o pasan a quien te cobra).')) vdAct('surrender'); }
+
+function vdOverPanel() {
+  const d = VD, el = $('vdover');
+  if (d.phase !== 'over' || !d.final) { el.classList.remove('show'); return; }
+  const f = d.final, mine = d.you >= 0 && f.winners.includes(d.players[d.you].name);
+  vdSet('vdover', `<div class="serif" style="font-size:22px;color:var(--gold)">🏆 ${esc(f.winners.join(' y '))}</div><small>${f.why === 'last' ? 'último en pie' : f.why === 'limit' ? 'más patrimonio al llegar al límite de rondas' : 'se quedaron solo los bots'}</small>
+    ${f.ranking.map((r, i) => `<div>${i + 1}. ${esc(r.name)} · <b>${r.alive ? vm(r.net) : 'quebró'}</b></div>`).join('')}${f.pot ? `<div class="${mine ? 'win' : ''}">${mine ? '¡Cobraste' : 'Pozo'} 🪙 ${fmt(f.pot)}${mine && f.winners.length > 1 ? ' (compartido)' : mine ? '!' : ''}</div>` : ''}`);
+  el.classList.add('show');
+}
+
+// ---------- peones (caminan casillero por casillero) ----------
+function vdSyncPawns(d, first) {
+  d.players.forEach((p, k) => {
+    if (vd.shown[k] === undefined || first) { vd.shown[k] = p.pos; vd.queue[k] = []; return; }
+    const last = vd.queue[k].length ? vd.queue[k][vd.queue[k].length - 1] : vd.shown[k];
+    if (p.pos === last) return;
+    const fw = (p.pos - last + 40) % 40, bw = (last - p.pos + 40) % 40;
+    if (fw <= 12) for (let i = 1; i <= fw; i++) vd.queue[k].push((last + i) % 40);
+    else if (bw <= 3) for (let i = 1; i <= bw; i++) vd.queue[k].push((last - i + 40) % 40);
+    else vd.queue[k].push(-1 - p.pos); // salto (preso): negativo = teletransporte
+    if (!vd.walking[k]) vdWalk(k);
+  });
+}
+function vdWalk(k) {
+  const q = vd.queue[k];
+  if (!q || !q.length) { vd.walking[k] = false; return; }
+  vd.walking[k] = true;
+  const nxt = q.shift(), jump = nxt < 0, sq = jump ? -1 - nxt : nxt;
+  vd.shown[k] = sq;
+  vdPlacePawn(k, jump);
+  if (!jump) Snd.tone(480 + (sq % 5) * 30, 0.05, 'triangle', 0.05);
+  setTimeout(() => vdWalk(k), jump ? 520 : Math.max(60, q.length > 4 ? 70 : 130));
+}
+function vdPawns() {
+  const host = $('vdpawns'); if (!host) return;
+  if (host.children.length !== VD.players.length) {
+    host.innerHTML = VD.players.map((p, k) => `<div class="vdpw" id="vpw${k}"><div class="vdstand"><i class="vdpawn" style="--pc:${VPC[p.col]}"></i><em class="vdtag">${esc(p.name.slice(0, 2).toUpperCase())}</em></div></div>`).join('');
+    VD.players.forEach((p, k) => { if (vd.shown[k] === undefined) vd.shown[k] = p.pos; vdPlacePawn(k, true); });
+  }
+  VD.players.forEach((p, k) => {
+    const el = $('vpw' + k); if (!el) return;
+    el.classList.toggle('cur', k === VD.cur && VD.phase === 'playing'); el.classList.toggle('gone', !p.alive); el.classList.toggle('jailed', p.jail && vd.shown[k] === 10);
+    el.style.zIndex = k === VD.cur ? 5 : 2;
+  });
+}
+function vdPlacePawn(k, jump) {
+  const el = $('vpw' + k); if (!el) return;
+  const [x, y] = vdXY(vd.shown[k]), n = VD.players.length;
+  const same = VD.players.map((_, j) => j).filter((j) => vd.shown[j] === vd.shown[k]), slot = same.indexOf(k), cnt = same.length;
+  const ox = (slot - (cnt - 1) / 2) * 1.9, oy = (cnt > 3 ? (slot % 2) - 0.5 : 0) * 2.2;
+  el.style.left = x + '%'; el.style.top = y + '%'; el.style.setProperty('--ox', ox + 'cqw'); el.style.setProperty('--oy', oy + 'cqw');
+  el.classList.toggle('slide', !!jump);
+  el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop');
+}
+function vdFloat(k, text, cls) {
+  const host = $('vdpawns'); if (!host || !vd.board) return;
+  const [x, y] = vdXY(vd.shown[k] === undefined ? VD.players[k].pos : vd.shown[k]);
+  const el = document.createElement('div'); el.className = 'vdfl ' + cls; el.textContent = text;
+  el.style.left = x + '%'; el.style.top = y + '%';
+  host.appendChild(el); setTimeout(() => el.remove(), 1600);
+}
+
+// ---------- centro: dados, carta, ficha ----------
+const vdFace = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+function vdDiceSet(d, animate) {
+  [0, 1].forEach((k) => {
+    const c = $('vcube' + k); if (!c) return;
+    const [rx, ry] = vdFace[d[k]], spin = animate ? 360 * (2 + k) : 0;
+    c.style.transition = animate ? `transform ${0.9 + k * 0.15}s cubic-bezier(.15,.7,.25,1)` : 'none';
+    c.style.transform = `rotateX(${rx - spin}deg) rotateY(${ry - spin * (k ? -1 : 1)}deg)`;
+  });
+}
+function vdRoll(d) {
+  const host = $('vddice'); if (!host) return;
+  [0, 1].forEach((k) => { const c = $('vcube' + k); c.style.transition = 'none'; c.style.transform = `rotateX(${(k ? 540 : 720)}deg) rotateY(${(k ? 720 : 540)}deg)`; });
+  void host.offsetWidth;
+  host.classList.remove('throw'); void host.offsetWidth; host.classList.add('throw');
+  vdDiceSet(d, true);
+  for (let i = 0; i < 8; i++) { Snd.noise(0.04, 0.18, 1500 + Math.random() * 2200, i * 0.1, 2); if (i % 2) Snd.tone(260 + Math.random() * 180, 0.03, 'square', 0.02, i * 0.1); }
+  Snd.vib(25);
+}
+function vdDeedHtml(sq, full) {
+  const s = vd.board[sq], g = s.t === 'prop' ? vd.groups[s.g] : null;
+  const head = `<div class="dh" style="--gc:${g ? g.c : '#8d8466'}"><span>${s.ic}</span><b>${esc(s.n)}</b>${g ? `<small>Barrio ${esc(g.n)}</small>` : ''}</div>`;
+  let body = '';
+  if (s.t === 'prop') {
+    const lbl = ['Base', '1 casa', '2 casas', '3 casas', '4 casas', 'Edificio'];
+    body = `<div class="dp">Precio ${vm(s.p)}</div><div class="dr">${s.r.map((r, i) => `<span><em>${lbl[i]}</em>${vm(r)}</span>`).join('')}</div>${full ? `<div class="dn">Barrio completo sin construir: alquiler base ×2<br>Construir: ${vm(g.h)} por nivel · vender: ${vm(g.h / 2)}<br>Hipoteca ${vm(s.p / 2)} · deshipotecar ${vm(vd.unmort[sq])}</div>` : `<div class="dn">Barrio completo: base ×2</div>`}`;
+  } else if (s.t === 'trans') body = `<div class="dp">Precio ${vm(s.p)}</div><div class="dr four"><span><em>1 transporte</em>$25</span><span><em>2</em>$50</span><span><em>3</em>$100</span><span><em>4</em>$200</span></div>${full ? `<div class="dn">Hipoteca ${vm(s.p / 2)} · deshipotecar ${vm(vd.unmort[sq])}</div>` : ''}`;
+  else if (s.t === 'serv') body = `<div class="dp">Precio ${vm(s.p)}</div><div class="dr"><span><em>Con 1 servicio</em>4 × dados</span><span><em>Con los 2</em>10 × dados</span></div>${full ? `<div class="dn">Hipoteca ${vm(s.p / 2)} · deshipotecar ${vm(vd.unmort[sq])}</div>` : ''}`;
+  else body = `<div class="dn">${{ go: `Cobrás ${vm(200)} cada vez que pasás o caés acá.`, tax: `Pagás ${vm(s.amt || 0)} al banco.`, suerte: 'Sacás una carta de Suerte.', imprevisto: 'Sacás una carta de Imprevisto.', jail: 'Visita: no pasa nada. Si estás preso, acá cumplís la condena.', free: 'Descansás: no pasa nada.', gojail: 'Vas preso a la comisaría, sin cobrar la Salida.' }[s.t]}</div>`;
+  return `<div class="vddc">${head}${body}</div>`;
+}
+function vdCenter() {
+  const d = VD, p = d.players[d.cur];
+  if (d.dice && vd.rid !== d.rid) { if (vd.rid >= 0 && !vd.rolledNow) vdDiceSet(d.dice, false); vd.rid = d.rid; }
+  // carta
+  const ck = d.card ? d.card.deck + '|' + d.card.t : '';
+  const cardEl = $('vdcard');
+  if (ck !== vd.cardKey) {
+    vd.cardKey = ck;
+    if (d.card) {
+      const sue = d.card.deck === 'suerte';
+      cardEl.className = 'vdcard show ' + d.card.deck;
+      cardEl.querySelector('.vdcfront').innerHTML = `<span>${sue ? '🍀' : '📮'}</span><b>${sue ? 'SUERTE' : 'IMPREVISTO'}</b>`;
+      $('vdcback').innerHTML = `<b>${sue ? '🍀 Suerte' : '📮 Imprevisto'}</b><p>${esc(d.card.t)}</p>`;
+      setTimeout(() => cardEl.classList.add('flip'), 350);
+    } else cardEl.className = 'vdcard';
+  }
+  // ficha de propiedad al caer
+  const deed = $('vddeed');
+  if (d.tp === 'buy' && p) { vdSet('vddeed', vdDeedHtml(p.pos, false), 'b' + p.pos); deed.classList.add('show'); }
+  else { deed.classList.remove('show'); }
+  $('vddice').classList.toggle('hide', !!d.card || d.tp === 'buy');
+}
+
+// ---------- ventanas (ficha, propiedades, intercambio) ----------
+function vdModal(kind, arg) { vd.modal = { kind, arg }; vdModalRender(); }
+function vdModalClose() { const m = $('vdmodal'); if (m) m.remove(); vd.modal = null; vd.tr = null; }
+function vdShell(inner) {
+  let m = $('vdmodal');
+  if (!m) { m = document.createElement('div'); m.id = 'vdmodal'; m.onclick = (e) => { if (e.target === m) vdModalClose(); }; document.body.appendChild(m); }
+  m.innerHTML = `<div class="vdsheet">${inner}</div>`;
+}
+function vdModalRender() {
+  const m = vd.modal, d = VD;
+  if (!m || !d) return;
+  if (m.kind === 'trade') return; // el formulario de intercambio no se redibuja solo (perdería lo escrito)
+  if (!d.players[d.you] || !d.players[d.you].alive && m.kind !== 'card') return vdModalClose();
+  if (m.kind === 'card') {
+    const sq = m.arg, s = vd.board[sq], o = d.own[sq], can = d.can || { build: [], sell: [], mort: [], unmort: [] };
+    let own = '';
+    if (['prop', 'trans', 'serv'].includes(s.t)) {
+      own = o < 0 ? '<div class="vdown-l">Sin dueño</div>' : `<div class="vdown-l"><i class="vdpawn mini" style="--pc:${VPC[d.players[o].col]}"></i> Dueño: <b>${esc(d.players[o].name)}</b>${d.mort[sq] ? ' · <span class="lose">hipotecada</span>' : ''}${d.lvl[sq] ? ` · ${d.lvl[sq] >= 5 ? 'edificio grande' : d.lvl[sq] + ' casa' + (d.lvl[sq] > 1 ? 's' : '')}` : ''}</div>`;
+      if (o === d.you) own += vdOwnerBtns(sq, can);
+    }
+    vdShell(vdDeedHtml(sq, true) + own + `<div class="btns"><button class="sec" onclick="vdModalClose()">Cerrar</button></div>`);
+  } else if (m.kind === 'props') {
+    const mineSq = [...Array(40).keys()].filter((k) => d.own[k] === d.you), can = d.can || { build: [], sell: [], mort: [], unmort: [] };
+    const groups = [...new Set(mineSq.map((k) => vd.board[k].g || vd.board[k].t))];
+    const rows = groups.map((g) => {
+      const sqs = mineSq.filter((k) => (vd.board[k].g || vd.board[k].t) === g), isG = !!vd.groups[g];
+      const full = isG && vd.board.filter((s) => s.g === g).length === sqs.length;
+      return `<div class="vdgrp"><div class="gh" style="--gc:${isG ? vd.groups[g].c : '#8d8466'}">${isG ? 'Barrio ' + esc(vd.groups[g].n) : g === 'trans' ? 'Transportes' : 'Servicios'}${full ? ' · <em>completo ✔</em>' : ''}</div>${sqs.map((k) => `<div class="vdpr2"><span>${vdSq(k)}${d.lvl[k] ? ' ' + (d.lvl[k] >= 5 ? '🏢' : '🏠'.repeat(d.lvl[k])) : ''}${d.mort[k] ? ' <em class="lose">hipotecada</em>' : ''}</span>${vdOwnerBtns(k, can, true)}</div>`).join('')}</div>`;
+    }).join('') || '<div class="idle">Todavía no tenés propiedades.</div>';
+    const p = d.players[d.you];
+    vdShell(`<h3 class="serif gold">🏘️ Mis propiedades</h3><div class="me">Efectivo ${vm(p.cash)} · Patrimonio ${vm(p.net)}</div>${d.can ? '' : '<div class="me">Esperá a que termine la jugada para construir o hipotecar.</div>'}<div class="vdscroll">${rows}</div>
+      <div class="btns"><button class="sec" onclick="vdModalClose()">Cerrar</button>${d.cur === d.you && !p.auto && ['roll', 'buy', 'post', 'debt'].includes(d.tp) ? '<button class="no sm" onclick="vdModalClose();vdSurrender()">🏳️ Rendirme</button>' : ''}</div>`);
+  }
+}
+function vdOwnerBtns(sq, can, small) {
+  const s = vd.board[sq], g = s.g && vd.groups[s.g], b = (a, label, ok) => `<button class="${small ? 'sec sm' : 'sec'}" onclick="Snd.click();vdAct('${a}',{sq:${sq}})" ${ok ? '' : 'disabled'}>${label}</button>`;
+  let h = '';
+  if (s.t === 'prop') h += b('build', `＋ ${vm(g.h)}`, can.build.includes(sq)) + b('sell', `− +${vm(g.h / 2)}`, can.sell.includes(sq));
+  h += VD.mort[sq] ? b('unmortgage', `Deshipotecar −${vm(vd.unmort[sq])}`, can.unmort.includes(sq)) : b('mortgage', `Hipotecar +${vm(s.p / 2)}`, can.mort.includes(sq));
+  return `<div class="vdobtn">${h}</div>`;
+}
+
+// ---- intercambio ----
+const vdTradeable = (k) => { const s = vd.board[k]; return s.t !== 'prop' || !vd.board.some((x, j) => x.g === s.g && VD.lvl[j] > 0); };
+function vdTradeOpen(to) {
+  const d = VD, others = d.players.map((p, k) => k).filter((k) => k !== d.you && d.players[k].alive);
+  if (!d.players[d.you] || !d.players[d.you].alive) return;
+  if (!others.length) return toast('No hay con quién negociar');
+  vd.tr = { to: to !== undefined ? to : others[0], give: new Set(), get: new Set() };
+  vd.modal = { kind: 'trade' };
+  vdTradeRender();
+}
+function vdTradeRender(keep) {
+  const d = VD, t = vd.tr, cg = keep ? ($('vtcg') || {}).value : '', cr = keep ? ($('vtcr') || {}).value : '';
+  const mineSq = [...Array(40).keys()].filter((k) => d.own[k] === d.you), theirSq = [...Array(40).keys()].filter((k) => d.own[k] === t.to);
+  const chip = (k, set, side) => `<button class="vdchip ${set.has(k) ? 'sel' : ''}" ${vdTradeable(k) ? '' : 'disabled'} onclick="vdTradeTog('${side}',${k})" style="--gc:${vd.board[k].g ? vd.groups[vd.board[k].g].c : '#c9bfa0'}">${vd.board[k].ic} ${esc(vd.board[k].ab)}</button>`;
+  vdShell(`<h3 class="serif gold">🤝 Intercambio</h3>
+    <select onchange="vdTradeTo(+this.value)">${d.players.map((p, k) => (k !== d.you && p.alive ? `<option value="${k}" ${k === t.to ? 'selected' : ''}>${esc(p.name)}${p.bot ? ' 🤖' : ''}</option>` : '')).join('')}</select>
+    <div class="vdscroll"><div class="vdtcol"><b>Das</b><div class="vdchips">${mineSq.map((k) => chip(k, t.give, 'give')).join('') || '<i>sin propiedades</i>'}</div><label>+ plata $<input id="vtcg" type="number" inputmode="numeric" min="0" max="${d.players[d.you].cash}" value="${cg || ''}" placeholder="0"></label></div>
+    <div class="vdtcol"><b>Pedís</b><div class="vdchips">${theirSq.map((k) => chip(k, t.get, 'get')).join('') || '<i>sin propiedades</i>'}</div><label>+ plata $<input id="vtcr" type="number" inputmode="numeric" min="0" max="${d.players[t.to].cash}" value="${cr || ''}" placeholder="0"></label></div>
+    <div class="me">Las propiedades de un barrio con construcciones no se pueden negociar.</div></div>
+    <div class="btns"><button onclick="vdTradeSend()">Enviar oferta</button><button class="sec" onclick="vdModalClose()">Cancelar</button></div>`);
+}
+function vdTradeTog(side, k) { const s = vd.tr[side]; s.has(k) ? s.delete(k) : s.add(k); Snd.click(); vdTradeRender(true); }
+function vdTradeTo(k) { vd.tr = { to: k, give: vd.tr.give, get: new Set() }; vdTradeRender(true); }
+async function vdTradeSend() {
+  const t = vd.tr, n = (id) => Math.max(0, Math.trunc(+($(id).value || 0)));
+  const j = await vdAct('trade', { to: t.to, give: { cash: n('vtcg'), props: [...t.give] }, get: { cash: n('vtcr'), props: [...t.get] } });
+  if (j) { Snd.chip(); vdModalClose(); toast('Oferta enviada'); }
+}
+
+POLLS.vida = vdPoll;
+registerGame({
+  k: 'vida', cls: 'vida', ic: '🎲', t: 'La Vida', d: 'Propiedades, alquileres y dados · 2 a 6 con bots', go: 'enterVida()', poll: vdPoll,
+  manual: {
+    ic: '🎲', t: 'La Vida', s: [
+      { h: 'Objetivo', p: [
+        'Juego de tablero para 2 a 6 jugadores (humanos y bots 🤖). Cada uno arranca con plata de juego (por defecto $1.500; el host puede elegir $1.000 o $2.500) y un peón en la Salida. Esa plata es solo del juego: NO es tu saldo 🪙.',
+        'Comprás propiedades, cobrás alquileres, construís y arruinás a los rivales. Gana el último jugador solvente. Si el host puso un límite de rondas, al terminar la última ronda gana quien tenga más patrimonio (efectivo + propiedades + construcciones).'] },
+      { h: 'Cómo se juega un turno', p: [
+        'En tu turno tirás dos dados y avanzás esa cantidad de casilleros (el tablero tiene 40, en círculo). Si pasás por la Salida o caés en ella cobrás $200.',
+        'Si sacás dobles, jugás tu casillero y tirás de nuevo. Si sacás dobles tres veces seguidas, vas preso sin mover.',
+        'Después de caer, podés construir, vender, hipotecar y negociar; cuando terminás tocás “Terminar turno”.',
+        'Caer en una propiedad sin dueño: la podés comprar al precio de la ficha o rechazarla. Si la rechazás queda libre (no hay subasta) y la puede comprar quien caiga ahí después. Caer en una propiedad ajena: pagás el alquiler al dueño.'] },
+      { h: 'Casilleros', tbl: [
+        ['Salida', 'Cobrás $200 al pasar o caer'],
+        ['Propiedades (22)', '8 barrios de colores: Sur, Oeste, Centro, Villas, Norte, Histórico, Costa y Premium (de $60 a $400)'],
+        ['Transportes (4)', 'Tren Sarmiento, Subte A, Colectivo 60 y Tren Roca: alquiler $25 / $50 / $100 / $200 según cuántos tenga el dueño'],
+        ['Servicios (2)', 'Usina de Luz y Agua Corriente: 4 × los dados con uno, 10 × los dados con los dos'],
+        ['Impuestos (2)', 'Monotributo $200 e Impuesto al lujo $100, al banco'],
+        ['Suerte / Imprevisto (6)', 'Sacás una carta del mazo correspondiente (16 cartas cada uno)'],
+        ['Comisaría', 'Solo de visita si caés ahí; es la cárcel si estás preso'],
+        ['Operativo: ¡preso!', 'Vas directo a la comisaría sin cobrar la Salida'],
+        ['Feriado largo', 'Descanso: no pasa nada']] },
+      { h: 'Alquileres y construcción', p: [
+        'El alquiler de cada propiedad está en su ficha (tocá cualquier casillero para verla). Si un jugador tiene TODO el barrio y ninguna propiedad construida, el alquiler base se duplica.',
+        'Con el barrio completo podés construir hasta 4 casas y después 1 edificio grande por propiedad. Se construye parejo: nunca puede haber más de un nivel de diferencia entre las propiedades del barrio. Cada nivel cuesta lo que dice la ficha (por barrio: $50, $100, $150 o $200).',
+        'Vender una construcción te da la mitad de lo que costó, también parejo (primero la más construida). Hipotecar una propiedad te da la mitad de su precio; mientras está hipotecada no cobra alquiler y no se puede construir en el barrio. Para deshipotecar pagás el valor de la hipoteca más 10%. Para hipotecar tenés que vender antes las construcciones del barrio.'] },
+      { h: 'Cárcel', p: [
+        'Vas preso si caés en “Operativo: ¡preso!”, si te sale una carta de ir preso o si sacás tres dobles seguidos. Vas a la comisaría y tu turno termina.',
+        'Para salir, en tu turno podés: pagar $50 y tirar normalmente, usar una carta de “salir libre” o intentar sacar dobles. Con dobles salís y avanzás esos casilleros (sin tirar de nuevo). Si fallás tres turnos seguidos, pagás $50 y avanzás lo que salió.',
+        'Preso seguís cobrando alquileres, construyendo y negociando.'] },
+      { h: 'Cartas de Suerte e Imprevisto', p: [
+        'Hay cobros, pagos, avanzar hasta un casillero (cobrando la Salida si pasás), retroceder 3 lugares, ir al próximo transporte (si tiene dueño pagás el doble) o servicio (10 × dados), reparaciones (por casa y por edificio) e ir preso.',
+        'La carta de “salir libre” se guarda hasta que la uses y después vuelve al mazo. Si quebrás con una, pasa a quien te cobra o vuelve al mazo.'] },
+      { h: 'Intercambios', p: [
+        'Podés ofrecerle a otro jugador (tocá su nombre o 🤝 Intercambio) propiedades y plata a cambio de las suyas. Tiene una oferta pendiente por vez; el otro la acepta o la rechaza (los bots contestan solos, y eligen con criterio). Cuando se acepta, el server revisa que todo siga siendo cierto: dueños, plata y que no haya construcciones en esos barrios.',
+        'Las propiedades hipotecadas se pueden negociar y siguen hipotecadas. Las construcciones nunca se negocian: hay que venderlas antes.'] },
+      { h: 'Quiebra y victoria', p: [
+        'Si te toca pagar más de lo que tenés, tenés que juntar plata vendiendo construcciones o hipotecando; apenas te alcanza, se paga solo. Si aun vendiendo y hipotecando todo no llegás, quebrás al instante.',
+        'Al quebrar con deuda a otro jugador, tus construcciones se venden al banco a la mitad y todo tu dinero y tus propiedades (con su hipoteca) pasan a ese jugador. Si le debías al banco, tus propiedades quedan libres. También podés rendirte en tu turno.',
+        'Gana el último jugador que queda. Si quedan solo bots, la partida termina y gana el más rico.'] },
+      { h: 'Apuesta', p: [
+        'El host puede fijar una apuesta en el lobby. Cada humano la pone al empezar (se descuenta de su saldo 🪙); el pozo es la apuesta × la cantidad total de jugadores (los bots son “la casa” y ponen su parte). El ganador se lleva todo el pozo; si gana un bot, se lo queda la casa.',
+        'Si el host cancela la partida, se devuelven todas las apuestas. No se puede entrar ni salir con la partida en curso.'] },
+      { h: 'Tiempos', p: [
+        'Tenés 60 segundos para cada decisión (tirar, comprar, terminar el turno, juntar plata). Si no jugás: tira los dados, no compra, paga lo que debe (vendiendo e hipotecando si hace falta) y termina el turno. Tras 3 tiempos agotados seguidos, un bot juega por vos hasta que toques “Volver a jugar”.',
+        'La partida se guarda en el server: si se reinicia, sigue donde estaba.'] },
+      { h: 'Se puede', ok: [
+        'Tocar cualquier casillero para ver su ficha, y desde ahí construir, vender o hipotecar lo tuyo.',
+        'Construir, vender, hipotecar y negociar también en el turno de otro (menos mientras se mueven los peones).',
+        'Rechazar una compra y quedarte con la plata.',
+        'Salir de la cárcel pagando $50, con una carta o sacando dobles.',
+        'Rendirte en tu turno.',
+        'Jugar con bots y con un límite de rondas para que no se haga eterna.'] },
+      { h: 'No se puede', no: [
+        'Comprar una propiedad en la que no caíste, o jugar fuera de tu turno.',
+        'Construir sin tener todo el barrio, con una propiedad del barrio hipotecada, ni de forma despareja.',
+        'Hipotecar una propiedad con construcciones en su barrio.',
+        'Negociar construcciones ni propiedades de barrios con construcciones.',
+        'Gastar más plata de juego de la que tenés (hay que juntar antes lo que debés).',
+        'Entrar o salir de la partida mientras está en curso.',
+        'Apostar más de lo que tenés en tu saldo 🪙.'] },
+    ],
+  },
+});

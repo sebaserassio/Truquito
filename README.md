@@ -2,23 +2,25 @@
 
 Mini casino y juegos para amigos, cada uno desde su celular: Truco argentino, Blackjack, Ruleta europea y Dibuja y adivina, con cuentas y saldo ficticio. Sin dependencias, sin base de datos, funciona sin internet.
 
-## Host (Android + Termux, de F-Droid)
-    pkg install nodejs git
+## Dejarlo listo en el celular (una sola vez)
+En **Termux** (de F-Droid):
+
+    pkg install git
     git clone -b ccr-a3ef7b03-2sq6pq https://github.com/sebaserassio/truquito
-    cd truquito && node server.js
+    cd truquito && bash instalar.sh
 
-## Jugar en la misma wifi / hotspot
-Los demás abren `http://<ip-del-host>:3000`. El host usa `http://localhost:3000`.
+`instalar.sh` instala lo necesario y crea el acceso directo. Después, **sin escribir comandos**:
+1. Instalá **Termux:Widget** (F-Droid) y poné el widget "Truquito" en el escritorio: **un toque** levanta el servidor, el link de internet y abre el navegador.
+2. Instalá **Termux:Boot** (F-Droid, abrilo una vez): el servidor **arranca solo al prender el celu**.
+3. Android → Batería → Termux → "Sin restricciones" (para que no lo apague).
+4. En Chrome abrí `http://localhost:3000` → menú ⋮ → **Instalar app**: queda el ícono de Truquito a pantalla completa.
 
-## Jugar por internet (fuera de la LAN)
-En otra sesión de Termux, con el server corriendo:
+Comandos por si querés hacerlo a mano: `bash run.sh` (arranca todo y abre el navegador), `bash stop.sh` (apaga). `TRUQUITO_NO_OPEN=1 bash run.sh` no abre el navegador.
 
-    pkg install cloudflared
-    cloudflared tunnel --url http://localhost:3000
-
-Imprime una URL `https://xxxx.trycloudflare.com`: pasala a tus amigos. Gratis, sin cuenta.
-
-Alternativa: `pkg install openssh` y `ssh -R 80:localhost:3000 nokey@localhost.run`.
+## Invitar a los amigos
+Botón **📲 Invitar amigos** en el inicio: muestra el **QR** y el link, y los manda por **WhatsApp** con un toque.
+- **Internet** (cualquier lugar): lo da el túnel gratuito de Cloudflare (`cloudflared`, lo instala `instalar.sh`). El link cambia cada vez que se reinicia, pero el botón siempre muestra el actual.
+- **Misma wifi / hotspot**: `http://<ip-del-celu>:3000`, también aparece en el botón.
 
 ## Cuentas y saldo
 - Se entra con usuario + PIN. Si el usuario no existe, se crea con 1000 🪙 (`START_BALANCE=2000 node server.js` para cambiarlo).

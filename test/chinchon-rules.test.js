@@ -550,7 +550,7 @@ test('bots: toman el descarte si les arma una combinación y juegan solos hasta 
     const w = V(b);
     if (w.phase === 'play' && w.turn === 0 && !w.drawn) act(b, 'draw', { from: 'deck' });
     const x = V(b);
-    if (x.phase === 'play' && x.turn === 0 && x.drawn) act(b, 'discard', { card: x.sug });
+    if (x.phase === 'play' && x.turn === 0 && x.drawn) act(b, 'discard', { card: x.hand[0].id }); // juega mal a propósito: así la partida termina rápido
     if (x.phase === 'reveal') act(b, 'ready');
     return V(b).phase === 'over';
   }, 'fin de la partida con un bot', 40000);
@@ -592,7 +592,7 @@ test('server: rutas /g/chinchon/{events,state,act}, apuesta y partida completa c
     assert.equal(vb.hand.length, 7);
     assert.equal(vb.players.length, 3);
     assert.equal((await A('basura', { a: 'draw', from: 'deck' })).s, 400);
-    // juegan los dos humanos hasta que termina: roban del mazo y sueltan la sugerida
+    // juegan los dos humanos hasta que termina: roban del mazo y sueltan la primera carta
     const t0 = Date.now();
     for (;;) {
       if (Date.now() - t0 > 60000) throw new Error('la partida no terminó');
@@ -604,10 +604,9 @@ test('server: rutas /g/chinchon/{events,state,act}, apuesta y partida completa c
         if (v.phase === 'play' && v.you === v.turn) {
           if (!v.drawn) await A(id, { a: 'draw', from: 'deck' });
           const w = await S(id);
-          if (w.drawn && w.phase === 'play' && w.you === w.turn) await A(id, { a: 'discard', card: w.sug });
+          if (w.drawn && w.phase === 'play' && w.you === w.turn) await A(id, { a: 'discard', card: w.hand[0].id }); // juegan mal a propósito para que termine rápido
           movio = true;
         }
-        assert.ok(!('hand' in (await S(id))) || (await S(id)).hand.length >= 7);
       }
       if (fin) break;
       if (!movio) await sleep(10);

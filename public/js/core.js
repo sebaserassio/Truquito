@@ -160,7 +160,7 @@ function renderHome(app) {
     <div class="box wallet o2"><span>Hola <b>${esc(me.name)}</b></span><div class="balbig">🪙 ${fmt(me.balance)}</div></div>
     <div class="box rank o5"><b class="serif">🏆 Ranking</b>${me.ranking.map((u, i) => `<div><span>${i + 1}. ${esc(u.name)}</span><span>🪙 ${fmt(u.balance)}</span></div>`).join('')}</div></div>
     <div class="sb"><div class="tiles o3">${GAMES.map((g) => `<button class="tile ${g.cls}" onclick="${g.go}"><span class="ic">${g.ic}</span><span><b>${g.t}${me.in === g.k ? ' · en juego' : ''}</b><small>${g.d}</small></span></button>`).join('')}</div>
-    <div class="btns o4">${me.admin ? `<button class="sec" onclick="openAdmin()">⚙️ Panel admin</button>` : ''}<button class="sec" onclick="logout()">Cerrar sesión</button></div></div></div>`;
+    <div class="btns o4"><button class="wa" onclick="openInvite()">📲 Invitar amigos</button>${me.admin ? `<button class="sec" onclick="openAdmin()">⚙️ Panel admin</button>` : ''}<button class="sec" onclick="logout()">Cerrar sesión</button></div></div></div>`;
 }
 
 // ---------- admin ----------

@@ -21,7 +21,7 @@ const bundle = (dir, ext) => { // concatena los archivos de un directorio (para 
   const d = path.join(PUBLIC, dir);
   return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith(ext)).sort().map((x) => `/* ${x} */\n` + fs.readFileSync(path.join(d, x), 'utf8')).join('\n') : '';
 };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 
 const PORT = process.env.PORT || 3000;
 const SUITS = ['espada', 'basto', 'oro', 'copa'];
@@ -409,10 +409,27 @@ const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'applic
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
+  if (req.method === 'GET' && /^\/(sw\.js|manifest\.webmanifest|icon\.svg|icon-[a-z0-9-]+\.png|apple-touch-icon\.png)$/.test(u.pathname)) {
+    const file = path.join(PUBLIC, u.pathname.slice(1));
+    if (!fs.existsSync(file)) { res.writeHead(404); return res.end('404'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': u.pathname === '/sw.js' ? 'no-cache' : 'public, max-age=86400' });
+    return res.end(fs.readFileSync(file));
+  }
+  if (req.method === 'GET' && u.pathname === '/server-info') { // para invitar amigos: IPs de la wifi y link de internet (túnel) si existe
+    const lan = [];
+    try { for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === 'IPv4' && !i.internal) lan.push(`http://${i.address}:${PORT}`); } catch { /* sin red */ }
+    let tunnel = null;
+    try { const m = fs.readFileSync(path.join(__dirname, 'tunnel.log'), 'utf8').match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g); if (m) tunnel = m[m.length - 1]; } catch { /* no hay túnel */ }
+    return json(res, 200, { lan, tunnel });
+  }
   if (req.method === 'GET' && (u.pathname === '/games.js' || u.pathname === '/games.css')) {
     const js = u.pathname === '/games.js';
     res.writeHead(200, { 'Content-Type': js ? MIME['.js'] : MIME['.css'], 'Cache-Control': 'no-cache' });
-    return res.end(js ? bundle('js/games', '.js') : bundle('css/games', '.css'));
+    if (!js) return res.end(bundle('css/games', '.css'));
+    // cada juego se carga como <script> propio y en orden: si uno falla, los demás siguen andando
+    const dir = path.join(PUBLIC, 'js/games');
+    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.js')).sort().map((x) => '/js/games/' + x) : [];
+    return res.end(`(function(){var f=${JSON.stringify(files)},i=0;function n(){if(i>=f.length){try{if(typeof render==='function')render()}catch(e){}return}var s=document.createElement('script');s.src=f[i++];s.onload=n;s.onerror=n;document.head.appendChild(s)}n()})();`);
   }
   if (req.method === 'GET' && (u.pathname === '/' || /^\/(js|css|img|vendor)\//.test(u.pathname))) {
     const rel = u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname).slice(1);
