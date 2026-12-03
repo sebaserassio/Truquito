@@ -623,6 +623,19 @@ test('un jugador sin fichas queda sentado sin jugar; el que se sienta afuera no 
   assert.equal(A(P, c, 'call'), 'No es tu turno');
 });
 
+test('sentado afuera y desconectado mucho tiempo: al terminar la mano se le devuelven las fichas al saldo', async () => {
+  const P = mesa({ POKER_IDLE_MS: '30', POKER_NEXT_MS: '120' }), [a, b] = [user(), user()];
+  sentar(P, [a, b], [600, 900]);
+  A(P, a, 'start');
+  assert.equal(A(P, b, 'sitout'), null);          // B se sienta afuera en plena mano (sigue en la mano y se retira solo)
+  const antes = b.balance;
+  await until(() => V(P, a).phase === 'result', 'fin de la mano');
+  await until(() => !P.has(b.token), 'B devuelto', 4000);
+  assert.ok(b.balance > antes, 'recibió sus fichas');
+  const total = [a, b].reduce((s, u) => s + u.balance, 0) + stackOf(P, a);
+  assert.equal(total, 10000, 'la plata se conserva');
+});
+
 test('simulación: manos completas al azar con 4 jugadores; la suma de fichas y saldos se conserva en todo momento', async () => {
   const P = mesa({ POKER_NEXT_MS: '25', POKER_RUN_MS: '8' }), us = [user(100000), user(100000), user(100000), user(100000)];
   const total0 = us.reduce((s, u) => s + u.balance, 0);
