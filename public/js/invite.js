@@ -9,7 +9,7 @@ async function openInvite() {
   if (info.tunnel) links.push({ label: '🌍 Internet', url: info.tunnel, note: 'Funciona desde cualquier lugar, con datos o wifi.' });
   if (!local && !links.some((l) => l.url === location.origin)) links.push({ label: location.protocol === 'https:' ? '🌍 Internet' : '📶 Este link', url: location.origin, note: location.protocol === 'https:' ? 'Funciona desde cualquier lugar.' : 'Tienen que estar en la misma wifi.' });
   for (const u of info.lan || []) if (!links.some((l) => l.url === u)) links.push({ label: '📶 Misma wifi', url: u, note: 'Tienen que estar conectados a la misma wifi (o a tu hotspot).' });
-  invite = { links, i: 0 };
+  invite = { links, i: 0, idle: info.idleMin };
   const el = document.createElement('div');
   el.id = 'invite';
   document.body.appendChild(el);
@@ -28,6 +28,7 @@ function inviteRender() {
       <div class="qr">${qr}</div>
       <div class="invurl" onclick="inviteCopy()">${esc(l.url)}</div>
       <div class="me">${esc(l.note)}<br>Escanealo con la cámara o mandalo por WhatsApp.</div>
+      ${invite.idle ? `<div class="me" style="opacity:.7">El servidor se apaga solo tras ${invite.idle} min sin actividad.</div>` : ''}
       <div class="btns"><button class="wa" onclick="inviteWhatsApp()">💬 WhatsApp</button><button class="sec" onclick="inviteCopy()">📋 Copiar</button>${navigator.share ? `<button class="sec" onclick="inviteShare()">↗ Compartir</button>` : ''}</div>`;
   }
   el.innerHTML = `<div class="ibox"><div class="mhead"><b class="serif"><span class="em">📲</span> <span class="gold">Invitar amigos</span></b><button class="sec sm" onclick="closeInvite()">✕ Cerrar</button></div>${body}</div>`;

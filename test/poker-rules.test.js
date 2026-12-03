@@ -629,6 +629,7 @@ test('sentado afuera y desconectado mucho tiempo: al terminar la mano se le devu
   A(P, a, 'start');
   assert.equal(A(P, b, 'sitout'), null);          // B se sienta afuera en plena mano (sigue en la mano y se retira solo)
   const antes = b.balance;
+  assert.equal(A(P, a, 'fold'), null);
   await until(() => V(P, a).phase === 'result', 'fin de la mano');
   await until(() => !P.has(b.token), 'B devuelto', 4000);
   assert.ok(b.balance > antes, 'recibió sus fichas');

@@ -30,7 +30,7 @@ function chApply(d) {
   chv.prev = prev;
   render();
 }
-POLLS.chinchon = async () => {
+const chPoll = async () => {
   if (performance.now() - chv.lastMsg < 2500) return;
   const r = await fetch('/g/chinchon/state?id=' + id, { cache: 'no-store' });
   const d = await r.json();
@@ -52,7 +52,7 @@ function chSounds(prev, d) {
 }
 
 // ---------- pantallas ----------
-SCREENS.chinchon = (app) => {
+const chScreen = (app) => {
   if (!CH) return (app.innerHTML = '<div class="lobby">Conectando…</div>');
   const mode = CH.phase === 'lobby' || !CH.joined ? 'lobby' : 'game';
   if (mode === 'lobby') { chv.mode = 'lobby'; chv.ovKey = ''; return chLobby(app); }
@@ -390,3 +390,55 @@ function chOverlay() {
   }
   ov.innerHTML = `<div class="ch-ov"><div class="ch-panel"><div class="ch-res"><h2 class="serif gold">${title}</h2><div class="sub">${sub}</div></div>${rows}<h3 class="serif">Puntajes</h3>${chScoreTable()}${foot}</div></div>`;
 }
+
+// ---------- registro (tile, manual, pantalla) ----------
+registerGame({
+  k: 'chinchon', cls: 'chinchon', ic: '🎴', t: 'Chinchón', d: '2 a 4 jugadores · escaleras y tercias · con bots', go: 'enterChinchon()',
+  screen: chScreen, poll: chPoll,
+  manual: {
+    ic: '🎴', t: 'Chinchón', s: [
+      { h: 'Objetivo', p: [
+        'Quedarte con la menor cantidad de puntos. La partida va hasta 100: quien supera 100 queda eliminado y gana el último que queda. Si en una misma mano quedan eliminados todos los que seguían, gana el de menor puntaje (si empatan, comparten el premio).',
+        'Juegan de 2 a 4 (personas y bots entre todos; el host elige cuántos bots). Baraja española de 40 cartas (sin 8, 9 ni comodines). Cada uno recibe 7 cartas, se da vuelta una al descarte y el resto es el mazo. Se juegan varias manos.'] },
+      { h: 'Combinaciones', p: [
+        'Escalera: 3 o más cartas seguidas del mismo palo. El orden es 1, 2, 3, 4, 5, 6, 7, 10, 11, 12: después del 7 viene el 10 (sota), 11 (caballo) y 12 (rey). El 1 no va después del 12.',
+        'Tercia o cuarteta: 3 o 4 cartas del mismo número y de distinto palo.',
+        'Una carta pertenece a una sola combinación. La app te agrupa y marca solas las combinaciones de tu mano, eligiendo la distribución que deja menos puntos sueltos.',
+        'Chinchón: una escalera con las 7 cartas del mismo palo.'] },
+      { h: 'Cómo se juega un turno', p: [
+        'Primero robás una carta: la de arriba del mazo o la de arriba del descarte (tocá el mazo o el descarte). Después soltás una carta al descarte: tocala y apretá "Descartar", o arrastrala hasta el descarte.',
+        'La carta que tomaste del descarte no se puede soltar en el mismo turno.',
+        'Si se acaba el mazo, se mezcla el descarte (menos la carta de arriba) y sigue el juego.'] },
+      { h: 'Cerrar la mano', p: [
+        'Después de robar, en vez de descartar podés cerrar: soltás una carta boca abajo y, con las 7 que te quedan, lo que no está combinado tiene que sumar 5 puntos o menos. El botón "Cerrar" se habilita solo cuando es válido y te muestra cuánto sumarías (pide una segunda confirmación).',
+        'Si cerrás con las 7 cartas combinadas, sumás −10. Si cerrás con Chinchón, ganás la partida al instante.',
+        'Al cerrar se muestran todas las manos. Cada rival suma las cartas que le quedan sueltas (con su mejor distribución) y vos sumás lo tuyo (0 a 5, o −10). Después de unos segundos, o cuando todos aprietan "Seguir", empieza la mano siguiente: reparte el siguiente y arranca el que sigue.'] },
+      { h: 'Puntaje', tbl: [
+        ['Cartas 1 a 7', 'Su número'],
+        ['10, 11 y 12 (sota, caballo y rey)', '10 puntos cada una'],
+        ['Cerrar con 5 o menos sueltos', 'Sumás esos puntos'],
+        ['Cerrar con las 7 combinadas', '−10'],
+        ['Cerrar con Chinchón', 'Ganás la partida'],
+        ['Rivales al cerrar', 'Suman sus cartas sueltas'],
+        ['Más de 100 puntos', 'Eliminado']] },
+      { h: 'Apuesta (opcional)', p: [
+        'La fija el host en el lobby. Cada persona pone su monto al empezar y el pozo es la apuesta por la cantidad total de jugadores: los bots son la casa y su parte la pone la casa. Se lo lleva el ganador de la partida (si hay empate, se reparte); si gana un bot, se lo queda la casa. Si el host cancela a medias, se devuelve todo.'] },
+      { h: 'Tiempos', p: [
+        'Cada turno dura 45 segundos. Si no jugás, el server roba del mazo por vos y suelta la carta suelta de mayor valor (nunca cierra por vos).',
+        'Los bots piensan un instante antes de cada jugada. Entre mano y mano hay 14 segundos para mirar las cartas.'] },
+      { h: 'Se puede', ok: [
+        'Robar del mazo o del descarte y soltar cualquier carta de tu mano, salvo la que acabás de tomar del descarte.',
+        'Cerrar con 5 puntos sueltos o menos, o con todo combinado (−10), o con Chinchón.',
+        'Jugar solo contra bots (de 1 a 3) o con hasta 4 personas.',
+        'Apostar: el pozo es la apuesta por la cantidad de jugadores.',
+        'Mirar la tabla de puntajes por mano en cualquier momento (📊).'] },
+      { h: 'No se puede', no: [
+        'Cerrar con más de 5 puntos sueltos: el server lo rechaza.',
+        'Jugar fuera de tu turno, descartar sin robar o robar dos veces.',
+        'Descartar una carta que no tenés ni la que tomaste del descarte en ese turno.',
+        'Entrar o salir con la partida en curso. Solo el host cambia la apuesta o los bots, empieza y cancela.',
+        'Pegar cartas sueltas a las combinaciones del que cerró: no existe en esta versión.',
+        'Usar el 8, el 9 o comodines: la baraja es de 40 cartas.'] },
+    ],
+  },
+});

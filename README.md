@@ -11,9 +11,10 @@ En **Termux** (de F-Droid):
 
 `instalar.sh` instala lo necesario y crea el acceso directo. Después, **sin escribir comandos**:
 1. Instalá **Termux:Widget** (F-Droid) y poné el widget "Truquito" en el escritorio: **un toque** levanta el servidor, el link de internet y abre el navegador.
-2. Instalá **Termux:Boot** (F-Droid, abrilo una vez): el servidor **arranca solo al prender el celu**.
-3. Android → Batería → Termux → "Sin restricciones" (para que no lo apague).
-4. En Chrome abrí `http://localhost:3000` → menú ⋮ → **Instalar app**: queda el ícono de Truquito a pantalla completa.
+2. Android → Batería → Termux → "Sin restricciones" (para que no lo apague mientras jugamos).
+3. En Chrome abrí `http://localhost:3000` → menú ⋮ → **Instalar app**: queda el ícono de Truquito a pantalla completa.
+
+**No consume nada cuando no jugamos:** el servidor NO arranca solo; se prende con el toque y se **apaga solo a los 30 minutos sin actividad** (`IDLE_MIN=N` lo cambia, `0` lo desactiva), soltando el túnel y el bloqueo de batería. También podés terminar ya desde ⚙️ Panel admin → *Terminar la juntada*, o con `bash stop.sh`. Si abrís el ícono con el servidor apagado, aparece un aviso en vez de un error. (Arranque automático al prender el celu: solo si lo pedís, con `bash instalar.sh --boot`.)
 
 Comandos por si querés hacerlo a mano: `bash run.sh` (arranca todo y abre el navegador), `bash stop.sh` (apaga). `TRUQUITO_NO_OPEN=1 bash run.sh` no abre el navegador.
 

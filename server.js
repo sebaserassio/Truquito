@@ -11,6 +11,16 @@ const drawing = require('./drawing')(db);
 const PUBLIC = path.join(__dirname, 'public');
 // Juegos como plugins: games/<nombre>.js (server) + public/js/games/<nombre>.js (cliente) + public/css/games/<nombre>.css
 // Cada modulo exporta function(db) -> { act(id,m), view(id), broadcast(), addClient(id,res), has(id), ping(), [state(query,id)], [post(kind,id,body)] }
+// Ahorro de batería: el server se apaga solo tras IDLE_MIN minutos sin que nadie juegue (0 = nunca).
+// Cuenta como actividad lo que hace la gente (POST: jugadas, login, admin; y abrir la página), no el sondeo pasivo de una pantalla olvidada.
+const IDLE_MIN = process.env.IDLE_MIN === undefined ? 30 : +process.env.IDLE_MIN;
+let lastActivity = Date.now();
+function shutdown(why) {
+  console.log(`\nApagando Truquito (${why}).`);
+  try { const pid = +fs.readFileSync(path.join(__dirname, '.tunnel.pid'), 'utf8'); if (pid) process.kill(pid); } catch { /* sin túnel */ }
+  try { require('child_process').execFile('termux-wake-unlock', () => {}); } catch { /* no es Termux */ }
+  setTimeout(() => process.exit(0), 150); // db.js guarda los datos al salir
+}
 const GAMES_DIR = path.join(__dirname, 'games');
 const plugins = {};
 if (fs.existsSync(GAMES_DIR)) for (const f of fs.readdirSync(GAMES_DIR).filter((x) => x.endsWith('.js')).sort()) {
@@ -409,7 +419,8 @@ const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'applic
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
-  if (req.method === 'GET' && /^\/(sw\.js|manifest\.webmanifest|icon\.svg|icon-[a-z0-9-]+\.png|apple-touch-icon\.png)$/.test(u.pathname)) {
+  if (req.method === 'POST' || u.pathname === '/') lastActivity = Date.now();
+  if (req.method === 'GET' && /^\/(sw\.js|manifest\.webmanifest|icon\.svg|offline\.html|icon-[a-z0-9-]+\.png|apple-touch-icon\.png)$/.test(u.pathname)) {
     const file = path.join(PUBLIC, u.pathname.slice(1));
     if (!fs.existsSync(file)) { res.writeHead(404); return res.end('404'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': u.pathname === '/sw.js' ? 'no-cache' : 'public, max-age=86400' });
@@ -420,7 +431,7 @@ const server = http.createServer(async (req, res) => {
     try { for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === 'IPv4' && !i.internal) lan.push(`http://${i.address}:${PORT}`); } catch { /* sin red */ }
     let tunnel = null;
     try { const m = fs.readFileSync(path.join(__dirname, 'tunnel.log'), 'utf8').match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g); if (m) tunnel = m[m.length - 1]; } catch { /* no hay túnel */ }
-    return json(res, 200, { lan, tunnel });
+    return json(res, 200, { lan, tunnel, idleMin: IDLE_MIN, idleLeftMin: IDLE_MIN > 0 ? Math.max(0, Math.ceil((IDLE_MIN * 60000 - (Date.now() - lastActivity)) / 60000)) : null });
   }
   if (req.method === 'GET' && (u.pathname === '/games.js' || u.pathname === '/games.css')) {
     const js = u.pathname === '/games.js';
@@ -612,6 +623,10 @@ const server = http.createServer(async (req, res) => {
     const boss = db.byId(m.id || u.searchParams.get('id'));
     if (!boss || !boss.admin) return json(res, 403, { error: 'Solo admin' });
     if (u.pathname === '/admin/users') return json(res, 200, { users: db.list(), ledger: db.ledger(40) });
+    if (u.pathname === '/admin/shutdown' && req.method === 'POST') { // terminar la juntada
+      json(res, 200, { ok: true });
+      return shutdown(`lo pidió ${boss.name}`);
+    }
     if (u.pathname === '/admin/backup') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="truquito-backup.json"' });
       return res.end(db.raw());
@@ -654,6 +669,10 @@ if (require.main === module) server.listen(PORT, '0.0.0.0', () => {
   console.log('');
 });
 
+if (require.main === module && IDLE_MIN > 0) {
+  const every = Math.min(30000, Math.max(200, (IDLE_MIN * 60000) / 4));
+  setInterval(() => { if (Date.now() - lastActivity > IDLE_MIN * 60000) shutdown(`${IDLE_MIN} min sin actividad`); }, every).unref();
+}
 if (require.main === module) {
   process.on('uncaughtException', (e) => console.error('ERR', e));
   process.on('unhandledRejection', (e) => console.error('ERR', e));

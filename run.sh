@@ -36,7 +36,8 @@ echo " Vos (este celu):   http://localhost:$PORT"
 grep "Amigos" server.log
 echo "------------------------------"
 echo " Para invitar: botón 📲 Invitar amigos (QR y WhatsApp)."
-echo " Para apagar:  bash stop.sh"
+echo " Se apaga solo tras 30 min sin que nadie juegue (IDLE_MIN=N para cambiarlo)."
+echo " Para apagar ya:  bash stop.sh  (o ⚙️ Panel admin → Terminar la juntada)"
 echo "=============================="
 
 if [ -z "$TRUQUITO_NO_OPEN" ] && command -v termux-open-url >/dev/null 2>&1; then

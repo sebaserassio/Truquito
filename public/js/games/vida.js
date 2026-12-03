@@ -38,7 +38,7 @@ function vdApply(d) {
   vd.dl = d.left != null ? performance.now() + d.left : 0;
   if (!d.joined && d.phase === 'lobby' && !vd.joinTried) { vd.joinTried = true; vdAct('join'); }
   if (prev && d.phase === 'playing' && vd.mode === 'game') vdEffects(prev, d);
-  if (d.phase === 'playing' || d.phase === 'over') vdSyncPawns(d, !prev || prev.phase !== d.phase && !!vd.shown.length === false);
+  if (vd.mode === 'game') vdSyncPawns(d);
   render();
 }
 // sonidos, vibración, dinero flotante y animaciones según lo que cambió
@@ -56,7 +56,7 @@ function vdEffects(p, d) {
     if (d.tp === 'buy' && d.cur === me) Snd.tone(988, 0.2, 'triangle', 0.07);
   }
   if (d.card && !p.card) Snd.card();
-  d.log.filter((l) => l.n > vd.seq && vd.seq >= 0 && l.k === 'b' && l.a < 0 && l.p >= 0 && /compra/.test(l.t)).forEach(() => { Snd.bell(); });
+  d.own.forEach((o, sq) => { if (o >= 0 && p.own[sq] < 0) { Snd.bell(); Snd.tone(1568, 0.3, 'sine', 0.05, 0.05); } if (d.lvl[sq] > p.lvl[sq]) { Snd.noise(0.07, 0.25, 900, 0, 1.5); Snd.tone(660, 0.08, 'triangle', 0.06, 0.04); } });
   const mine = new Set(d.trades.filter((t) => t.to === me).map((t) => t.id));
   for (const id of mine) if (!vd.trades.has(id)) { Snd.bell(); Snd.vib([40, 30, 40]); toast('🤝 Te hicieron una oferta de intercambio'); }
   vd.trades = mine;
@@ -121,7 +121,7 @@ function vdBuild(app) {
         <div class="vddeed" id="vddeed"></div>
         <div class="vddice" id="vddice">${vdDie(0)}${vdDie(1)}</div>
       </div>
-      <div class="vdpawns" id="vdpawns"></div>
+      <div class="vdpawns" id="vdpawns"></div><div class="vdfloats" id="vdfloats"></div>
     </div></div>
     <div class="vdover" id="vdover"></div></div></div>
     <div class="sb">
@@ -132,6 +132,7 @@ function vdBuild(app) {
       <div class="dock vddock" id="vddock"></div>
     </div></div>`;
   $('vdboard').onclick = (e) => { const c = e.target.closest('.vdcell'); if (c) { Snd.click(); vdModal('card', +c.dataset.sq); } };
+  VD.players.forEach((p, k) => { vd.shown[k] = p.pos; vd.queue[k] = []; });
   vdDiceSet(VD.dice || [1, 1], false);
 }
 
@@ -199,12 +200,12 @@ function vdLogPanel() {
   if (vd.keys.vdlog !== html) { vd.keys.vdlog = html; el.innerHTML = html; el.scrollTop = el.scrollHeight; }
 }
 const vdSq = (sq) => { const s = vd.board[sq]; return `<span class="vdsq" style="--gc:${s.t === 'prop' ? vd.groups[s.g].c : '#c9bfa0'}">${s.ic} ${esc(s.n)}</span>`; };
-const vdSide = (x) => [x.cash ? `<b>${vm(x.cash)}</b>` : '', ...x.props.map(vdSq)].filter(Boolean).join(' ') || '<i>nada</i>';
+const vdOffer = (x) => [x.cash ? `<b>${vm(x.cash)}</b>` : '', ...x.props.map(vdSq)].filter(Boolean).join(' ') || '<i>nada</i>';
 function vdTradesPanel() {
   const d = VD, me = d.you;
   vdSet('vdtrades', d.trades.map((t) => t.to === me
-    ? `<div class="vdoffer in"><b>🤝 ${esc(d.players[t.from].name)} te ofrece</b><div>${vdSide(t.give)}</div><b>y pide</b><div>${vdSide(t.get)}</div><div class="btns"><button class="ok sm" onclick="Snd.click();vdAct('taccept',{tid:${t.id}})">Aceptar</button><button class="no sm" onclick="Snd.click();vdAct('treject',{tid:${t.id}})">Rechazar</button></div></div>`
-    : `<div class="vdoffer out"><b>Tu oferta a ${esc(d.players[t.to].name)}</b><div>das ${vdSide(t.give)}</div><div>pedís ${vdSide(t.get)}</div><div class="btns"><button class="sec sm" onclick="Snd.click();vdAct('tcancel',{tid:${t.id}})">Cancelar oferta</button></div></div>`).join(''));
+    ? `<div class="vdoffer in"><b>🤝 ${esc(d.players[t.from].name)} te ofrece</b><div>${vdOffer(t.give)}</div><b>y pide</b><div>${vdOffer(t.get)}</div><div class="btns"><button class="ok sm" onclick="Snd.click();vdAct('taccept',{tid:${t.id}})">Aceptar</button><button class="no sm" onclick="Snd.click();vdAct('treject',{tid:${t.id}})">Rechazar</button></div></div>`
+    : `<div class="vdoffer out"><b>Tu oferta a ${esc(d.players[t.to].name)}</b><div>das ${vdOffer(t.give)}</div><div>pedís ${vdOffer(t.get)}</div><div class="btns"><button class="sec sm" onclick="Snd.click();vdAct('tcancel',{tid:${t.id}})">Cancelar oferta</button></div></div>`).join(''));
 }
 function vdDock() {
   const d = VD, me = d.you, p = d.players[me];
@@ -240,9 +241,9 @@ function vdOverPanel() {
 }
 
 // ---------- peones (caminan casillero por casillero) ----------
-function vdSyncPawns(d, first) {
+function vdSyncPawns(d) {
   d.players.forEach((p, k) => {
-    if (vd.shown[k] === undefined || first) { vd.shown[k] = p.pos; vd.queue[k] = []; return; }
+    if (vd.shown[k] === undefined) { vd.shown[k] = p.pos; vd.queue[k] = []; return; }
     const last = vd.queue[k].length ? vd.queue[k][vd.queue[k].length - 1] : vd.shown[k];
     if (p.pos === last) return;
     const fw = (p.pos - last + 40) % 40, bw = (last - p.pos + 40) % 40;
@@ -265,7 +266,7 @@ function vdWalk(k) {
 function vdPawns() {
   const host = $('vdpawns'); if (!host) return;
   if (host.children.length !== VD.players.length) {
-    host.innerHTML = VD.players.map((p, k) => `<div class="vdpw" id="vpw${k}"><div class="vdstand"><i class="vdpawn" style="--pc:${VPC[p.col]}"></i><em class="vdtag">${esc(p.name.slice(0, 2).toUpperCase())}</em></div></div>`).join('');
+    host.innerHTML = VD.players.map((p, k) => `<div class="vdpw" id="vpw${k}"><div class="vdstand"><i class="vdpawn" style="--pc:${VPC[p.col]}"></i></div></div>`).join('');
     VD.players.forEach((p, k) => { if (vd.shown[k] === undefined) vd.shown[k] = p.pos; vdPlacePawn(k, true); });
   }
   VD.players.forEach((p, k) => {
@@ -276,15 +277,22 @@ function vdPawns() {
 }
 function vdPlacePawn(k, jump) {
   const el = $('vpw' + k); if (!el) return;
-  const [x, y] = vdXY(vd.shown[k]), n = VD.players.length;
-  const same = VD.players.map((_, j) => j).filter((j) => vd.shown[j] === vd.shown[k]), slot = same.indexOf(k), cnt = same.length;
-  const ox = (slot - (cnt - 1) / 2) * 1.9, oy = (cnt > 3 ? (slot % 2) - 0.5 : 0) * 2.2;
-  el.style.left = x + '%'; el.style.top = y + '%'; el.style.setProperty('--ox', ox + 'cqw'); el.style.setProperty('--oy', oy + 'cqw');
+  const [x, y] = vdXY(vd.shown[k]);
+  el.style.left = x + '%'; el.style.top = y + '%';
   el.classList.toggle('slide', !!jump);
   el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop');
+  vdSlots();
+}
+// separa los peones que comparten casillero
+function vdSlots() {
+  VD.players.forEach((_, k) => {
+    const el = $('vpw' + k); if (!el) return;
+    const same = VD.players.map((_, j) => j).filter((j) => vd.shown[j] === vd.shown[k] && VD.players[j].alive), slot = same.indexOf(k), cnt = same.length;
+    el.style.setProperty('--ox', (cnt > 1 ? (slot - (cnt - 1) / 2) * 2 : 0) + 'cqw'); el.style.setProperty('--oy', (cnt > 3 ? (slot % 2) - 0.5 : 0) * 2.2 + 'cqw');
+  });
 }
 function vdFloat(k, text, cls) {
-  const host = $('vdpawns'); if (!host || !vd.board) return;
+  const host = $('vdfloats'); if (!host || !vd.board) return;
   const [x, y] = vdXY(vd.shown[k] === undefined ? VD.players[k].pos : vd.shown[k]);
   const el = document.createElement('div'); el.className = 'vdfl ' + cls; el.textContent = text;
   el.style.left = x + '%'; el.style.top = y + '%';
@@ -312,7 +320,8 @@ function vdRoll(d) {
 }
 function vdDeedHtml(sq, full) {
   const s = vd.board[sq], g = s.t === 'prop' ? vd.groups[s.g] : null;
-  const head = `<div class="dh" style="--gc:${g ? g.c : '#8d8466'}"><span>${s.ic}</span><b>${esc(s.n)}</b>${g ? `<small>Barrio ${esc(g.n)}</small>` : ''}</div>`;
+  const lum = (c) => { const n = parseInt(c.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+  const head = `<div class="dh" style="--gc:${g ? g.c : '#8d8466'};--tc:${g && lum(g.c) > 0.6 ? '#2a2113' : '#fff'}"><span>${s.ic}</span><b>${esc(s.n)}</b>${g ? `<small>Barrio ${esc(g.n)}</small>` : ''}</div>`;
   let body = '';
   if (s.t === 'prop') {
     const lbl = ['Base', '1 casa', '2 casas', '3 casas', '4 casas', 'Edificio'];
@@ -324,7 +333,6 @@ function vdDeedHtml(sq, full) {
 }
 function vdCenter() {
   const d = VD, p = d.players[d.cur];
-  if (d.dice && vd.rid !== d.rid) { if (vd.rid >= 0 && !vd.rolledNow) vdDiceSet(d.dice, false); vd.rid = d.rid; }
   // carta
   const ck = d.card ? d.card.deck + '|' + d.card.t : '';
   const cardEl = $('vdcard');

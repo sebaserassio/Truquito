@@ -10,5 +10,6 @@ if [ "$2" = "force" ] || [ "$1" = "force" ]; then
   pkill -f "node server.js" 2>/dev/null
   pkill cloudflared 2>/dev/null
 fi
-[ "$1" = "quiet" ] || echo "Truquito detenido."
+command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock   # suelta el bloqueo de batería
+[ "$1" = "quiet" ] || echo "Truquito detenido. Ya no consume nada."
 exit 0

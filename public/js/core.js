@@ -177,6 +177,7 @@ function renderAdmin(app) {
     <div class="l2"><input id="amt${i}" type="number" inputmode="numeric" placeholder="monto">
     <button class="ok" onclick="admAct('add',${i},1)">＋</button><button class="no" onclick="admAct('add',${i},-1)">−</button><button class="sec" onclick="admAct('set',${i})">=</button></div>
     <div class="l2" style="margin-top:6px"><button class="sec sm" onclick="admPin(${i})">🔑 PIN</button><button class="sec sm" onclick="admAdmin(${i})">${u.admin ? 'Quitar admin' : 'Hacer admin'}</button></div></div>`).join('')}
+  <button class="no" style="width:100%" onclick="admShutdown()">🔌 Terminar la juntada (apagar el servidor)</button>
   <a href="/admin/backup?id=${id}" download><button class="sec" style="width:100%">⬇️ Descargar backup (data.json)</button></a>
   <div class="box led"><b>Últimos movimientos</b><br>${adm.ledger.map((l) => `${time(l.t)} · ${esc(l.u)} · ${l.d > 0 ? '+' : ''}${l.d} → ${fmt(l.b)} · ${esc(l.w)}`).join('<br>') || '—'}</div>
   <button class="sec" onclick="home()">Volver</button></div>`;
@@ -186,6 +187,13 @@ async function admAct(a, i, sign = 1) {
   if (v === '') return toast('Ingresá un monto');
   const j = await api('/admin/act', { a, user: adm.users[i].name, amount: Math.abs(+v) * (a === 'add' ? sign : 1) });
   if (j) { adm = j; render(); }
+}
+async function admShutdown() {
+  if (!confirm('¿Terminar la juntada? Se apaga el servidor y nadie puede seguir jugando hasta que lo vuelvas a prender (los saldos quedan guardados).')) return;
+  const j = await api('/admin/shutdown', {});
+  if (!j) return;
+  closeStreams(); screen = 'off';
+  $('app').innerHTML = '<div class="lobby"><div style="font-size:54px">🔌</div><h1 class="gold">Servidor apagado</h1><div class="box" style="text-align:center">Listo, terminó la juntada. Los saldos quedaron guardados.<br>Para volver a jugar, prendelo con el ícono de Truquito.</div></div>';
 }
 async function admPin(i) { const pin = prompt('Nuevo PIN para ' + adm.users[i].name); if (!pin) return; const j = await api('/admin/act', { a: 'pin', user: adm.users[i].name, pin }); if (j) { toast('PIN cambiado'); adm = j; render(); } }
 async function admAdmin(i) { const u = adm.users[i]; const j = await api('/admin/act', { a: 'admin', user: u.name, value: !u.admin }); if (j) { adm = j; render(); } }
