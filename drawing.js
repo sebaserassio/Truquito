@@ -164,7 +164,8 @@ module.exports = function (db) {
         choose(m.word); return null;
       case 'guess': {
         if (T.phase !== 'drawing' || isDrawer || me.guessed) return null;
-        const g = norm(m.text || '').slice(0, 40);
+        const text = String(m.text ?? '').slice(0, 40);
+        const g = norm(text);
         if (!g) return null;
         const w = norm(T.word);
         if (g === w) {
@@ -177,7 +178,7 @@ module.exports = function (db) {
           return null;
         }
         const close = w.length >= 5 && lev(g, w) <= 1;
-        T.chat.push({ k: 'guess', n: me.name, t: m.text.slice(0, 40) });
+        T.chat.push({ k: 'guess', n: me.name, t: text });
         if (close) T.chat.push({ k: 'close', to: id, t: '🔥 ¡Casi!' });
         if (T.chat.length > 60) T.chat.shift();
         return null;
@@ -197,7 +198,7 @@ module.exports = function (db) {
       if (last == null) return null;
       T.chunks = T.chunks.filter((c) => c.sid !== last); T.ver++; chunk = { op: 'undo', sid: last };
     } else {
-      const pts = Array.isArray(m.p) ? m.p.slice(0, 80).map((q) => [Math.max(0, Math.min(1000, +q[0] || 0)), Math.max(0, Math.min(750, +q[1] || 0))]) : [];
+      const pts = Array.isArray(m.p) ? m.p.slice(0, 80).filter(Array.isArray).map((q) => [Math.max(0, Math.min(1000, +q[0] || 0)), Math.max(0, Math.min(750, +q[1] || 0))]) : [];
       if (!pts.length || T.chunks.length >= MAX_CHUNKS) return null;
       chunk = { sid: Math.trunc(+m.sid) || 0, c: /^#[0-9a-f]{6}$/i.test(m.c) ? m.c : '#000000', w: Math.max(1, Math.min(40, Math.trunc(+m.w) || 4)), p: pts };
       T.chunks.push(chunk);

@@ -145,6 +145,14 @@ const GAMES = [
   { k: 'rl', cls: 'rl', ic: '<span class="ic-wheel"></span>', t: 'Ruleta', d: 'Europea · mesa compartida', go: 'enterRl()' },
   { k: 'dr', cls: 'dr', ic: '✏️', t: 'Dibuja y adivina', d: 'Uno dibuja, el resto adivina', go: 'enterDr()' },
 ];
+// Registro de juegos plugin (public/js/games/<k>.js llama a esto). screen(app) dibuja; poll() es el respaldo sin SSE.
+function registerGame(g) {
+  GAMES.push({ k: g.k, cls: g.cls || g.k, ic: g.ic, t: g.t, d: g.d, go: g.go });
+  if (g.manual) MANUAL[g.k] = g.manual;
+  SCREENS[g.k] = g.screen;
+  if (g.poll) POLLS[g.k] = g.poll;
+}
+
 function renderHome(app) {
   if (!me) return;
   app.innerHTML = `${hdr(me.balance)}<div class="split home"><div class="sa">

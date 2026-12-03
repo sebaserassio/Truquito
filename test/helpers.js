@@ -34,7 +34,7 @@ function rmData(file) { for (const f of [file, file + '.bak', file + '.tmp']) tr
 // Levanta `node server.js` como proceso hijo con puerto y archivo de datos propios.
 async function startServer(tag, env = {}) {
   const port = await freePort();
-  const dataFile = tmpFile(tag);
+  const dataFile = env.DATA_FILE || tmpFile(tag); // si se pasa DATA_FILE, quien llama lo borra
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     env: { ...process.env, PORT: String(port), DATA_FILE: dataFile, START_BALANCE: '1000', BOT_SPEED: '0.02', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -52,8 +52,9 @@ async function startServer(tag, env = {}) {
   const login = async (name, pin = '1234') => { const r = await post('/login', { name, pin }); if (r.s !== 200) throw new Error('login ' + name + ': ' + JSON.stringify(r.j)); return r.j.id; };
   const balance = async (id) => (await get('/me?id=' + id)).j.balance;
   const stop = () => new Promise((resolve) => {
-    if (child.exitCode !== null) { rmData(dataFile); return resolve(); }
-    child.once('exit', () => { rmData(dataFile); resolve(); });
+    const limpiar = () => { if (!env.DATA_FILE) rmData(dataFile); resolve(); };
+    if (child.exitCode !== null) return limpiar();
+    child.once('exit', limpiar);
     child.kill('SIGTERM');
   });
   return { port, base, dataFile, child, post, get, login, balance, stop, errOut: () => errOut };

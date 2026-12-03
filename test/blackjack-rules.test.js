@@ -425,6 +425,16 @@ test('blackjack: sin sesión válida o sin sentarse no se puede jugar', () => {
   assert.equal(act(a, 'explotar'), 'Acción desconocida');
 });
 
+test('blackjack: no existen dividir pares (split), seguro ni rendirse', () => {
+  const a = user('BjSinExtras');
+  repartir(['10', '7', '8', '8'], [[a, 100]]); // un par de 8 que se podría dividir
+  for (const x of ['split', 'insurance', 'surrender', 'seguro', 'dividir']) assert.equal(act(a, x), 'Acción desconocida', x);
+  assert.ok(!V(a).opts.some((o) => ['split', 'insurance', 'surrender'].includes(o)));
+  assert.equal(mia(a).hand.length, 2);
+  assert.equal(a.balance, 900);
+  act(a, 'stand');
+});
+
 // ---------------------------------------------------------------- tiempos
 test('blackjack: si no jugás en el tiempo de la jugada te plantás solo (y pedir carta reinicia el reloj)', async () => {
   const a = user('BjReloj');

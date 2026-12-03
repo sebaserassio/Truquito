@@ -253,10 +253,9 @@ function mRender() {
   $('mcount').textContent = terms.length ? `${n} resultado${n === 1 ? '' : 's'}` : '';
 }
 function mTab(t) { mState.tab = t; document.querySelectorAll('#mtabs button').forEach((b) => b.classList.toggle('sel', b.dataset.t === t)); mRender(); Snd.click(); }
-const MTAB_OF = { truco: 'truco', bj: 'bj', rl: 'rl', dr: 'dr' };
 function openManual(tab) {
   closeManual();
-  mState.tab = tab || MTAB_OF[screen] || 'all'; mState.q = '';
+  mState.tab = tab || (MANUAL[screen] ? screen : 'all'); mState.q = '';
   const el = document.createElement('div');
   el.id = 'manual';
   el.innerHTML = `<div class="mwrap"><div class="mhead"><b class="serif gold">📖 Manual de reglas</b><button class="sec sm" onclick="closeManual()">✕ Cerrar</button></div>

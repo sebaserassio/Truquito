@@ -9,6 +9,15 @@ const blackjack = require('./blackjack')(db);
 const roulette = require('./roulette')(db);
 const drawing = require('./drawing')(db);
 const PUBLIC = path.join(__dirname, 'public');
+// Juegos como plugins: games/<nombre>.js (server) + public/js/games/<nombre>.js (cliente) + public/css/games/<nombre>.css
+// Cada modulo exporta function(db) -> { act(id,m), view(id), broadcast(), addClient(id,res), has(id), ping(), [state(query,id)], [post(kind,id,body)] }
+const GAMES_DIR = path.join(__dirname, 'games');
+const plugins = {};
+if (fs.existsSync(GAMES_DIR)) for (const f of fs.readdirSync(GAMES_DIR).filter((x) => x.endsWith('.js')).sort()) plugins[path.basename(f, '.js')] = require(path.join(GAMES_DIR, f))(db);
+const bundle = (dir, ext) => { // concatena los archivos de un directorio (para /games.js y /games.css)
+  const d = path.join(PUBLIC, dir);
+  return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith(ext)).sort().map((x) => `/* ${x} */\n` + fs.readFileSync(path.join(d, x), 'utf8')).join('\n') : '';
+};
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
 
 const PORT = process.env.PORT || 3000;
@@ -390,13 +399,18 @@ function readBody(req) {
   return new Promise((resolve) => {
     let b = '';
     req.on('data', (c) => { b += c; if (b.length > 1e5) req.destroy(); });
-    req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } });
+    req.on('end', () => { try { const v = JSON.parse(b || '{}'); resolve(v && typeof v === 'object' ? v : {}); } catch { resolve({}); } });
   });
 }
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
+  if (req.method === 'GET' && (u.pathname === '/games.js' || u.pathname === '/games.css')) {
+    const js = u.pathname === '/games.js';
+    res.writeHead(200, { 'Content-Type': js ? MIME['.js'] : MIME['.css'], 'Cache-Control': 'no-cache' });
+    return res.end(js ? bundle('js/games', '.js') : bundle('css/games', '.css'));
+  }
   if (req.method === 'GET' && (u.pathname === '/' || /^\/(js|css|img|vendor)\//.test(u.pathname))) {
     const rel = u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname).slice(1);
     const file = path.join(PUBLIC, rel);
@@ -511,7 +525,7 @@ const server = http.createServer(async (req, res) => {
     const inTruco = room.players.some((p) => p.id === id);
     return json(res, 200, {
       name: acct.name, balance: acct.balance, admin: acct.admin,
-      in: inTruco ? 'truco' : blackjack.has(id) ? 'bj' : roulette.has(id) ? 'rl' : drawing.has(id) ? 'dr' : null,
+      in: inTruco ? 'truco' : blackjack.has(id) ? 'bj' : roulette.has(id) ? 'rl' : drawing.has(id) ? 'dr' : (Object.keys(plugins).find((k) => plugins[k].has(id)) || null),
       ranking: db.list().slice(0, 10),
     });
   }
@@ -551,6 +565,27 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/dr/act') drawing.broadcast();
     return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
   }
+  // ----- juegos plugin: /g/<nombre>/{events,state,act,post/<tipo>} -----
+  const gm = u.pathname.match(/^\/g\/([a-z0-9_-]+)\/(events|state|act|post\/[a-z0-9_-]+)$/);
+  if (gm && plugins[gm[1]]) {
+    const g = plugins[gm[1]], what = gm[2], gid = u.searchParams.get('id') || '';
+    if (req.method === 'GET' && what === 'events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      return g.addClient(gid, res);
+    }
+    if (req.method === 'GET' && what === 'state') return json(res, 200, g.state ? g.state(Object.fromEntries(u.searchParams), gid) : g.view(gid));
+    if (req.method === 'POST' && what === 'act') {
+      const m = await readBody(req);
+      const err = g.act(m.id, m);
+      g.broadcast();
+      return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && what.startsWith('post/') && g.post) {
+      const m = await readBody(req);
+      const err = g.post(what.slice(5), m.id, m);
+      return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
+    }
+  }
   // ----- admin -----
   if (u.pathname.startsWith('/admin/')) {
     const m = req.method === 'POST' ? await readBody(req) : {};
@@ -577,14 +612,14 @@ const server = http.createServer(async (req, res) => {
         if (pin.length < 3 || pin.length > 12) return json(res, 400, { error: 'PIN: de 3 a 12 caracteres' });
         target.pin = pin; db.save();
       } else return json(res, 400, { error: 'Acción desconocida' });
-      broadcast(); blackjack.broadcast(); roulette.broadcast(); drawing.broadcast();
+      broadcast(); blackjack.broadcast(); roulette.broadcast(); drawing.broadcast(); for (const g of Object.values(plugins)) g.broadcast();
       return json(res, 200, { users: db.list(), ledger: db.ledger(40) });
     }
   }
   res.writeHead(404); res.end('404');
 });
 
-setInterval(() => { for (const set of clients.values()) for (const r of set) r.write(': ping\n\n'); blackjack.ping(); roulette.ping(); drawing.ping(); }, 15000).unref();
+setInterval(() => { for (const set of clients.values()) for (const r of set) r.write(': ping\n\n'); blackjack.ping(); roulette.ping(); drawing.ping(); for (const g of Object.values(plugins)) g.ping(); }, 15000).unref();
 
 // solo escucha si se ejecuta `node server.js` (los tests hacen require para probar las reglas)
 if (require.main === module) server.listen(PORT, '0.0.0.0', () => {
