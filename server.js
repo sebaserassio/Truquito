@@ -13,7 +13,10 @@ const PUBLIC = path.join(__dirname, 'public');
 // Cada modulo exporta function(db) -> { act(id,m), view(id), broadcast(), addClient(id,res), has(id), ping(), [state(query,id)], [post(kind,id,body)] }
 const GAMES_DIR = path.join(__dirname, 'games');
 const plugins = {};
-if (fs.existsSync(GAMES_DIR)) for (const f of fs.readdirSync(GAMES_DIR).filter((x) => x.endsWith('.js')).sort()) plugins[path.basename(f, '.js')] = require(path.join(GAMES_DIR, f))(db);
+if (fs.existsSync(GAMES_DIR)) for (const f of fs.readdirSync(GAMES_DIR).filter((x) => x.endsWith('.js')).sort()) {
+  try { plugins[path.basename(f, '.js')] = require(path.join(GAMES_DIR, f))(db); } // un juego roto no tumba al resto
+  catch (e) { console.error(`No pude cargar el juego ${f}: ${e.message}`); }
+}
 const bundle = (dir, ext) => { // concatena los archivos de un directorio (para /games.js y /games.css)
   const d = path.join(PUBLIC, dir);
   return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith(ext)).sort().map((x) => `/* ${x} */\n` + fs.readFileSync(path.join(d, x), 'utf8')).join('\n') : '';
