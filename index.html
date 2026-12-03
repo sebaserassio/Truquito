@@ -70,13 +70,17 @@ function nameOf(seat){const p=S.players.find(x=>x.seat===seat);return p?p.name:'
 function render(){
   const app=document.getElementById('app');
   if(!S)return;
-  if(S.you<0||S.phase==='lobby')return renderLobby(app);
+  if(S.you<0||S.phase==='lobby'){
+    const ae=document.activeElement;
+    if(ae&&ae.tagName==='INPUT'&&app.contains(ae)&&S.you>=0)return; // no pisar lo que se está tipeando
+    return renderLobby(app);
+  }
   const myT=S.you%2;
   const t0=S.scores[myT],t1=S.scores[1-myT];
   const names=S.teamNames;
-  let h=`<div class="top"><div>Nosotros<small>${esc(names[myT])}</small><span style="font-size:24px">${t0}</span></div>
+  let h=`<div class="top"><div><small>Nosotros</small>${esc(names[myT])}<br><span style="font-size:24px">${t0}</span></div>
     <div style="text-align:center"><small>a ${S.target}</small>${S.trucoLevel?['','Truco','Retruco','Vale 4'][S.trucoLevel]:''}</div>
-    <div style="text-align:right">Ellos<small>${esc(names[1-myT])}</small><span style="font-size:24px">${t1}</span></div></div>`;
+    <div style="text-align:right"><small>Ellos</small>${esc(names[1-myT])}<br><span style="font-size:24px">${t1}</span></div></div>`;
   h+='<div class="row">'+S.players.filter(p=>p.seat!==S.you).map(p=>
     `<div class="opp ${S.turn===p.seat?'turn':''} ${p.online?'':'off'}">${esc(p.name)}${p.seat%2===myT?' 🤝':''}<br>${'<span class="back"></span>'.repeat(p.cards)}</div>`).join('')+'</div>';
   h+='<div class="table">';
@@ -100,7 +104,7 @@ function render(){
   const canPlay=o.includes('play');
   h+=`<div class="me ${canPlay?'turn':''}">${S.handOver?'Fin de mano…':canPlay?'👉 Tu turno: tocá una carta':S.turn>=0&&!S.banner?'Juega '+esc(nameOf(S.turn)):''}</div>`;
   h+=`<div class="row hand">${S.hand.map(c=>`<div onclick="${canPlay?`act('play',{card:'${c.id}'})`:''}">${cardHtml(c,canPlay?'can':'')}</div>`).join('')}</div>`;
-  if(S.host&&S.phase==='playing')h+=`<div class="btns"><button class="sec" onclick="if(confirm('¿Terminar la partida?'))act('reset')">Terminar partida</button></div>`;
+  if(S.phase==='playing')h+=`<div class="btns"><button class="sec" onclick="if(confirm('¿Reiniciar la mano? Se reparte de nuevo y se pierde lo jugado.'))act('rehand')">🔄 Reiniciar mano</button>${S.host?`<button class="sec" onclick="if(confirm('¿Terminar la partida?'))act('reset')">Terminar partida</button>`:''}</div>`;
   app.innerHTML=h;
 }
 
@@ -113,14 +117,17 @@ function renderLobby(app){
     h+=`<input id="nm" placeholder="Tu nombre" maxlength="12" value="${esc(localStorage.getItem('truco_name')||'')}"><button onclick="join()">Entrar</button>`;
     if(S.phase!=='lobby')h+=`<div>Hay una partida en curso. Esperá a que termine.</div>`;
   }
-  h+=`<div>Jugadores (${S.n}/4):<br>${S.players.map(p=>`<b>${esc(p.name)}</b>${p.seat===0?' (host)':''}${p.online?'':' 💤'}`).join('<br>')||'—'}</div>`;
+  const col=(t)=>`<div style="flex:1;background:#0004;border-radius:10px;padding:8px"><b>${esc(S.teamNames[t])}</b><br>${S.players.filter(p=>p.team===t).map(p=>esc(p.name)+(p.online?'':' 💤')).join('<br>')||'—'}</div>`;
+  h+=`<div>Jugadores (${S.n}/6)</div><div class="row" style="flex-wrap:nowrap">${col(0)}${col(1)}</div>`;
   if(joined){
+    const c0=S.players.filter(p=>p.team===0).length,c1=S.n-c0,okTeams=c0===c1&&S.n>=2;
+    h+=`<button class="sec" onclick="act('team')">Cambiar de equipo</button>`;
+    h+=`<div class="row"><input id="t0" style="flex:1" placeholder="Nombre equipo 1" value="${esc(S.tn[0])}" onchange="act('teamname',{t:0,name:this.value})"><input id="t1" style="flex:1" placeholder="Nombre equipo 2" value="${esc(S.tn[1])}" onchange="act('teamname',{t:1,name:this.value})"></div>`;
     if(S.host){
-      h+=`<select id="tg"><option value="30">A 30 puntos</option><option value="15">A 15 puntos</option></select>
-      <button onclick="act('start',{target:+document.getElementById('tg').value})" ${S.n===2||S.n===4?'':'disabled'}>Empezar (${S.n===2||S.n===4?'listo':'se juega de a 2 o 4'})</button>`;
+      h+=`<select id="tg" onchange="window.tg=this.value"><option value="30">A 30 puntos</option><option value="15" ${window.tg==='15'?'selected':''}>A 15 puntos</option></select>
+      <button onclick="act('start',{target:+document.getElementById('tg').value})" ${okTeams?'':'disabled'}>Empezar (${okTeams?c0+' vs '+c1:'equipos desparejos'})</button>`;
     }else h+=`<div>Esperando que el host empiece…</div>`;
     h+=`<button class="sec" onclick="leave()">Salir</button>`;
-    h+=`<small>Equipos en 4 jugadores: 1º y 3º vs 2º y 4º (se sientan alternados).</small>`;
   }
   app.innerHTML=h+'</div>';
 }

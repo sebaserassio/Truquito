@@ -57,7 +57,7 @@ function handWinner(r, manoTeam) {
 }
 
 // ---------- estado ----------
-const room = { players: [], phase: 'lobby', target: 30, scores: [0, 0], mano: 0, hand: null, log: [], winner: null };
+const room = { players: [], hostId: null, tn: ['', ''], phase: 'lobby', target: 30, scores: [0, 0], mano: 0, hand: null, log: [], winner: null };
 const clients = new Map(); // id -> Set(res)
 let dealTimer = null;
 
@@ -65,7 +65,7 @@ const n = () => room.players.length;
 const team = (seat) => seat % 2;
 const next = (seat) => (seat + 1) % n();
 const nameOf = (seat) => room.players[seat].name;
-const teamName = (t) => room.players.filter((p) => team(p.seat) === t).map((p) => p.name).join(' y ');
+const teamName = (t) => room.tn[t] || room.players.filter((p) => p.team === t).map((p) => p.name).join(' y ') || `Equipo ${t + 1}`;
 const log = (t) => { room.log.push(t); if (room.log.length > 40) room.log.shift(); };
 
 function startGame() {
@@ -259,10 +259,10 @@ function view(id) {
     else if (h.truco.pending) banner = `${nameOf(h.truco.pending.by)} cantó ${LABEL[TR[h.truco.pending.level]]}`;
   }
   return {
-    phase: room.phase, target: room.target, scores: room.scores, you: seat, host: !!p && p === room.players[0],
+    phase: room.phase, target: room.target, scores: room.scores, you: seat, host: !!p && p.id === room.hostId,
     n: n(), mano: room.mano, winner: room.winner,
     players: room.players.map((x) => ({
-      name: x.name, seat: x.seat, online: !!(clients.get(x.id) && clients.get(x.id).size),
+      name: x.name, seat: x.seat, team: x.team, online: !!(clients.get(x.id) && clients.get(x.id).size),
       cards: h ? h.hands[x.seat].length : 0,
     })),
     turn: h && !h.over ? h.turn : -1,
@@ -271,7 +271,7 @@ function view(id) {
     tricks: h ? h.tricks : [], cur: h ? h.cur : [],
     trucoLevel: h ? h.truco.level : 0,
     banner, opts: options(seat), log: room.log.slice(-12),
-    teamNames: room.players.length ? [teamName(0), teamName(1)] : ['', ''],
+    teamNames: [teamName(0), teamName(1)], tn: room.tn,
   };
 }
 function broadcast() {
@@ -312,10 +312,12 @@ const server = http.createServer(async (req, res) => {
     const ex = room.players.find((p) => p.id === m.id);
     if (ex) return json(res, 200, { id: ex.id });
     if (room.phase !== 'lobby') return json(res, 403, { error: 'Partida en curso' });
-    if (n() >= 4) return json(res, 403, { error: 'Sala llena (máx 4)' });
+    if (n() >= 6) return json(res, 403, { error: 'Sala llena (máx 6)' });
     const name = String(m.name || '').trim().slice(0, 12) || `Jugador${n() + 1}`;
     const id = crypto.randomBytes(8).toString('hex');
-    room.players.push({ id, name, seat: n() });
+    const c0 = room.players.filter((x) => x.team === 0).length;
+    room.players.push({ id, name, seat: n(), team: c0 <= n() - c0 ? 0 : 1 });
+    if (!room.hostId) room.hostId = id;
     broadcast();
     return json(res, 200, { id });
   }
@@ -324,16 +326,38 @@ const server = http.createServer(async (req, res) => {
     const p = room.players.find((x) => x.id === m.id);
     if (!p) return json(res, 403, { error: 'No estás en la sala' });
     let err = null;
+    const isHost = p.id === room.hostId;
     if (m.a === 'start') {
-      if (p !== room.players[0] || room.phase !== 'lobby') err = 'Solo el host en el lobby';
-      else if (n() !== 2 && n() !== 4) err = 'Se juega de a 2 o de a 4';
-      else { room.target = m.target === 15 ? 15 : 30; startGame(); }
+      const c0 = room.players.filter((x) => x.team === 0).length, c1 = n() - c0;
+      if (!isHost || room.phase !== 'lobby') err = 'Solo el host en el lobby';
+      else if (c0 !== c1 || n() < 2) err = 'Los equipos deben tener la misma cantidad (1v1, 2v2 o 3v3)';
+      else {
+        const t0 = room.players.filter((x) => x.team === 0), t1 = room.players.filter((x) => x.team === 1);
+        room.players = t0.flatMap((x, i) => [x, t1[i]]);
+        room.players.forEach((x, i) => (x.seat = i));
+        room.target = m.target === 15 ? 15 : 30;
+        startGame();
+      }
+    } else if (m.a === 'team') {
+      if (room.phase !== 'lobby') err = 'Partida en curso';
+      else p.team = 1 - p.team;
+    } else if (m.a === 'teamname') {
+      if (room.phase !== 'lobby') err = 'Partida en curso';
+      else room.tn[m.t === 1 ? 1 : 0] = String(m.name || '').trim().slice(0, 16);
+    } else if (m.a === 'rehand') {
+      if (room.phase !== 'playing') err = 'No hay partida';
+      else if (room.hand.over) err = 'La mano ya terminó';
+      else { log(`${p.name} reinició la mano (se reparte de nuevo)`); deal(); }
     } else if (m.a === 'reset') {
-      if (p !== room.players[0]) err = 'Solo el host';
+      if (!isHost) err = 'Solo el host';
       else { clearTimeout(dealTimer); room.phase = 'lobby'; room.hand = null; room.winner = null; room.scores = [0, 0]; }
     } else if (m.a === 'leave') {
       if (room.phase !== 'lobby') err = 'Partida en curso';
-      else { room.players = room.players.filter((x) => x !== p); room.players.forEach((x, i) => (x.seat = i)); }
+      else {
+        room.players = room.players.filter((x) => x !== p);
+        room.players.forEach((x, i) => (x.seat = i));
+        if (room.hostId === p.id) room.hostId = room.players[0] ? room.players[0].id : null;
+      }
     } else if (room.phase !== 'playing') err = 'No hay partida';
     else err = act(p.seat, m);
     broadcast();

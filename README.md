@@ -1,19 +1,25 @@
-# Truquito (LAN)
+# Truquito
 
-Truco argentino para 2 o 4 jugadores. Sin dependencias, sin internet.
+Truco argentino 1v1, 2v2 y 3v3. Sin dependencias.
 
-## Host (celular con Android)
-1. Instalá **Termux** (F-Droid).
-2. `pkg install nodejs git`
-3. `git clone https://github.com/sebaserassio/truquito && cd truquito`
-   (rama: `git checkout ccr-3f06e81f-74h1qc`)
-4. `node server.js` → muestra las URLs.
+## Host (Android + Termux, de F-Droid)
+    pkg install nodejs git
+    git clone -b ccr-3f06e81f-74h1qc https://github.com/sebaserassio/truquito
+    cd truquito && node server.js
 
-## Jugadores
-Misma wifi (o hotspot del host) → abrir `http://<ip-del-host>:3000` en el navegador.
-El host también juega abriendo `http://localhost:3000`.
+## Jugar en la misma wifi / hotspot
+Los demás abren `http://<ip-del-host>:3000`. El host usa `http://localhost:3000`.
 
-Si Termux no muestra la IP: Ajustes > Wi‑Fi > tu red, o `ifconfig`.
+## Jugar por internet (fuera de la LAN)
+En otra sesión de Termux, con el server corriendo:
+
+    pkg install cloudflared
+    cloudflared tunnel --url http://localhost:3000
+
+Imprime una URL `https://xxxx.trycloudflare.com`: pasala a tus amigos. Gratis, sin cuenta.
+
+Alternativa: `pkg install openssh` y `ssh -R 80:localhost:3000 nokey@localhost.run`.
 
 ## Incluye
-Truco/Retruco/Vale cuatro, Envido/Real/Falta (con subidas), Mazo, a 15 o 30. Sin flor.
+Truco/Retruco/Vale cuatro, Envido/Real/Falta (con subidas), Mazo, a 15 o 30,
+equipos con nombre, cambiar de equipo, reiniciar mano. Sin flor.
