@@ -83,7 +83,7 @@ SCREENS.bj = (app) => {
     } else ctl = `<div class="btns"><button onclick="bjCall('next')">Nueva ronda</button></div><div class="me">Arranca sola en unos segundos</div>`;
   }
   const foot = mine && !(mine.inRound && B.phase === 'playing') ? `<div class="btns"><button class="sec" onclick="leaveBj()">Levantarme</button></div>` : '';
-  app.innerHTML = hdr(B.balance) + `<div class="split"><div class="sa">${felt}<div class="log o3">${B.log.map(esc).join('<br>') || '&nbsp;'}</div><div class="ctl o4">${ctl}</div></div>
+  app.innerHTML = hdr(B.balance) + `<div class="split"><div class="sa">${felt}${B.log.length ? `<div class="log o3">${B.log.map(esc).join('<br>')}</div>` : ''}${ctl ? `<div class="dock ctl">${ctl}</div>` : ''}</div>
     <div class="sb"><div class="seats o2">${seats}</div><div class="o5">${foot}</div></div></div>`;
 };
 async function leaveBj() { const j = await bjCall('leave'); if (j) home(); }

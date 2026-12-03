@@ -73,9 +73,9 @@ function inProcessDb(tag, env = {}) {
 function rigRandom() {
   const crypto = require('node:crypto');
   const real = crypto.randomInt;
-  const queue = [];
-  crypto.randomInt = (...a) => (queue.length ? queue.shift() : real(...a));
-  return { queue, restore() { crypto.randomInt = real; } };
+  const queue = [], calls = [];
+  crypto.randomInt = (...a) => { calls.push(a); return queue.length ? queue.shift() : real(...a); };
+  return { queue, calls, restore() { crypto.randomInt = real; } };
 }
 
 // Valores que debe devolver randomInt para que un Fisher-Yates (for i=n-1..1: j=randomInt(i+1); swap(i,j))

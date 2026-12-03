@@ -59,33 +59,36 @@ SCREENS.truco = (app) => {
   }
   h += `<div class="log">${S.log.slice(-5).map(esc).join('<br>')}</div>`;
   const o = S.opts;
-  h += `<div class="btns">${o.filter((x) => x !== 'play').map((a) => `<button class="${a === 'noquiero' || a === 'mazo' ? 'no' : a === 'quiero' ? 'ok' : ''}" onclick="Snd.click();act('${a}')">${LABEL[a]}</button>`).join('')}</div>`;
   const canPlay = o.includes('play');
+  if (S.phase === 'playing') h += `<div class="btns"><button class="sec" onclick="if(confirm('¿Reiniciar la mano? Se reparte de nuevo y se pierde lo jugado.'))act('rehand')">🔄 Reiniciar mano</button>${S.host ? `<button class="sec" onclick="if(confirm('¿Terminar la partida?${S.bet ? ' Se devuelven las apuestas.' : ''}'))act('reset')">Terminar partida</button>` : ''}</div>`;
+  h += '<div class="dock tdock">';
+  h += `<div class="btns">${o.filter((x) => x !== 'play').map((a) => `<button class="${a === 'noquiero' || a === 'mazo' ? 'no' : a === 'quiero' ? 'ok' : ''}" onclick="Snd.click();act('${a}')">${LABEL[a]}</button>`).join('')}</div>`;
   h += `<div class="me ${canPlay ? 'turn' : ''}">${S.handOver ? 'Fin de mano…' : canPlay ? '👉 Tu turno: tocá una carta' : S.turn >= 0 && !S.banner ? 'Juega ' + esc(nameOf(S.turn)) : ''}</div>`;
   h += `<div class="row hand">${S.hand.map((c) => `<div onclick="${canPlay ? `act('play',{card:'${c.id}'})` : ''}">${cardHtml(c, canPlay ? 'can' : '')}</div>`).join('')}</div>`;
-  if (S.phase === 'playing') h += `<div class="btns"><button class="sec" onclick="if(confirm('¿Reiniciar la mano? Se reparte de nuevo y se pierde lo jugado.'))act('rehand')">🔄 Reiniciar mano</button>${S.host ? `<button class="sec" onclick="if(confirm('¿Terminar la partida?${S.bet ? ' Se devuelven las apuestas.' : ''}'))act('reset')">Terminar partida</button>` : ''}</div>`;
+  h += '</div>';
   h += '</div></div>';
   app.innerHTML = h;
 };
 
 function renderTrucoLobby(app) {
   const joined = S.you >= 0;
-  let h = hdr(S.balance) + `<div class="lobby"><h1 class="gold">🃏 Truco</h1>`;
-  if (!joined) h += S.phase !== 'lobby' ? `<div>Hay una partida en curso. Esperá a que termine.</div>` : `<div>Entrando…</div>`;
-  const col = (t) => `<div class="box" style="flex:1;text-align:center"><b>${esc(S.teamNames[t])}</b><br>${S.players.filter((p) => p.team === t).map((p) => esc(p.name) + (p.online ? '' : ' 💤')).join('<br>') || '—'}${S.host ? `<br><button class="sec sm" style="margin-top:6px" onclick="act('addbot',{t:${t}})">+ Bot</button>${S.players.some((p) => p.bot && p.team === t) ? ` <button class="sec sm" style="margin-top:6px" onclick="act('rmbot',{t:${t}})">− Bot</button>` : ''}` : ''}</div>`;
-  h += `<div>Jugadores (${S.n}/6)</div><div class="row" style="flex-wrap:nowrap">${col(0)}${col(1)}</div>`;
+  const tname = (t) => S.tn[t] || `Equipo ${t + 1}`;
+  const col = (t) => `<div class="box" style="flex:1;text-align:center"><b>${esc(tname(t))}</b><br>${S.players.filter((p) => p.team === t).map((p) => esc(p.name) + (p.online ? '' : ' 💤')).join('<br>') || '—'}${S.host ? `<br><button class="sec sm" style="margin-top:6px" onclick="act('addbot',{t:${t}})">+ Bot</button>${S.players.some((p) => p.bot && p.team === t) ? ` <button class="sec sm" style="margin-top:6px" onclick="act('rmbot',{t:${t}})">− Bot</button>` : ''}` : ''}</div>`;
+  let a = '', b = '';
+  if (!joined) a += S.phase !== 'lobby' ? `<div class="box idle">Hay una partida en curso. Esperá a que termine.</div>` : `<div class="idle">Entrando…</div>`;
+  a += `<div class="me">Jugadores (${S.n}/6)</div><div class="row" style="flex-wrap:nowrap">${col(0)}${col(1)}</div>`;
   if (joined) {
     const c0 = S.players.filter((p) => p.team === 0).length, c1 = S.n - c0, okTeams = c0 === c1 && S.n >= 2;
-    h += `<button class="sec" onclick="act('team')">Cambiar de equipo</button>`;
-    h += `<div class="row"><input id="t0" style="flex:1" placeholder="Nombre equipo 1" value="${esc(S.tn[0])}" onchange="act('teamname',{t:0,name:this.value})"><input id="t1" style="flex:1" placeholder="Nombre equipo 2" value="${esc(S.tn[1])}" onchange="act('teamname',{t:1,name:this.value})"></div>`;
+    a += `<button class="sec" onclick="act('team')">Cambiar de equipo</button>
+      <div class="row"><input id="t0" style="flex:1" placeholder="Nombre equipo 1" value="${esc(S.tn[0])}" onchange="act('teamname',{t:0,name:this.value})"><input id="t1" style="flex:1" placeholder="Nombre equipo 2" value="${esc(S.tn[1])}" onchange="act('teamname',{t:1,name:this.value})"></div>`;
     if (S.host) {
       const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(S.bet)) bets.push(S.bet);
-      h += `<select id="tg" onchange="window.tg=this.value"><option value="30">A 30 puntos</option><option value="15" ${window.tg === '15' ? 'selected' : ''}>A 15 puntos</option></select>
-      <select onchange="act('bet',{amount:+this.value})">${bets.map((b) => `<option value="${b}" ${b === S.bet ? 'selected' : ''}>${b ? `Apuesta: 🪙 ${fmt(b)} c/u` : 'Sin apuesta'}</option>`).join('')}</select>
+      b += `<select id="tg" onchange="window.tg=this.value"><option value="30">A 30 puntos</option><option value="15" ${window.tg === '15' ? 'selected' : ''}>A 15 puntos</option></select>
+      <select onchange="act('bet',{amount:+this.value})">${bets.map((x) => `<option value="${x}" ${x === S.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u` : 'Sin apuesta'}</option>`).join('')}</select>
       <button onclick="act('start',{target:+$('tg').value})" ${okTeams ? '' : 'disabled'}>Empezar (${okTeams ? c0 + ' vs ' + c1 : 'equipos desparejos'})</button>`;
-    } else h += `<div>${S.bet ? `Apuesta: 🪙 ${fmt(S.bet)} c/u<br>` : ''}Esperando que el host empiece…</div>`;
-    h += `<button class="sec" onclick="leaveTruco()">Salir</button>`;
-  } else h += `<button class="sec" onclick="home()">Inicio</button>`;
-  app.innerHTML = h + '</div>';
+    } else b += `<div class="box idle">${S.bet ? `Apuesta: 🪙 ${fmt(S.bet)} c/u<br>` : ''}Esperando que el host empiece…</div>`;
+    b += `<button class="sec" onclick="leaveTruco()">Salir</button>`;
+  } else b += `<button class="sec" onclick="home()">Inicio</button>`;
+  app.innerHTML = hdr(S.balance) + `<div class="lobby">${ttl('🃏', 'Truco')}<div class="lsplit"><div class="la">${a}</div><div class="lb">${b}</div></div></div>`;
 }
 async function leaveTruco() { const j = await act('leave'); if (j) home(); }

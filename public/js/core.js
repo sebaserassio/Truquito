@@ -53,6 +53,7 @@ const Snd = {
 };
 document.addEventListener('pointerdown', () => Snd.init());
 function toggleSnd() { Snd.on = !Snd.on; localStorage.setItem('snd', Snd.on ? '1' : '0'); Snd.init(); render(); }
+const ttl = (ic, t) => `<h1 class="ttl"><span class="em">${ic}</span> <span class="gold">${t}</span></h1>`;
 const muteBtn = () => `<span class="tbtns">${screen !== 'home' && screen !== 'login' ? `<button class="mute" onclick="home()" title="Inicio">🏠</button>` : ''}<button class="mute" onclick="openManual()" title="Manual de reglas">📖</button><button class="mute" onclick="toggleSnd()" title="Sonido">${Snd.on ? '🔊' : '🔇'}</button></span>`;
 const hdr = (bal) => `<div class="hdr"><span class="pill">👤 ${esc(me ? me.name : '')}</span><span class="pill wal">🪙 ${fmt(bal)}</span>${muteBtn()}</div>`;
 
@@ -105,7 +106,7 @@ async function refreshMe() {
   } catch (e) { return false; }
 }
 function logout() { closeStreams(); id = ''; me = null; localStorage.removeItem('truco_id'); go('login'); }
-async function home() { await refreshMe(); go('home'); }
+async function home() { if (screen === 'rl') await api('/rl/act', { a: 'leave' }); await refreshMe(); go('home'); }
 
 const SCREENS = {}; // nombre -> render(app)
 const POLLS = {};   // nombre -> poll de respaldo (cuando SSE no llega)
@@ -140,9 +141,9 @@ async function doLogin() {
 // ---------- inicio ----------
 const GAMES = [
   { k: 'truco', cls: 'truco', ic: '🃏', t: 'Truco', d: '1v1, 2v2 o 3v3 · con apuesta y bots', go: 'enterTruco()' },
-  { k: 'bj', cls: 'bj', ic: '♠️', t: 'Blackjack', d: 'Contra la banca · hasta 6 jugadores', go: 'enterBj()' },
-  { k: 'rl', cls: 'rl', ic: '🎡', t: 'Ruleta', d: 'Europea · mesa compartida', go: 'enterRl()' },
-  { k: 'dr', cls: 'dr', ic: '✏️', t: 'Dibuja y adivina', d: 'Uno dibuja, el resto adivina · 2 a 8', go: 'enterDr()' },
+  { k: 'bj', cls: 'bj', ic: '<svg class="ic-svg" viewBox="84 134 72 78"><path d="M120 138 C146 160 156 170 140 186 C132 193 124 190 122 184 C123 196 126 202 132 208 H108 C114 202 117 196 118 184 C116 190 108 193 100 186 C84 170 94 160 120 138 Z" fill="#f0cf6b" stroke="#8a6a14" stroke-width="3"/></svg>', t: 'Blackjack', d: 'Contra la banca · hasta 6 jugadores', go: 'enterBj()' },
+  { k: 'rl', cls: 'rl', ic: '<span class="ic-wheel"></span>', t: 'Ruleta', d: 'Europea · mesa compartida', go: 'enterRl()' },
+  { k: 'dr', cls: 'dr', ic: '✏️', t: 'Dibuja y adivina', d: 'Uno dibuja, el resto adivina', go: 'enterDr()' },
 ];
 function renderHome(app) {
   if (!me) return;
@@ -163,7 +164,7 @@ async function openAdmin() {
 function renderAdmin(app) {
   if (!adm) return;
   const time = (t) => new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
-  app.innerHTML = `<div class="lobby"><h1 class="gold">⚙️ Panel admin</h1>
+  app.innerHTML = hdr(me.balance) + `<div class="lobby">${ttl('⚙️', 'Panel admin')}
   ${adm.users.map((u, i) => `<div class="urow"><div class="l1"><b>${esc(u.name)}${u.admin ? ' ⭐' : ''}</b><span>🪙 ${fmt(u.balance)}</span></div>
     <div class="l2"><input id="amt${i}" type="number" inputmode="numeric" placeholder="monto">
     <button class="ok" onclick="admAct('add',${i},1)">＋</button><button class="no" onclick="admAct('add',${i},-1)">−</button><button class="sec" onclick="admAct('set',${i})">=</button></div>

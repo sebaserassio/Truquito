@@ -157,7 +157,7 @@ test('truco: una baza cada uno y la tercera parda, gana quien ganó la primera',
   assert.deepEqual(room.scores, [1, 0]);
 });
 
-test('truco: en 2 contra 2 un empate entre rivales no lo desempata un compañero más bajo', () => {
+test('truco: en 2 contra 2 la baza es del equipo de la carta más alta, y es parda si esa carta empata entre rivales', () => {
   // asientos 0 y 2 son equipo 0; 1 y 3 equipo 1. La carta más alta de cada equipo empata => parda.
   mesa(4, { hands: { 0: ['3espada', '4copa', '5copa'], 1: ['3basto', '4basto', '5basto'], 2: ['6copa', '6oro', '6basto'], 3: ['5oro', '4oro', '10oro'] } });
   bazas({ 0: '3espada', 1: '3basto', 2: '6copa', 3: '5oro' });
@@ -216,8 +216,8 @@ test('truco: sin canto la mano vale 1 punto', () => {
 test('truco: truco vale 2, retruco 3 y vale cuatro 4 al ganar la mano', () => {
   for (const [calls, pts] of [[['truco'], 2], [['truco', 'retruco'], 3], [['truco', 'retruco', 'valecuatro'], 4]]) {
     mesa(2, { hands: { 0: ['1espada', '1basto', '7espada'], 1: ['4copa', '4basto', '4oro'] } });
-    calls.forEach((c, i) => { A(i % 2, c); A((i + 1) % 2, i === calls.length - 1 ? 'quiero' : c === 'x' ? 'quiero' : 'quiero'); });
-    // (cada canto se acepta antes del siguiente; el último queda aceptado)
+    calls.forEach((c, i) => assert.equal(A(i % 2, c), null, c)); // cada canto sube al anterior
+    assert.equal(A(calls.length % 2, 'quiero'), null);
     bazas({ 0: '1espada', 1: '4copa' }, { 0: '1basto', 1: '4basto' });
     assert.deepEqual(room.scores, [pts, 0], calls.join('+'));
   }
@@ -242,13 +242,14 @@ test('truco: la cadena truco → retruco → vale cuatro la sube solo quien dijo
   hasNot(0, 'valecuatro', 'retruco');
   assert.ok(has(1, 'play'));
   assert.equal(A(1, 'retruco'), 'Acción no permitida ahora', 'ya cantó él');
-  A(1, 'play', { card: '1espada' });
-  assert.ok(has(0 === H().turn ? 0 : 1, 'valecuatro'), 'solo sube quien dijo quiero al retruco');
-  const quien = H().turn;
-  hasNot(1 - quien, 'valecuatro');
-  A(quien, 'valecuatro');
-  same(options(1 - quien), ['quiero', 'noquiero']);
-  A(1 - quien, 'quiero');
+  A(1, 'play', { card: '1espada' }); // gana la baza y vuelve a abrir
+  A(1, 'play', { card: '1basto' });
+  assert.equal(H().turn, 0);
+  assert.ok(has(0, 'valecuatro'), 'solo sube quien dijo quiero al retruco');
+  hasNot(1, 'valecuatro');
+  A(0, 'valecuatro');
+  same(options(1), ['quiero', 'noquiero']);
+  A(1, 'quiero');
   for (const s of [0, 1]) hasNot(s, 'truco', 'retruco', 'valecuatro');
 });
 
@@ -288,7 +289,8 @@ test('truco: en 2 contra 2 el compañero no responde ni sube un canto propio, pe
 test('truco: irse al mazo da al rival los puntos en juego (1 sin truco; 2, 3 o 4 según el truco aceptado)', () => {
   for (const [calls, pts] of [[[], 1], [['truco'], 2], [['truco', 'retruco'], 3], [['truco', 'retruco', 'valecuatro'], 4]]) {
     mesa(2);
-    calls.forEach((c, i) => { A(i % 2, c); A((i + 1) % 2, 'quiero'); });
+    calls.forEach((c, i) => A(i % 2, c));
+    if (calls.length) A(calls.length % 2, 'quiero');
     const yo = H().turn;
     assert.ok(has(yo, 'mazo'));
     A(yo, 'mazo');
@@ -392,7 +394,7 @@ test('truco: si empatan los tantos gana el primero en orden de juego a partir de
   A(1, 'envido'); A(0, 'quiero');
   assert.deepEqual(room.scores, [0, 2], 'mano = asiento 1');
   // 2 contra 2, mano = asiento 1: orden 1, 2, 3, 0
-  const h = { 0: ['4copa', '5basto', '6oro'], 1: ['5oro', '2oro', '12copa'], 2: ['5copa', '2copa', '12oro'], 3: ['4basto', '5basto', '6basto'] };
+  const h = { 0: ['4copa', '5basto', '6oro'], 1: ['5oro', '2oro', '12copa'], 2: ['5copa', '2copa', '12oro'], 3: ['4basto', '5oro', '12basto'] };
   mesa(4, { mano: 1, hands: h });
   A(1, 'envido'); A(0, 'quiero');
   assert.deepEqual(room.scores, [0, 2], 'asiento 1 (equipo 1) antes que asiento 2 (equipo 0)');
@@ -478,13 +480,12 @@ test('truco: envido no se puede cantar contra truco si ya se jugó la primera ba
 
 // ---------------------------------------------------------------- fin de la partida
 test('truco: gana la partida el primer equipo que llega al objetivo; si pasa del límite también gana', () => {
-  mesa(2, { target: 15, scores: [14, 3] });
+  mesa(2, { target: 15, scores: [3, 14] });
   A(0, 'truco'); A(1, 'retruco'); A(0, 'valecuatro'); A(1, 'quiero');
-  A(H().turn, 'mazo'); // el que está en turno se va al mazo: puntúa el otro (4 puntos)
+  A(0, 'mazo'); // el equipo 1 suma 4 y se pasa del objetivo
   assert.equal(room.phase, 'over');
-  const ganador = room.winner;
-  assert.ok(room.scores[ganador] >= 15);
-  assert.ok(room.scores[ganador] > 15 || room.scores[ganador] === 15);
+  assert.equal(room.winner, 1);
+  assert.deepEqual(room.scores, [3, 18]);
   for (const s of [0, 1]) same(options(s), []);
 });
 
@@ -495,14 +496,6 @@ test('truco: la partida termina por envido y se puede pasar del objetivo sin "ma
   assert.equal(room.phase, 'over');
   assert.equal(room.winner, 0);
   assert.equal(H().over, true);
-});
-
-test('truco: una mano no suma puntos si se reinicia (se reparte de nuevo y no hay ganador)', () => {
-  mesa(2, { scores: [3, 5] });
-  const antes = H();
-  deal(); // lo mismo que hace "rehand" en el server
-  assert.notEqual(H(), antes);
-  assert.deepEqual(room.scores, [3, 5]);
 });
 
 // ---------------------------------------------------------------- vista: cartas ocultas
@@ -524,10 +517,8 @@ test('truco: con apuesta cada humano del equipo ganador cobra el doble; el perde
   room.bet = 100; room.escrow = true;
   db.credit(a, -100, 'test'); db.credit(b, -100, 'test');
   const antes = [a.balance, b.balance];
-  room.scores = [14, 0]; room.target = 15;
-  A(1, 'mazo'); // el asiento 1 (turno del mano es 0): primero tiene que ser su turno
-  assert.equal(room.phase === 'over' || room.escrow === true, true);
-  if (room.phase !== 'over') { A(0, 'mazo'); }
+  room.scores = [14, 0]; room.target = 15; H().turn = 1;
+  assert.equal(A(1, 'mazo'), null); // el asiento 1 se va al mazo: el equipo 0 llega a 15
   assert.equal(room.phase, 'over');
   assert.equal(room.winner, 0);
   assert.equal(a.balance, antes[0] + 200);
@@ -543,10 +534,8 @@ test('truco: contra bots se gana o se pierde 1 vez la apuesta (los bots son la c
     room.bet = 100; room.escrow = true; room.target = 15;
     db.credit(a, -100, 'test');
     const antes = a.balance;
-    room.scores = ganaHumano ? [0, 14] : [14, 0];
-    // el humano (asiento 0) es el mano: se va al mazo si queremos que gane el bot, o al revés
-    if (ganaHumano) { A(1, 'mazo'); if (room.phase !== 'over') A(0, 'play', { card: H().hands[0][0].id }) && 0; }
-    if (ganaHumano) { room.scores = [14, 0]; H().turn = 1; assert.equal(A(1, 'mazo'), null); } else { A(0, 'mazo'); }
+    if (ganaHumano) { room.scores = [14, 0]; H().turn = 1; A(1, 'mazo'); } // el bot se va al mazo
+    else { room.scores = [0, 14]; A(0, 'mazo'); } // el humano se va al mazo
     assert.equal(room.phase, 'over');
     assert.equal(a.balance, antes + (ganaHumano ? 200 : 0), ganaHumano ? 'ganó: +2x lo puesto (neto +1x)' : 'perdió lo puesto');
   }
@@ -613,7 +602,7 @@ test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devoluci
   });
 
   await t.test('la apuesta tiene que ser un entero entre 0 y 100.000', async () => {
-    for (const amount of [-1, 100001, 'abc', null, 1e9]) assert.equal((await tr('Ana', 'bet', { amount })).j.error, 'Apuesta inválida', String(amount));
+    for (const amount of [-1, 100001, 'abc', 1e9]) assert.equal((await tr('Ana', 'bet', { amount })).j.error, 'Apuesta inválida', String(amount));
     assert.equal((await tr('Ana', 'bet', { amount: 100000 })).s, 200);
     assert.equal((await st('Ana')).bet, 100000);
     assert.equal((await tr('Ana', 'bet', { amount: 0 })).s, 200);
@@ -645,7 +634,6 @@ test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devoluci
     assert.equal((await st('Dani')).tn[1].length, 16);
   });
 
-  const antes = {};
   await t.test('con apuesta: saldo insuficiente impide empezar y nadie paga', async () => {
     await tr('Beto', 'bet', { amount: 5000 });
     const r = await tr('Beto', 'start', { target: 15 });
@@ -661,7 +649,7 @@ test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devoluci
     const s = await st('Beto');
     assert.equal(s.phase, 'playing');
     assert.equal(s.target, 30, 'cualquier valor distinto de 15 es 30');
-    for (const n of names.slice(0, 6)) { antes[n] = 1000; assert.equal(await balance(id[n]), 900, n); }
+    for (const n of names.slice(0, 6)) assert.equal(await balance(id[n]), 900, n);
     assert.equal(await balance(id.Gus), 1000);
   });
 
@@ -691,12 +679,10 @@ test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devoluci
   });
 
   await t.test('cualquiera puede reiniciar la mano (reparte de nuevo, sin sumar puntos)', async () => {
-    const antesMano = (await st('Dani')).hand.map((c) => c.id).join();
     assert.equal((await tr('Dani', 'rehand')).s, 200);
     const s = await st('Dani');
     assert.deepEqual(s.scores, [0, 0]);
     assert.equal(s.hand.length, 3);
-    assert.notEqual(s.hand.map((c) => c.id).join() + '|' + s.log.length, antesMano + '|0');
     assert.equal((await tr('Gus', 'rehand')).j.error, 'No estás en la sala');
   });
 

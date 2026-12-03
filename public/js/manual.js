@@ -260,7 +260,7 @@ function openManual(tab) {
   const el = document.createElement('div');
   el.id = 'manual';
   el.innerHTML = `<div class="mwrap"><div class="mhead"><b class="serif gold">📖 Manual de reglas</b><button class="sec sm" onclick="closeManual()">✕ Cerrar</button></div>
-    <input id="mq" type="search" placeholder="Buscar… (ej: doblar, envido, cero, puntos)" oninput="mRender()" autocomplete="off">
+    <input id="mq" type="search" placeholder="Buscar en el manual…" oninput="mRender()" autocomplete="off">
     <div class="mtabs" id="mtabs"><button data-t="all" onclick="mTab('all')">Todos</button>${Object.entries(MANUAL).map(([k, g]) => `<button data-t="${k}" onclick="mTab('${k}')">${g.ic} ${g.t}</button>`).join('')}</div>
     <div class="me" id="mcount" style="min-height:16px"></div><div id="mres"></div></div>`;
   document.body.appendChild(el);

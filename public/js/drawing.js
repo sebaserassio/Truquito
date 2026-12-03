@@ -114,8 +114,8 @@ function drEraser() { dw.eraser = !dw.eraser; drTools(); Snd.click(); }
 function drTools() {
   const el = $('drtools'); if (!el) return;
   el.innerHTML = `<div class="swatches">${COLORS.map((c) => `<button class="sw ${!dw.eraser && dw.color === c ? 'sel' : ''}" style="--c:${c}" onclick="drColor('${c}')"></button>`).join('')}
-    <button class="sw ${dw.eraser ? 'sel' : ''}" style="--c:#fffdf6;font-size:14px" onclick="drEraser()">🧽</button></div>
-    <div class="szs">${SIZES.map((s) => `<button class="sz ${dw.size === s ? 'sel' : ''}" onclick="drSize(${s})"><i style="width:${4 + s / 2.2}px;height:${4 + s / 2.2}px"></i></button>`).join('')}
+</div>
+    <div class="szs"><button class="sec sm ${dw.eraser ? 'sel' : ''}" onclick="drEraser()">🧽 Goma</button>${SIZES.map((s) => `<button class="sz ${dw.size === s ? 'sel' : ''}" onclick="drSize(${s})"><i style="width:${4 + s / 2.2}px;height:${4 + s / 2.2}px"></i></button>`).join('')}
     <button class="sec sm" onclick="drUndo()">↶ Deshacer</button><button class="sec sm" onclick="drClear()">🗑 Borrar</button></div>`;
 }
 
@@ -139,20 +139,20 @@ SCREENS.dr = (app) => {
 function drLobby(app) {
   const ae = document.activeElement;
   if (ae && ae.tagName === 'INPUT' && app.contains(ae)) return;
-  let h = hdr(D.balance) + `<div class="lobby"><h1 class="gold">✏️ Dibuja y adivina</h1>`;
-  if (!D.joined) h += D.phase !== 'lobby' ? `<div class="box">Hay una partida en curso. Esperá a que termine.</div><button class="sec" onclick="home()">Inicio</button>` : `<div>Entrando…</div>`;
+  let a = '', b = '';
+  if (!D.joined) b = D.phase !== 'lobby' ? `<div class="box idle">Hay una partida en curso. Esperá a que termine.</div><button class="sec" onclick="home()">Inicio</button>` : `<div class="idle">Entrando…</div>`;
   else {
-    h += `<div class="box"><b>Jugadores (${D.players.length}/8)</b><br>${D.players.map((p) => esc(p.name) + (p.online ? '' : ' 💤')).join('<br>')}</div>
+    a = `<div class="box"><b>Jugadores (${D.players.length}/8)</b><br>${D.players.map((p) => esc(p.name) + (p.online ? '' : ' 💤')).join('<br>')}</div>
       <div class="box" style="text-align:center;font-size:13px">Por turno, uno dibuja una palabra y el resto escribe para adivinarla.<br>Cuanto más rápido adivinás, más puntos. Cada uno dibuja ${D.rounds} vez${D.rounds > 1 ? 'es' : ''}.</div>`;
     if (D.host) {
       const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(D.bet)) bets.push(D.bet);
-      h += `<select onchange="drAct('rounds',{n:+this.value})">${[1, 2, 3].map((n) => `<option value="${n}" ${n === D.rounds ? 'selected' : ''}>${n} ronda${n > 1 ? 's' : ''} (cada uno dibuja ${n})</option>`).join('')}</select>
-        <select onchange="drAct('bet',{amount:+this.value})">${bets.map((b) => `<option value="${b}" ${b === D.bet ? 'selected' : ''}>${b ? `Apuesta: 🪙 ${fmt(b)} c/u (gana el de más puntos)` : 'Sin apuesta'}</option>`).join('')}</select>
+      b = `<select onchange="drAct('rounds',{n:+this.value})">${[1, 2, 3].map((n) => `<option value="${n}" ${n === D.rounds ? 'selected' : ''}>${n} ronda${n > 1 ? 's' : ''} (cada uno dibuja ${n})</option>`).join('')}</select>
+        <select onchange="drAct('bet',{amount:+this.value})">${bets.map((x) => `<option value="${x}" ${x === D.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u (gana el de más puntos)` : 'Sin apuesta'}</option>`).join('')}</select>
         <button onclick="drAct('start')" ${D.players.length >= 2 ? '' : 'disabled'}>${D.players.length >= 2 ? 'Empezar' : 'Esperando jugadores (mín. 2)…'}</button>`;
-    } else h += `<div>${D.bet ? `Apuesta: 🪙 ${fmt(D.bet)} c/u<br>` : ''}Esperando que el host empiece…</div>`;
-    h += `<button class="sec" onclick="leaveDr()">Salir</button>`;
+    } else b = `<div class="box idle">${D.bet ? `Apuesta: 🪙 ${fmt(D.bet)} c/u<br>` : ''}Esperando que el host empiece…</div>`;
+    b += `<button class="sec" onclick="leaveDr()">Salir</button>`;
   }
-  app.innerHTML = h + '</div>';
+  app.innerHTML = hdr(D.balance) + `<div class="lobby">${ttl('✏️', 'Dibuja y adivina')}<div class="lsplit"><div class="la">${a}</div><div class="lb">${b}</div></div></div>`;
 }
 
 function drBuild(app) {

@@ -67,7 +67,6 @@ function rlBuild(app) {
     <div class="sb">
       <div class="rt" id="rt">${rlCells()}<div class="mks" id="mks"></div></div>
       <div class="led" id="rlpl"></div>
-      <div class="btns hide-land"><button class="sec" onclick="home()">Inicio</button><button class="sec" onclick="leaveRl()">Levantarme</button></div>
       <div class="dock" id="dock">
         <div class="chips" id="rlchips">${CHIPS.map((v) => chipBtn(v, v === rl.chip, `rlChip(${v})`)).join('')}</div>
         <div class="btns"><button class="sec" onclick="rlCall('undo')">↶ Deshacer</button><button class="sec" onclick="rlCall('clear')">Limpiar</button>
@@ -110,7 +109,6 @@ async function rlPlaceCombo() {
   const nums = rl.sel.slice(); rl.sel = [];
   await rlCall('bet', { nums, amount: rl.chip }); rlUpdate();
 }
-async function leaveRl() { const j = await rlCall('leave'); if (j) home(); }
 
 // ---------- actualizacion del DOM (sin recrear el canvas) ----------
 function rlMarkers() {
