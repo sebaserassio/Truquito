@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const TURN_MS = +process.env.DR_TURN_MS || 75000;
 const PICK_MS = +process.env.DR_PICK_MS || 15000;
 const REVEAL_MS = +process.env.DR_REVEAL_MS || 6000;
-const MAX_PLAYERS = 8, MAX_CHUNKS = 20000;
+const MAX_PLAYERS = 12, MAX_CHUNKS = 20000;
 
 const WORDS = `mate,asado,bombilla,termo,empanada,dulce de leche,alfajor,medialuna,milanesa,choripan,facturas,fernet,helado,pizza,hamburguesa,tostadas,
 colectivo,bicicleta,avion,barco,tren,subte,moto,camion,helicoptero,cohete,submarino,taxi,patineta,

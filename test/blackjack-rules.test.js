@@ -294,13 +294,13 @@ test('blackjack: la carta tapada de la banca no viaja mientras se juega (puntaje
   act(a, 'stand');
 });
 
-test('blackjack: máximo 6 jugadores sentados', () => {
-  const us = Array.from({ length: 7 }, (_, i) => user('BjMesa' + i));
-  for (let i = 0; i < 6; i++) assert.equal(act(us[i], 'join'), null);
-  assert.equal(act(us[6], 'join'), 'Mesa llena');
+test('blackjack: máximo 8 jugadores sentados', () => {
+  const us = Array.from({ length: 9 }, (_, i) => user('BjMesa' + i));
+  for (let i = 0; i < 8; i++) assert.equal(act(us[i], 'join'), null);
+  assert.equal(act(us[8], 'join'), 'Mesa llena');
   assert.equal(act(us[0], 'join'), null, 'volver a sentarse es inofensivo');
   assert.equal(act(us[0], 'leave'), null);
-  assert.equal(act(us[6], 'join'), null);
+  assert.equal(act(us[8], 'join'), null);
 });
 
 test('blackjack: quien se sienta con la ronda empezada espera a la próxima y no puede apostar ni jugar', () => {
@@ -521,14 +521,14 @@ test('blackjack: 120 rondas con azar real respetan pagos, banca, mazo único y s
 });
 
 // ================================================================ integración HTTP
-test('blackjack (HTTP): mesa de 6, límites de apuesta y carta tapada por la red', async (t) => {
+test('blackjack (HTTP): mesa de 8, límites de apuesta y carta tapada por la red', async (t) => {
   const srv = await startServer('bj', { START_BALANCE: '1000' });
   t.after(() => srv.stop());
   const ids = [];
-  for (let i = 0; i < 7; i++) ids.push(await srv.login('Mesa' + i));
+  for (let i = 0; i < 9; i++) ids.push(await srv.login('Mesa' + i));
   const bjAct = (i, a, x = {}) => srv.post('/bj/act', { id: ids[i], a, ...x });
-  for (let i = 0; i < 6; i++) assert.equal((await bjAct(i, 'join')).s, 200);
-  const llena = await bjAct(6, 'join');
+  for (let i = 0; i < 8; i++) assert.equal((await bjAct(i, 'join')).s, 200);
+  const llena = await bjAct(8, 'join');
   assert.equal(llena.s, 400);
   assert.equal(llena.j.error, 'Mesa llena');
   assert.equal((await srv.get('/me?id=' + ids[0])).j.in, 'bj');

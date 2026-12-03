@@ -3,11 +3,14 @@
 
 /* ---- peón (3D de mentira: esfera + campana con gradientes). Tamaño en em ---- */
 .vdpawn{display:block;position:relative;width:1em;height:1.55em;font-size:var(--ps,3.6cqw);flex:none;filter:drop-shadow(0 0 .05em #fffd) drop-shadow(0 .06em .06em #0008)}
-.vdpawn::before{content:"";position:absolute;left:.17em;top:0;width:.66em;height:.66em;border-radius:50%;z-index:1;
-  background:radial-gradient(circle at 35% 28%,#fffc 0 14%,transparent 45%),radial-gradient(circle at 60% 70%,#0004,transparent 60%),var(--pc);box-shadow:inset -.06em -.08em .12em #0007}
-.vdpawn::after{content:"";position:absolute;left:0;bottom:0;width:1em;height:.98em;border-radius:50% 50% .12em .12em / 78% 78% .12em .12em;
+.vdpawn::before{content:attr(data-n);display:flex;align-items:center;justify-content:center;font:900 .52em/1 var(--sans);color:var(--pt,#fff);left:.12em;top:0;position:absolute;width:.76em;height:.76em;border-radius:50%;z-index:1;
+  background:radial-gradient(circle at 35% 28%,#fff9 0 14%,transparent 45%),radial-gradient(circle at 60% 70%,#0004,transparent 60%),var(--pc);box-shadow:inset -.06em -.08em .12em #0007}
+.vdpawn::after{content:"";position:absolute;left:0;bottom:0;width:1em;height:.9em;border-radius:50% 50% .12em .12em / 78% 78% .12em .12em;
   background:linear-gradient(100deg,#fff6 0 12%,transparent 34%),linear-gradient(270deg,#0006,transparent 55%),var(--pc);box-shadow:inset 0 -.1em .12em #0005}
-.vdpawn.mini{--ps:11px;margin-right:2px;filter:drop-shadow(0 0 1px #fffc)}
+.vdpawn[data-s="1"]::after{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.vdpawn[data-s="2"]::after{border-radius:.3em .3em .1em .1em;width:.84em;left:.08em}
+.vdpawn[data-s="3"]::after{border-radius:0;height:.95em;clip-path:polygon(50% 0,100% 45%,100% 100%,0 100%,0 45%)}
+.vdpawn.mini{--ps:14px;margin-right:2px;filter:drop-shadow(0 0 1px #fffc)}
 
 /* ---- lobby ---- */
 .vdlist{display:flex;flex-direction:column;gap:6px}
@@ -16,7 +19,7 @@
 
 /* ---- escenario ---- */
 .vida .vdstage{position:relative;container-type:inline-size;width:100%}
-.vdscene{perspective:1700px;perspective-origin:50% 38%;height:90cqw;display:flex;align-items:center;justify-content:center}
+.vdscene{perspective:455cqw;perspective-origin:50% 38%;height:90cqw;display:flex;align-items:center;justify-content:center}
 .vdboard{--tilt:26deg;position:relative;width:94%;aspect-ratio:1;display:grid;grid-template-columns:1.5fr repeat(9,1fr) 1.5fr;grid-template-rows:1.5fr repeat(9,1fr) 1.5fr;
   background:#0b3d2e;border:1.4cqw solid #6b4524;border-radius:2.2cqw;transform:rotateX(var(--tilt));transform-style:preserve-3d;
   box-shadow:0 0 0 .35cqw #f0cf6b99,0 1.2cqw 0 .4cqw #4a2e14,0 2.4cqw 0 .6cqw #2f1d0c,0 5cqw 5cqw #000b}
@@ -193,4 +196,10 @@
 }
 @media (orientation:portrait) and (min-width:700px){
   .vida .vdsheet{max-width:560px}
+}
+
+.vdn{display:inline-flex;align-items:center;justify-content:center;width:1.3em;height:1.3em;margin-right:4px;border-radius:50%;background:#fff3;font:700 .75em var(--sans);font-style:normal}
+@media (orientation:portrait){
+  .vdboard{translate:0 -4cqw}
+  .vdscene{margin-bottom:1cqw}
 }

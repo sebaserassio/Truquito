@@ -1,13 +1,13 @@
-// Póker Texas Hold'em No-Limit. Mesa única, 2 a 8 jugadores (humanos + bots de la casa).
+// Póker Texas Hold'em No-Limit. Mesa única, 2 a 10 jugadores (humanos + bots de la casa).
 // Las fichas de mesa son plata del saldo: se descuentan al sentarse (escrow) y vuelven al levantarse.
 // Cartas como texto de 2 letras: rango (23456789TJQKA) + palo (s h d c). Ej.: 'As', 'Td'.
 const crypto = require('crypto');
 
 const RANKS = '23456789TJQKA', SUITS = 'shdc';
-const MAX_SEATS = 8;
+const MAX_SEATS = 10;
 const BLINDS = [[5, 10], [10, 20], [25, 50], [50, 100]];
 const STREETS = ['preflop', 'flop', 'turn', 'river'];
-const BOT_NAMES = ['Beto', 'Lola', 'Tano', 'Maru', 'Pipo', 'Nina', 'Fede', 'Cuca'];
+const BOT_NAMES = ['Beto', 'Lola', 'Tano', 'Maru', 'Pipo', 'Nina', 'Fede', 'Cuca', 'Rufo', 'Mimi'];
 
 // ---------- cartas y evaluador (funciones puras, exportadas para los tests) ----------
 const rv = (c) => RANKS.indexOf(c[0]) + 2;

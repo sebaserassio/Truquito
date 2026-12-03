@@ -85,7 +85,7 @@ const MANUAL = {
 
   bj: {
     ic: '♠️', t: 'Blackjack', s: [
-      { h: 'Objetivo', p: ['Sumar más que la banca sin pasarte de 21. Se juega contra la banca (no contra los demás): en la mesa podés sentarte hasta 6 jugadores y todos juegan su mano a la vez.'] },
+      { h: 'Objetivo', p: ['Sumar más que la banca sin pasarte de 21. Se juega contra la banca (no contra los demás): en la mesa podés sentarte hasta 8 jugadores y todos juegan su mano a la vez.'] },
       { h: 'Valor de las cartas', tbl: [['2 a 10', 'Su número'], ['J, Q, K', '10'], ['As', '11, o 1 si con 11 te pasarías (se ajusta solo)']] },
       { h: 'Cómo es una ronda', p: [
         '1) Apuesta: elegí fichas (10, 50, 100, 500, 1K) y apretá "Repartir". Podés limpiar o repetir la apuesta anterior. Si no apostás, mirás la ronda.',
@@ -170,7 +170,7 @@ const MANUAL = {
 
   dr: {
     ic: '✏️', t: 'Dibuja y adivina', s: [
-      { h: 'Objetivo', p: ['Juego de 2 a 8 jugadores. En cada turno uno dibuja una palabra y los demás tienen que adivinarla escribiéndola. Gana quien más puntos junte al terminar todos los turnos.'] },
+      { h: 'Objetivo', p: ['Juego de 2 a 12 jugadores. En cada turno uno dibuja una palabra y los demás tienen que adivinarla escribiéndola. Gana quien más puntos junte al terminar todos los turnos.'] },
       { h: 'Cómo es la partida', p: [
         'El host elige cuántas rondas se juegan (1, 2 o 3): en cada ronda todos dibujan una vez.',
         '1) Elección: el que dibuja ve 3 palabras y elige una (15 segundos; si no elige, se toma la primera).',
@@ -204,7 +204,7 @@ const MANUAL = {
         'Dibujar si no es tu turno.',
         'Entrar con la partida empezada, ni salirte en medio (solo el host puede cancelarla).',
         'Empezar con menos de 2 jugadores ni con alguien sin saldo para la apuesta.',
-        'Superar los 8 jugadores.'] },
+        'Superar los 12 jugadores.'] },
     ] },
 };
 

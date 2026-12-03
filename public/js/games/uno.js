@@ -69,12 +69,12 @@
     let a = '', b = '';
     if (!U.joined) b = U.phase !== 'lobby' ? `<div class="box idle">Hay una partida en curso. Esperá a que termine.</div><button class="sec" onclick="home()">Inicio</button>` : `<div class="idle">Entrando…</div>`;
     else {
-      const slots = 8 - U.players.length;
-      a = `<div class="box"><b>Jugadores (${U.players.length}${U.bots ? ' + ' + U.bots + ' 🤖' : ''}/8)</b><br>${U.players.map((p) => esc(p.name) + (p.online ? '' : ' 💤')).join('<br>')}${U.bots ? `<br><span style="opacity:.75">${U.bots} bot${U.bots > 1 ? 's' : ''} de la casa</span>` : ''}</div>
+      const slots = 10 - U.players.length;
+      a = `<div class="box"><b>Jugadores (${U.players.length}${U.bots ? ' + ' + U.bots + ' 🤖' : ''}/10)</b><br>${U.players.map((p) => esc(p.name) + (p.online ? '' : ' 💤')).join('<br>')}${U.bots ? `<br><span style="opacity:.75">${U.bots} bot${U.bots > 1 ? 's' : ''} de la casa</span>` : ''}</div>
         <div class="box" style="text-align:center;font-size:13px">Sé el primero en quedarte sin cartas. Cantá <b>UNO</b> cuando te quede una, o te cazan y robás 2.${U.bet ? `<br>Pozo: 🪙 ${fmt(U.pot)}` : ''}</div>`;
       if (U.host) {
         const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(U.bet)) bets.push(U.bet);
-        b = `<select onchange="unoSet('bots',+this.value)">${Array.from({ length: Math.min(6, slots) + 1 }, (_, k) => `<option value="${k}" ${k === U.bots ? 'selected' : ''}>${k ? k + ' bot' + (k > 1 ? 's' : '') + ' 🤖' : 'Sin bots'}</option>`).join('')}</select>
+        b = `<select onchange="unoSet('bots',+this.value)">${Array.from({ length: slots + 1 }, (_, k) => `<option value="${k}" ${k === U.bots ? 'selected' : ''}>${k ? k + ' bot' + (k > 1 ? 's' : '') + ' 🤖' : 'Sin bots'}</option>`).join('')}</select>
           <select onchange="unoSet('bet',+this.value)">${bets.map((x) => `<option value="${x}" ${x === U.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u` : 'Sin apuesta'}</option>`).join('')}</select>
           <button onclick="call_uno('start')" ${U.players.length + U.bots >= 2 ? '' : 'disabled'}>${U.players.length + U.bots >= 2 ? 'Empezar' : 'Sumá un jugador o un bot'}</button>`;
       } else b = `<div class="box idle">${U.bet ? `Apuesta: 🪙 ${fmt(U.bet)} c/u<br>` : ''}Esperando que el host empiece…</div>`;
@@ -130,12 +130,12 @@
   }
 
   registerGame({
-    k: 'uno', cls: 'uno', ic: '<span class="uno-ic">UNO</span>', t: 'Uno', d: '2 a 8 jugadores · con bots y apuesta', go: 'enterUno()',
+    k: 'uno', cls: 'uno', ic: '<span class="uno-ic">UNO</span>', t: 'Uno', d: '2 a 10 jugadores · con bots y apuesta', go: 'enterUno()',
     screen: (app) => { if (!U) return (app.innerHTML = '<div class="lobby">Conectando…</div>'); return U.joined && U.phase !== 'lobby' ? game(app) : lobby(app); },
     poll,
     manual: {
       ic: '🟥', t: 'Uno', s: [
-        { h: 'Objetivo', p: ['Ser el primero en quedarte sin cartas. Se juega de 2 a 8 jugadores (humanos y bots 🤖). Baraja de 108 cartas: 4 colores con números del 0 al 9, Salto, Reversa y +2, más Comodines y Comodines +4. Cada jugador empieza con 7 cartas.'] },
+        { h: 'Objetivo', p: ['Ser el primero en quedarte sin cartas. Se juega de 2 a 10 jugadores (humanos y bots 🤖). Baraja de 108 cartas: 4 colores con números del 0 al 9, Salto, Reversa y +2, más Comodines y Comodines +4. Cada jugador empieza con 7 cartas.'] },
         { h: 'Cómo se juega un turno', p: [
           'La primera carta del descarte es siempre un número y empieza un jugador al azar. En tu turno jugás UNA carta que coincida con la de arriba en color, en número o en símbolo, o un Comodín.',
           'Si no tenés qué jugar (o preferís no jugar), robás una carta del mazo. Si la carta robada se puede jugar, podés jugarla o pasar; si no se puede, perdés el turno solo.',
@@ -159,7 +159,7 @@
           'Jugar la carta que acabás de robar si coincide.',
           'Pasar después de robar una carta jugable.',
           'Cazar a quien se olvidó de cantar UNO.',
-          'Sumar bots (hasta completar 8 jugadores) para jugar con pocos amigos.',
+          'Sumar bots (hasta completar 10 jugadores) para jugar con pocos amigos.',
           'Terminar la partida con cualquier carta, incluso un Comodín +4 o un +2.'] },
         { h: 'No se puede', no: [
           'Jugar fuera de tu turno ni más de una carta por turno.',

@@ -106,7 +106,10 @@ function pkLayout() {
     const a = Math.PI / 2 + ((i - me + N) % N) * 2 * Math.PI / N;
     const cx = +Math.cos(a).toFixed(4), cy = +Math.sin(a).toFixed(4);
     for (const el of [sc.el, sc.bet]) { el.style.setProperty('--cx', cx); el.style.setProperty('--cy', cy); }
-    sc.el.classList.toggle('bot-half', cy < -0.2); sc.bet.classList.toggle('bot-half', cy < -0.2);
+    const side = Math.abs(cx) >= 0.3;
+    sc.bet.classList.toggle('ctrtop', !side && cy < 0);
+    if (side || cy > 0) { sc.bet.style.setProperty('--bx', side ? +(-cx * 1.75).toFixed(2) : 2.1); sc.bet.style.setProperty('--by', side ? +(-cy * (cy < 0 ? 3.1 : 2.7)).toFixed(2) : -0.6); }
+    else { sc.bet.style.removeProperty('--bx'); sc.bet.style.removeProperty('--by'); }
     sc.el.style.zIndex = 3 + Math.round(cy * 3) + 3;
   });
 }
@@ -383,7 +386,7 @@ function pkUpdate() {
   d.players = d.seats.filter((s) => s.cards.length).length;
   const mine = d.me >= 0 ? d.seats[d.me] : null;
   $('pkhdr').innerHTML = hdr(d.balance);
-  $('pk').classList.toggle('lb', !d.started || pk.cfg);
+  $('pk').classList.toggle('pklb', !d.started || pk.cfg);
   const newHand = !!prev && d.handNo !== prev.handNo || (!!prev && prev.phase !== 'play' && d.phase === 'play');
   const winners = new Set(d.result && !d.result.byFold ? d.result.winners.map((w) => w.uid) : []);
   const bestUnion = new Set();
@@ -446,13 +449,13 @@ function pkLoop() {
 
 // ---------- registro ----------
 registerGame({
-  k: 'poker', cls: 'poker', ic: '<span class="pk-ic"><i></i></span>', t: 'Póker', d: "Texas Hold'em · hasta 8 con bots · fichas reales", go: 'enterPoker()',
+  k: 'poker', cls: 'poker', ic: '<span class="pk-ic"><i></i></span>', t: 'Póker', d: "Texas Hold'em · hasta 10 con bots · fichas reales", go: 'enterPoker()',
   screen: pkScreen, poll: pkPoll,
   manual: {
     ic: '♠️', t: "Póker Texas Hold'em", s: [
       { h: 'Objetivo', p: [
         "Ganar fichas armando la mejor mano de 5 cartas con tus 2 cartas privadas y las 5 comunitarias del centro, o quedarte solo en la mano porque todos los demás se retiran. Se juega No-Limit: podés apostar todo tu stack en cualquier momento.",
-        'Mesa única de 2 a 8 jugadores (humanos y bots 🤖). Las fichas de la mesa son tu saldo: al sentarte elegís un buy-in y se descuenta del saldo; al levantarte, lo que tengas en la mesa vuelve al saldo.'] },
+        'Mesa única de 2 a 10 jugadores (humanos y bots 🤖). Las fichas de la mesa son tu saldo: al sentarte elegís un buy-in y se descuenta del saldo; al levantarte, lo que tengas en la mesa vuelve al saldo.'] },
       { h: 'Cómo se juega una mano', p: [
         'Se reparten 2 cartas tapadas a cada jugador. El botón (D) rota un asiento por mano. A su izquierda van la ciega chica (CC) y la ciega grande (CG), apuestas obligatorias que arrancan el bote.',
         'Preflop: apuesta con las 2 cartas privadas; empieza el jugador a la izquierda de la ciega grande. Flop: se dan vuelta 3 cartas comunitarias y hay otra ronda de apuestas. Turn: una 4ª carta y otra ronda. River: la 5ª carta y la última ronda. Showdown: los que siguen muestran sus manos y gana la mejor.',
@@ -490,7 +493,7 @@ registerGame({
         'Si salís al inicio sin levantarte seguís sentado y tus fichas quedan en la mesa: volvé a entrar y tocá "Levantarme" para cobrarlas.',
         'La plata de la mesa nunca se crea ni se destruye: lo que uno gana, otro lo pierde. Los bots son "la casa": juegan con fichas propias y no tocan el saldo de nadie.'] },
       { h: 'Bots', p: [
-        'El host puede agregar o sacar bots (hasta completar 8 jugadores en total) en el lobby y entre manos. Los bots calculan sus chances según su mano y el tablero, apuestan, suben y se retiran con criterio, y tienen "personalidad" distinta (más agresivos o más prudentes).'] },
+        'El host puede agregar o sacar bots (hasta completar 10 jugadores en total) en el lobby y entre manos. Los bots calculan sus chances según su mano y el tablero, apuestan, suben y se retiran con criterio, y tienen "personalidad" distinta (más agresivos o más prudentes).'] },
       { h: 'Tiempos', p: [
         'Cada jugada tiene 30 segundos (la barra gira alrededor de tu avatar). Si se vence, pasás si se puede y, si no, te retirás.',
         'Con 2 vencimientos seguidos quedás "sentado afuera": no recibís cartas hasta que toques "Volver a jugar". Si seguís sentado afuera y desconectado más de 10 minutos, al terminar la mano se te devuelven las fichas al saldo y te sacan de la mesa.',
@@ -512,6 +515,6 @@ registerGame({
         'Cambiar las ciegas una vez que empezó la mesa, ni agregar o sacar bots en medio de una mano; solo el host puede hacerlo y empezar la partida.',
         'Ver las cartas de los demás: solo se muestran en el showdown (y las de quienes se retiraron nunca).',
         'Esconder tu mano en el showdown: los que llegan al final muestran todas las cartas.',
-        'Sentarte con la mesa llena (8 jugadores contando bots).'] },
+        'Sentarte con la mesa llena (10 jugadores contando bots).'] },
     ] },
 });

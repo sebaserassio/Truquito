@@ -34,9 +34,9 @@ Botón **📲 Invitar amigos** en el inicio: muestra el **QR** y el link, y los 
 ## Juegos
 Cada juego tiene su **manual con buscador** (botón 📖 arriba, también en plena partida) con qué se puede y qué no.
 - **Truco** (1v1, 2v2, 3v3, bots, a 15 o 30): truco/retruco/vale cuatro, envido/real/falta, mazo. Sin flor. El host puede fijar una apuesta por jugador: cada humano del equipo ganador cobra el doble (contra bots, 1x). Si el host termina a medias, se devuelve.
-- **Blackjack**: mesa única contra la banca, hasta 6. Blackjack paga 3:2, la banca se planta en 17, se puede doblar. Sin split ni seguro. 30 s por jugada.
+- **Blackjack**: mesa única contra la banca, hasta 8. Blackjack paga 3:2, la banca se planta en 17, se puede doblar. Sin split ni seguro. 30 s por jugada.
 - **Ruleta europea**: mesa compartida, todas las apuestas (pleno, caballo, calle, cuadro, línea, docenas, columnas, chances simples). Rueda animada con bola y sonido. Giro sorteado por el server.
-- **Dibuja y adivina**: 2 a 8 jugadores, uno dibuja y el resto adivina. Puntos por rapidez, pistas que se revelan, pozo opcional.
+- **Dibuja y adivina**: 2 a 12 jugadores, uno dibuja y el resto adivina. Puntos por rapidez, pistas que se revelan, pozo opcional.
 
 ## Pantallas
 Se adapta a celular parado y acostado (en horizontal usa dos columnas y la mesa de ruleta clásica), tablets y escritorio.

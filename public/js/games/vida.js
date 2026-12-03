@@ -5,7 +5,9 @@ const vd = {
   board: null, groups: null, unmort: null, mode: '', lastMsg: 0, seq: -1, rid: -1, dl: 0, joinTried: false,
   shown: [], queue: [], walking: [], cash: [], keys: {}, timer: 0, modal: null, tr: null, trades: new Set(), curSeen: -1, cardKey: '', over: false,
 };
-const VPC = ['#e63946', '#2d7dd2', '#2fbf71', '#f4c430', '#9b5de5', '#ff8c42']; // colores de los peones
+const VPC = ['#e63946', '#2d7dd2', '#2fbf71', '#f4c430', '#9b5de5', '#ff8c42', '#ff7ac8', '#eeeeee']; // 8 colores; además cada peón lleva su número y una forma distinta (daltonismo)
+const vdPawnTxt = (c) => (c === 3 || c === 7 || c === 5 || c === 6 ? '#2a2113' : '#fff');
+const vdPawnHtml = (c, mini) => `<i class="vdpawn ${mini ? 'mini' : ''}" data-s="${c % 4}" data-n="${c + 1}" style="--pc:${VPC[c]};--pt:${vdPawnTxt(c)}"></i>`;
 const vm = (n) => '$' + fmt(n);
 const vdAct = (a, x = {}) => api('/g/vida/act', { a, ...x });
 
@@ -82,7 +84,7 @@ function vdLobby(app) {
   let a = '', b = '';
   if (!VD.joined) b = VD.phase !== 'lobby' ? `<div class="box idle">Hay una partida en curso. Esperá a que termine.</div><button class="sec" onclick="home()">Inicio</button>` : `<div class="idle">Entrando…</div>`;
   else {
-    a = `<div class="box vdlist"><b>Mesa (${VD.players.length}/${VD.max})</b>${VD.players.map((p, k) => `<div class="vdlrow"><i class="vdpawn mini" style="--pc:${VPC[p.col]}"></i><span>${esc(p.name)}${p.bot ? ' 🤖' : ''}${p.host ? ' 👑' : ''}${p.online ? '' : ' 💤'}</span>${VD.host && p.bot ? `<button class="sec sm" onclick="vdAct('rmbot',{idx:${k}})">Quitar</button>` : ''}</div>`).join('')}</div>
+    a = `<div class="box vdlist"><b>Mesa (${VD.players.length}/${VD.max})</b>${VD.players.map((p, k) => `<div class="vdlrow">${vdPawnHtml(p.col, true)}<span><em class="vdn">${p.col + 1}</em>${esc(p.name)}${p.bot ? ' 🤖' : ''}${p.host ? ' 👑' : ''}${p.online ? '' : ' 💤'}</span>${VD.host && p.bot ? `<button class="sec sm" onclick="vdAct('rmbot',{idx:${k}})">Quitar</button>` : ''}</div>`).join('')}</div>
       <div class="box" style="text-align:center;font-size:13px">Recorré el tablero, comprá propiedades, cobrá alquileres y construí para dejar sin un peso a tus rivales. El último que queda en pie gana.${VD.limit ? `<br>Termina a la ronda ${VD.limit}: gana el de más patrimonio.` : ''}</div>`;
     if (VD.host) {
       const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(VD.bet)) bets.push(VD.bet);
@@ -185,7 +187,7 @@ function vdTick() {
 function vdPlayersPanel() {
   const d = VD;
   vdSet('vdplayers', d.players.map((p, k) => `<button class="vdpl ${k === d.cur ? 'turn' : ''} ${k === d.you ? 'me' : ''} ${p.alive ? '' : 'dead'}" onclick="vdPlayerTap(${k})">
-    <i class="vdpawn mini" style="--pc:${VPC[p.col]}"></i><span class="nm">${esc(p.name)}${p.bot ? ' 🤖' : p.auto ? ' 🤖' : ''}${p.online ? '' : ' 💤'}${p.jail ? ' 🚓' : ''}${p.jc ? ' 🎟️' : ''}</span>
+    ${vdPawnHtml(p.col, true)}<span class="nm"><em class="vdn">${p.col + 1}</em>${esc(p.name)}${p.bot ? ' 🤖' : p.auto ? ' 🤖' : ''}${p.online ? '' : ' 💤'}${p.jail ? ' 🚓' : ''}${p.jc ? ' 🎟️' : ''}</span>
     <b class="cash">${p.alive ? vm(p.cash) : 'Quebró'}</b><small>${p.alive ? `Patrim. ${vm(p.net)} · ${p.n} prop.` : ''}</small></button>`).join(''));
 }
 function vdPlayerTap(k) {
@@ -266,13 +268,12 @@ function vdWalk(k) {
 function vdPawns() {
   const host = $('vdpawns'); if (!host) return;
   if (host.children.length !== VD.players.length) {
-    host.innerHTML = VD.players.map((p, k) => `<div class="vdpw" id="vpw${k}"><div class="vdstand"><i class="vdpawn" style="--pc:${VPC[p.col]}"></i></div></div>`).join('');
+    host.innerHTML = VD.players.map((p, k) => `<div class="vdpw" id="vpw${k}"><div class="vdstand">${vdPawnHtml(p.col)}</div></div>`).join('');
     VD.players.forEach((p, k) => { if (vd.shown[k] === undefined) vd.shown[k] = p.pos; vdPlacePawn(k, true); });
   }
   VD.players.forEach((p, k) => {
     const el = $('vpw' + k); if (!el) return;
     el.classList.toggle('cur', k === VD.cur && VD.phase === 'playing'); el.classList.toggle('gone', !p.alive); el.classList.toggle('jailed', p.jail && vd.shown[k] === 10);
-    el.style.zIndex = k === VD.cur ? 5 : 2;
   });
 }
 function vdPlacePawn(k, jump) {
@@ -288,7 +289,9 @@ function vdSlots() {
   VD.players.forEach((_, k) => {
     const el = $('vpw' + k); if (!el) return;
     const same = VD.players.map((_, j) => j).filter((j) => vd.shown[j] === vd.shown[k] && VD.players[j].alive), slot = same.indexOf(k), cnt = same.length;
-    el.style.setProperty('--ox', (cnt > 1 ? (slot - (cnt - 1) / 2) * 2 : 0) + 'cqw'); el.style.setProperty('--oy', (cnt > 3 ? (slot % 2) - 0.5 : 0) * 2.2 + 'cqw');
+    const cols = Math.min(cnt, 4), rows = Math.ceil(cnt / cols), col = slot % cols, row = Math.floor(slot / cols);
+    el.style.setProperty('--ox', (cnt > 1 ? (col - (cols - 1) / 2) * 2.5 : 0) + 'cqw'); el.style.setProperty('--oy', (rows > 1 ? (row - (rows - 1) / 2) * 2.8 : 0) + 'cqw');
+    el.style.zIndex = row + (k === VD.cur ? 5 : 2);
   });
 }
 function vdFloat(k, text, cls) {
@@ -370,7 +373,7 @@ function vdModalRender() {
     const sq = m.arg, s = vd.board[sq], o = d.own[sq], can = d.can || { build: [], sell: [], mort: [], unmort: [] };
     let own = '';
     if (['prop', 'trans', 'serv'].includes(s.t)) {
-      own = o < 0 ? '<div class="vdown-l">Sin dueño</div>' : `<div class="vdown-l"><i class="vdpawn mini" style="--pc:${VPC[d.players[o].col]}"></i> Dueño: <b>${esc(d.players[o].name)}</b>${d.mort[sq] ? ' · <span class="lose">hipotecada</span>' : ''}${d.lvl[sq] ? ` · ${d.lvl[sq] >= 5 ? 'edificio grande' : d.lvl[sq] + ' casa' + (d.lvl[sq] > 1 ? 's' : '')}` : ''}</div>`;
+      own = o < 0 ? '<div class="vdown-l">Sin dueño</div>' : `<div class="vdown-l">${vdPawnHtml(d.players[o].col, true)} Dueño: <b>${esc(d.players[o].name)}</b>${d.mort[sq] ? ' · <span class="lose">hipotecada</span>' : ''}${d.lvl[sq] ? ` · ${d.lvl[sq] >= 5 ? 'edificio grande' : d.lvl[sq] + ' casa' + (d.lvl[sq] > 1 ? 's' : '')}` : ''}</div>`;
       if (o === d.you) own += vdOwnerBtns(sq, can);
     }
     vdShell(vdDeedHtml(sq, true) + own + `<div class="btns"><button class="sec" onclick="vdModalClose()">Cerrar</button></div>`);
@@ -425,11 +428,11 @@ async function vdTradeSend() {
 }
 
 registerGame({
-  k: 'vida', cls: 'vida', ic: '🎲', t: 'La Vida', d: 'Propiedades, alquileres y dados · 2 a 6 con bots', go: 'enterVida()', screen: vdScreen, poll: vdPoll,
+  k: 'vida', cls: 'vida', ic: '🎲', t: 'La Vida', d: 'Propiedades, alquileres y dados · 2 a 8 con bots', go: 'enterVida()', screen: vdScreen, poll: vdPoll,
   manual: {
     ic: '🎲', t: 'La Vida', s: [
       { h: 'Objetivo', p: [
-        'Juego de tablero para 2 a 6 jugadores (humanos y bots 🤖). Cada uno arranca con plata de juego (por defecto $1.500; el host puede elegir $1.000 o $2.500) y un peón en la Salida. Esa plata es solo del juego: NO es tu saldo 🪙.',
+        'Juego de tablero para 2 a 8 jugadores (humanos y bots 🤖). Cada uno arranca con plata de juego (por defecto $1.500; el host puede elegir $1.000 o $2.500) y un peón en la Salida. Esa plata es solo del juego: NO es tu saldo 🪙.',
         'Comprás propiedades, cobrás alquileres, construís y arruinás a los rivales. Gana el último jugador solvente. Si el host puso un límite de rondas, al terminar la última ronda gana quien tenga más patrimonio (efectivo + propiedades + construcciones).'] },
       { h: 'Cómo se juega un turno', p: [
         'En tu turno tirás dos dados y avanzás esa cantidad de casilleros (el tablero tiene 40, en círculo). Si pasás por la Salida o caés en ella cobrás $200.',

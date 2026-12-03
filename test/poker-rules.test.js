@@ -564,14 +564,14 @@ test('permisos del host: ciegas, bots y empezar; las ciegas quedan fijas una vez
   assert.equal(A(solo, c, 'start'), 'Se necesitan al menos 2 jugadores con fichas');
 });
 
-test('bots: el host los agrega (hasta 8 en la mesa), juegan con fichas de la casa y no tocan ningún saldo', async () => {
+test('bots: el host los agrega (hasta 10 en la mesa), juegan con fichas de la casa y no tocan ningún saldo', async () => {
   const P = mesa({ POKER_BOT_MS: '1' }), [a] = [user()];
   sentar(P, [a]);
-  for (let i = 0; i < 7; i++) assert.equal(A(P, a, 'addbot'), null);
+  for (let i = 0; i < 9; i++) assert.equal(A(P, a, 'addbot'), null);
   assert.equal(A(P, a, 'addbot'), 'Mesa llena');
-  assert.equal(V(P, a).seats.length, 8);
+  assert.equal(V(P, a).seats.length, 10);
   assert.ok(V(P, a).seats.slice(1).every((s) => s.bot && s.stack === 1200));
-  const botUid = V(P, a).seats[7].uid;
+  const botUid = V(P, a).seats[9].uid;
   assert.equal(A(P, a, 'rmbot', { uid: botUid }), null);
   assert.equal(A(P, a, 'rmbot', { uid: botUid }), 'Ese bot no está en la mesa');
   assert.equal(a.balance, 4000, 'solo el buy-in de A salió del saldo');
@@ -585,8 +585,38 @@ test('bots: el host los agrega (hasta 8 en la mesa), juegan con fichas de la cas
     if (v.turn === v.me && v.opts) A(P, a, v.opts.canCheck ? 'check' : Math.random() < 0.5 ? 'call' : 'fold');
     else await sleep(2);
   }
-  assert.ok(manos >= 4, 'se jugaron manos completas con 7 jugadores');
+  assert.ok(manos >= 4, 'se jugaron manos completas con 9 jugadores');
   assert.equal(db.list().reduce((s, u) => s + u.balance, 0), antes, 'los saldos no se movieron durante la partida');
+});
+
+test('mesa de 10: el 11º es rechazado y una mano con 10 all-in de stacks distintos reparte 9 botes laterales sin perder fichas', async () => {
+  const P = mesa({ POKER_RUN_MS: '15' }), us = Array.from({ length: 10 }, () => user());
+  sentar(P, us, us.map((_, i) => 400 + 100 * i));
+  const extra = user();
+  assert.equal(A(P, extra, 'sit', { buyin: 400 }), 'Mesa llena');
+  assert.equal(extra.balance, 5000, 'el rechazado no pierde saldo');
+  assert.equal(A(P, us[0], 'addbot'), 'Mesa llena');
+  assert.equal(V(P, us[0]).seats.length, 10);
+  // la mejor mano es la del stack más corto y va bajando: cada uno gana "su" bote lateral
+  rig([['As', 'Ah'], ['Ks', 'Kh'], ['Qs', 'Qh'], ['Ts', 'Th'], ['8s', '8h'], ['6s', '6h'], ['5s', '5h'], ['3s', '3h'], ['Qd', '3d'], ['Td', '3c']], ['2c', '4d', '7h', '9s', 'Jc']);
+  assert.equal(A(P, us[0], 'start'), null);
+  const v0 = V(P, us[0]);
+  assert.deepEqual([v0.button, v0.sbSeat, v0.bbSeat, v0.turn], [0, 1, 2, 3]);
+  assert.equal(v0.seats.filter((s) => s.cards.length === 2).length, 10);
+  for (let k = 0; k < 10; k++) {
+    const u = porTurno(P, us);
+    assert.ok(u, 'le toca a alguien');
+    assert.equal(A(P, u, 'allin'), null);
+  }
+  const rev = V(P, us[0]);
+  assert.equal(rev.reveal, true);
+  assert.equal(rev.pots.length, 9, 'principal + 8 laterales (los 100 de más del mayor stack se devuelven)');
+  assert.equal(rev.pots.reduce((s, p) => s + p.amount, 0), 8400);
+  const v = await until(() => { const x = V(P, us[0]); return x.phase === 'result' && x; }, 'resultado', 8000);
+  assert.deepEqual(v.seats.map((s) => s.stack), [4000, 900, 800, 700, 600, 500, 400, 300, 200, 100]);
+  assert.equal(v.seats.reduce((s, x) => s + x.stack, 0), 8500);
+  assert.equal(v.result.pots.length, 9);
+  assert.equal(us.reduce((s, u) => s + u.balance, 0), 10 * 5000 - 8500, 'saldos + escrow = lo de antes');
 });
 
 test('timeouts: si vence el tiempo se pasa (si se puede) o se retira; con 2 seguidos queda sentado afuera', async () => {

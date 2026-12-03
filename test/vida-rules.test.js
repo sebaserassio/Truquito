@@ -1,8 +1,7 @@
 // Reglas de "La Vida" (juego de tablero): lógica pura (movimiento, alquileres, construcción, hipotecas, quiebra, cartas,
 // intercambios), flujo de turnos dentro del mismo proceso (con dados controlados) y partidas contra `node server.js`
 // (permisos, apuestas/pozo, privacidad de la vista, timeouts y persistencia).
-const VIDA_FILE_UNIT = require('node:path').join(require('node:os').tmpdir(), `vida-unit-${process.pid}-${Date.now()}.json`);
-Object.assign(process.env, { VIDA_FILE: VIDA_FILE_UNIT, VIDA_STEP_MS: '2', VIDA_TURN_MS: '60000', BOT_SPEED: '0.02' });
+Object.assign(process.env, { VIDA_STEP_MS: '2', VIDA_TURN_MS: '60000', BOT_SPEED: '0.02' });
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -12,7 +11,8 @@ const db = inProcessDb('vida-unit');
 const V = require('../games/vida');
 const { BOARD, GSQ, SALARY } = V;
 const rnd = rigRandom();
-test.after(() => { rnd.restore(); for (const f of [VIDA_FILE_UNIT, VIDA_FILE_UNIT + '.tmp']) try { fs.unlinkSync(f); } catch { /* no existía */ } });
+const files = [];
+test.after(() => { rnd.restore(); files.forEach(rmData); });
 
 const idx = (name) => BOARD.findIndex((s) => s.n === name);
 const S2 = (n = 2) => V.newState(Array.from({ length: n }, (_, k) => ({ name: 'J' + k })));
@@ -219,6 +219,7 @@ test('intercambio: valida dueños, plata y construcciones; ejecuta el cambio', (
 let nUser = 0;
 const mkUser = (saldo = 1000) => { const u = db.login('Vd' + String(nUser++).padStart(3, '0'), '1234').user; db.credit(u, saldo - u.balance, 'test'); return u; };
 function mesa({ humanos = 2, bots = 0, bet = 0, limit = 0 } = {}) {
+  const file = tmpFile('vida-unit'); files.push(file); process.env.VIDA_FILE = file; // cada mesa arranca limpia
   const G = V(db), us = Array.from({ length: humanos }, () => mkUser());
   const a = (u, act, x = {}) => G.act(u.token, { a: act, ...x });
   for (const u of us) assert.equal(a(u, 'join'), null);
@@ -284,3 +285,540 @@ test('turno: sin dinero suficiente no se puede comprar, y el alquiler lo cobra e
   M.a(M.us[0], 'reset');
 });
 
+
+test('dobles: tira de nuevo; tres dobles seguidos mandan preso sin mover', async () => {
+  const M = mesa(); const T = M.T(); M.a(M.us[0], 'start');
+  const cur = actual(M), i = M.v(cur).you; T.players[i].pos = 0;
+  dados(2, 2); M.a(cur, 'roll'); await quieto(M.G, cur);        // 4: Monotributo
+  let v = M.v(cur); assert.equal(v.players[i].cash, 1300); assert.equal(v.tp, 'roll'); assert.equal(v.cur, i, 'sigue siendo su turno');
+  dados(1, 1); M.a(cur, 'roll'); await quieto(M.G, cur);        // 6: Mataderos libre
+  assert.equal(M.v(cur).tp, 'buy'); assert.equal(M.a(cur, 'pass'), null);
+  v = M.v(cur); assert.equal(v.tp, 'roll'); assert.equal(v.cur, i, 'dobles: otra vez después de decidir la compra');
+  dados(3, 3); M.a(cur, 'roll'); await quieto(M.G, cur);
+  v = M.v(cur); assert.equal(v.players[i].pos, 10); assert.equal(v.players[i].jail, true); assert.equal(v.tp, 'post', 'tercer doble: preso y sin mover');
+  assert.equal(v.players[i].cash, 1300, 'no cobra Salida');
+  assert.equal(M.a(cur, 'endturn'), null); assert.notEqual(M.v(cur).cur, i);
+  M.a(M.us[0], 'reset');
+});
+
+test('dobles: un doble que no es el tercero no se acumula entre turnos', async () => {
+  const M = mesa(); const T = M.T(); M.a(M.us[0], 'start');
+  const cur = actual(M), i = M.v(cur).you; T.players[i].pos = 0;
+  dados(2, 2); M.a(cur, 'roll'); await quieto(M.G, cur);        // 4: impuesto, tira de nuevo
+  dados(1, 2); M.a(cur, 'roll'); await quieto(M.G, cur);        // 7: carta
+  assert.equal(T.dbls, 1);
+  M.a(M.us[0], 'reset');
+});
+
+test('cárcel: caer en "Operativo" manda preso sin cobrar; salir pagando, con carta o con dobles; fianza forzada al tercer intento', async () => {
+  const M = mesa(); const T = M.T(); M.a(M.us[0], 'start');
+  const cur = actual(M), i = M.v(cur).you, P = T.players[i];
+  P.pos = 26; dados(1, 3); M.a(cur, 'roll'); await quieto(M.G, cur);   // 30: preso
+  let v = M.v(cur); assert.deepEqual([v.players[i].pos, v.players[i].jail, v.players[i].cash], [10, true, 1500]); assert.equal(v.tp, 'post');
+  M.a(cur, 'endturn');
+  // vuelve su turno: preso
+  const otro = M.us.find((u) => u !== cur);
+  T.cur = i; T.tp = 'roll'; T.dbls = 0;
+  assert.equal(M.a(cur, 'jailcard'), 'No tenés carta');
+  assert.equal(M.a(cur, 'jailpay'), null); v = M.v(cur);
+  assert.deepEqual([v.players[i].jail, v.players[i].cash, v.tp], [false, 1450, 'roll'], 'pagar fianza y seguir en el turno');
+  // con carta
+  P.jail = true; P.jt = 0; P.jc = ['suerte']; const nDeck = T.dk.suerte.length;
+  assert.equal(M.a(cur, 'jailcard'), null);
+  assert.deepEqual([M.v(cur).players[i].jail, M.v(cur).players[i].jc], [false, 0]); assert.equal(T.dk.suerte.length, nDeck + 1, 'la carta vuelve al mazo');
+  // intentos: dos fallidos, tercero paga y se mueve
+  P.jail = true; P.jt = 0; P.pos = 10; P.cash = 1000; T.tp = 'roll';
+  dados(1, 2); assert.equal(M.a(cur, 'roll'), null); await quieto(M.G, cur);
+  v = M.v(cur); assert.deepEqual([v.players[i].jail, v.players[i].jt, v.players[i].pos, v.tp], [true, 1, 10, 'post'], 'sin dobles: sigue preso y termina el turno');
+  T.tp = 'roll'; T.cur = i; dados(2, 3); M.a(cur, 'roll'); await quieto(M.G, cur);
+  assert.equal(M.v(cur).players[i].jt, 2); assert.equal(M.v(cur).players[i].jail, true);
+  T.tp = 'roll'; T.cur = i; T.own[15] = -1; dados(2, 3); M.a(cur, 'roll'); await quieto(M.G, cur);   // 10+5 = Subte: se mueve
+  v = M.v(cur); assert.equal(v.players[i].jail, false); assert.equal(v.players[i].cash, 950, 'fianza obligatoria de $50'); assert.equal(v.players[i].pos, 15); assert.equal(v.tp, 'buy');
+  M.a(cur, 'pass');
+  // con dobles sale y se mueve, pero no tira de nuevo
+  P.jail = true; P.jt = 0; P.pos = 10; T.tp = 'roll'; T.cur = i; T.again = false; dados(3, 3); M.a(cur, 'roll'); await quieto(M.G, cur);   // 16: Villa Crespo
+  v = M.v(cur); assert.equal(v.players[i].jail, false); assert.equal(v.players[i].pos, 16); assert.equal(v.tp, 'buy');
+  M.a(cur, 'pass'); assert.equal(M.v(cur).tp, 'post', 'con dobles para salir no hay tirada extra');
+  assert.ok(otro);
+  M.a(M.us[0], 'reset');
+});
+
+// carta controlada: pone `idx` arriba del mazo y juega una tirada que cae en un casillero de carta
+async function conCarta(M, deck, idx, { desde, dados: [a, b] = [1, 2], antes } = {}) {
+  const T = M.T(), cur = actual(M), i = M.v(cur).you;
+  T.tp = 'roll'; T.cur = i; T.players[i].pos = desde; T.dk[deck] = [idx, ...T.dk[deck].filter((x) => x !== idx)]; T.dbls = 0;
+  if (antes) antes(T, i);
+  dados(a, b); assert.equal(M.a(cur, 'roll'), null);
+  await until(() => M.v(cur).tp === 'card', 'carta a la vista', 3000);
+  const texto = M.v(cur).card.t;
+  await quieto(M.G, cur);
+  return { cur, i, T, texto, P: T.players[i], v: () => M.v(cur) };
+}
+test('cartas en juego: cobro, pago, ir preso y carta de salir libre', async () => {
+  const M = mesa(); M.a(M.us[0], 'start');
+  let r = await conCarta(M, 'suerte', 0, { desde: 4 });                       // casillero 7
+  assert.match(r.texto, /quiniela/); assert.equal(r.P.cash, 1600); assert.equal(r.P.pos, 7);
+  r = await conCarta(M, 'imprevisto', 6, { desde: 14 });                      // casillero 17
+  assert.match(r.texto, /Gastos médicos/); assert.equal(r.P.cash, 1500);
+  r = await conCarta(M, 'suerte', 14, { desde: 4 });                          // ir preso
+  assert.deepEqual([r.P.pos, r.P.jail, r.P.cash], [10, true, 1500]); assert.equal(r.v().tp, 'post');
+  r.P.jail = false;
+  r = await conCarta(M, 'imprevisto', 14, { desde: 14 });                     // salir libre: se guarda y sale del mazo
+  assert.equal(r.v().players[r.i].jc, 1); assert.ok(!r.T.dk.imprevisto.includes(14));
+  M.a(M.us[0], 'reset');
+});
+test('cartas en juego: avanzar cobra la Salida, retroceder no, y el transporte/servicio ajeno cobra doble/10×', async () => {
+  const M = mesa(); M.a(M.us[0], 'start');
+  const j = M.v(actual(M)).you ^ 1;
+  let r = await conCarta(M, 'suerte', 3, { desde: 4 });                       // 7 -> Tren Sarmiento (5) pasando por la Salida
+  assert.equal(r.P.pos, 5); assert.equal(r.P.cash, 1700); assert.equal(r.v().tp, 'buy');
+  M.a(r.cur, 'pass');
+  r = await conCarta(M, 'suerte', 4, { desde: 4 });                           // 7 -> Palermo (sin pasar por la Salida)
+  assert.equal(r.P.pos, 21); assert.equal(r.P.cash, 1700); assert.equal(r.v().tp, 'buy');
+  M.a(r.cur, 'pass');
+  r = await conCarta(M, 'suerte', 6, { desde: 4 });                           // 7 -> retrocede 3 hasta el Monotributo
+  assert.equal(r.P.pos, 4); assert.equal(r.P.cash, 1500, 'retroceder no cobra Salida: solo paga el impuesto de $200');
+  r.T.own[15] = j; r.T.players[j].cash = 1000;
+  r = await conCarta(M, 'suerte', 7, { desde: 4 });                           // próximo transporte (15), dueño ajeno: doble de $25
+  assert.equal(r.P.pos, 15); assert.equal(r.P.cash, 1450); assert.equal(r.T.players[j].cash, 1050);
+  r.T.own[12] = j;
+  r = await conCarta(M, 'suerte', 8, { desde: 4 });                           // próximo servicio (12): 10 × dados (1+2)
+  assert.equal(r.P.pos, 12); assert.equal(r.P.cash, 1450 - 30); assert.equal(r.T.players[j].cash, 1080);
+  M.a(M.us[0], 'reset');
+});
+test('cartas en juego: reparaciones por casa y por edificio grande', async () => {
+  const M = mesa(); M.a(M.us[0], 'start');
+  const r = await conCarta(M, 'imprevisto', 10, { desde: 14, antes: (T, i) => { giveGroup(T, i, 'costa'); T.lvl[GSQ.costa[0]] = 2; T.lvl[GSQ.costa[1]] = 5; T.lvl[GSQ.costa[2]] = 1; } });
+  assert.equal(r.P.cash, 1500 - (40 * 3 + 115));
+  M.a(M.us[0], 'reset');
+});
+
+// ---------------------------------------------------------------- gestión, deudas y quiebra en juego
+test('gestión: construir/vender/hipotecar solo con permisos válidos y fuera de las animaciones', async () => {
+  const M = mesa(); const T = M.T(); M.a(M.us[0], 'start');
+  const cur = actual(M), otro = M.us.find((u) => u !== cur), i = M.v(cur).you, j = M.v(otro).you;
+  const [a, b, c] = GSQ.centro;
+  give(T, i, a, b); T.tp = 'roll'; T.cur = i;
+  assert.match(M.a(cur, 'build', { sq: a }), /todo el barrio/);
+  assert.equal(M.a(otro, 'build', { sq: a }), 'No es tuya');
+  assert.equal(M.a(cur, 'build', { sq: 99 }), 'Casillero inválido');
+  give(T, i, c);
+  assert.equal(M.a(cur, 'build', { sq: a }), null); assert.equal(M.v(cur).lvl[a], 1); assert.equal(M.v(cur).players[i].cash, 1400);
+  assert.match(M.a(cur, 'build', { sq: a }), /parejo/);
+  assert.deepEqual(M.v(cur).can.build.sort((x, y) => x - y), [b, c].sort((x, y) => x - y));
+  assert.equal(M.a(cur, 'sell', { sq: a }), null); assert.equal(M.v(cur).players[i].cash, 1450);
+  assert.equal(M.a(cur, 'mortgage', { sq: a }), null); assert.equal(M.v(cur).mort[a], true); assert.equal(M.v(cur).players[i].cash, 1520);
+  assert.match(M.a(cur, 'build', { sq: b }), /hipotecada/);
+  assert.equal(M.a(cur, 'unmortgage', { sq: a }), null); assert.equal(M.v(cur).players[i].cash, 1520 - 77);
+  // otro jugador gestiona lo suyo en turno ajeno
+  give(T, j, 5); assert.equal(M.a(otro, 'mortgage', { sq: 5 }), null);
+  // durante la tirada no se puede
+  dados(1, 3); M.a(cur, 'roll');
+  assert.equal(M.a(cur, 'build', { sq: b }), 'Esperá a que termine la jugada'); assert.equal(M.a(otro, 'mortgage', { sq: 15 }), 'Esperá a que termine la jugada');
+  assert.equal(M.v(cur).can, null);
+  M.a(M.us[0], 'reset');
+});
+test('deuda: si no alcanza el efectivo se juntan fondos hipotecando/vendiendo y se paga solo al llegar', async () => {
+  const M = mesa(); const T = M.T(); M.a(M.us[0], 'start');
+  const cur = actual(M), i = M.v(cur).you, j = i ^ 1, otro = M.us.find((u) => u !== cur);
+  giveGroup(T, j, 'norte'); for (const sq of GSQ.norte) T.lvl[sq] = 2;     // alquiler de $250 en Palermo
+  give(T, i, 5, 15); T.players[i].cash = 100; T.players[j].cash = 0; T.tp = 'roll'; T.cur = i; T.players[i].pos = 14;
+  dados(3, 4); M.a(cur, 'roll'); await quieto(M.G, cur);                    // 14 + 7 = 21
+  let v = M.v(cur); assert.equal(v.tp, 'debt'); assert.deepEqual([v.debt.to, v.debt.amt], [j, 250]); assert.equal(v.players[i].cash, 100, 'todavía no pagó');
+  assert.equal(M.a(cur, 'endturn'), 'Todavía no podés terminar el turno');
+  assert.equal(M.a(cur, 'roll'), 'No podés tirar ahora');
+  assert.equal(M.a(cur, 'buy'), 'No hay nada para comprar');
+  assert.equal(M.a(cur, 'mortgage', { sq: 5 }), null);
+  v = M.v(cur); assert.equal(v.tp, 'debt'); assert.equal(v.players[i].cash, 200);
+  assert.equal(M.a(cur, 'mortgage', { sq: 15 }), null);
+  v = M.v(cur); assert.equal(v.tp, 'post', 'con $300 pagó los $250 y sigue'); assert.equal(v.players[i].cash, 50); assert.equal(v.players[j].cash, 250);
+  assert.equal(v.debt, null);
+  M.a(M.us[0], 'reset');
+});
+test('deuda: si ni vendiendo e hipotecando todo alcanza, quiebra al instante y el acreedor se queda con todo', async () => {
+  const M = mesa(); const T = M.T(); M.a(M.us[0], 'start');
+  const cur = actual(M), i = M.v(cur).you, j = i ^ 1;
+  giveGroup(T, j, 'norte'); for (const sq of GSQ.norte) T.lvl[sq] = 3;     // $700 en Palermo
+  give(T, i, 5, 15); T.mort[15] = true; T.players[i].cash = 20; T.players[j].cash = 100; T.tp = 'roll'; T.cur = i; T.players[i].pos = 14;
+  dados(3, 4); M.a(cur, 'roll'); await quieto(M.G, cur);
+  const v = M.v(cur);
+  assert.equal(v.phase, 'over'); assert.deepEqual(v.final.winners, [v.players[j].name]); assert.equal(v.final.why, 'last');
+  assert.equal(v.players[i].alive, false); assert.equal(v.players[i].cash, 0);
+  assert.equal(v.own[5], j, 'las propiedades pasan al acreedor'); assert.equal(v.own[15], j); assert.equal(v.mort[15], true);
+  assert.equal(v.players[j].cash, 120, 'recibe el efectivo del deudor');
+  assert.match(M.a(cur, 'roll'), /terminó/);
+  M.a(M.us[0], 'reset');
+});
+
+test('surrender: con 2 jugadores gana el otro; con 3 sigue la partida, el turno avanza y los bienes vuelven al banco', async () => {
+  let M = mesa(); let T = M.T(); M.a(M.us[0], 'start');
+  let cur = actual(M), i = M.v(cur).you;
+  assert.equal(M.a(M.us.find((u) => u !== cur), 'surrender'), 'No es tu turno');
+  assert.equal(M.a(cur, 'surrender'), null);
+  let v = M.v(cur); assert.equal(v.phase, 'over'); assert.deepEqual(v.final.winners, [v.players[i ^ 1].name]);
+  assert.equal(M.a(cur, 'roll'), 'La partida terminó');
+  M.a(M.us[0], 'reset');
+  M = mesa({ humanos: 3 }); T = M.T(); M.a(M.us[0], 'start');
+  cur = actual(M); i = M.v(cur).you; give(T, i, 5, 15); T.lvl[1] = 0;
+  assert.equal(M.a(cur, 'surrender'), null);
+  v = M.v(cur); assert.equal(v.phase, 'playing'); assert.equal(v.players[i].alive, false); assert.notEqual(v.cur, i); assert.ok(v.players[v.cur].alive);
+  assert.deepEqual([v.own[5], v.own[15]], [-1, -1]);
+  assert.equal(M.a(cur, 'roll'), 'No estás jugando');
+  assert.equal(M.a(cur, 'build', { sq: 1 }), 'No estás jugando');
+  M.a(M.us[0], 'reset');
+});
+
+test('límite de rondas: al pasar la última gana quien tiene más patrimonio', async () => {
+  const M = mesa({ limit: 1 }); const T = M.T(); M.a(M.us[0], 'start');
+  const first = actual(M), a = M.v(first).you, other = M.us.find((u) => u !== first);
+  T.players[a].cash = 6000;
+  assert.equal(M.v(first).limit, 1);
+  await jugarHasta(M, () => M.v(first).phase === 'over');
+  const v = M.v(first);
+  assert.equal(v.final.why, 'limit'); assert.deepEqual(v.final.winners, [v.players[a].name]);
+  assert.ok(v.final.ranking[0].net >= v.final.ranking[1].net);
+  assert.ok(other);
+  M.a(M.us[0], 'reset');
+});
+// juega por todos los humanos (tira, rechaza compras, termina turnos, se rinde si debe) hasta que se cumpla `cond`
+async function jugarHasta(M, cond, ms = 15000) {
+  const t0 = Date.now();
+  while (!cond()) {
+    if (Date.now() - t0 > ms) throw new Error('Timeout jugando; estado: ' + JSON.stringify(M.G.view(M.us[0].token).tp));
+    const u = actual(M);
+    if (u) { const v = M.v(u); const x = { roll: 'roll', buy: 'pass', post: 'endturn', debt: 'surrender' }[v.tp]; if (x && v.players[v.you].alive) M.a(u, x); }
+    await sleep(3);
+  }
+}
+
+// ---------------------------------------------------------------- lobby y permisos
+test('lobby: solo el host configura/empieza; límites de la mesa; no se entra ni sale en curso', async () => {
+  const M = mesa({ humanos: 3 }); const [h, b, c] = M.us;
+  for (const [a, x] of [['start'], ['bet', { amount: 10 }], ['cash', { n: 1000 }], ['limit', { n: 10 }], ['addbot'], ['rmbot', { idx: 0 }]]) assert.equal(M.a(b, a, x), 'Solo el host en el lobby', a);
+  assert.equal(M.a(h, 'bet', { amount: -5 }), 'Apuesta inválida'); assert.equal(M.a(h, 'bet', { amount: 'x' }), 'Apuesta inválida');
+  assert.equal(M.a(h, 'cash', { n: 1234 }), 'Monto inicial inválido'); assert.equal(M.a(h, 'limit', { n: -1 }), 'Límite inválido');
+  assert.equal(M.a(h, 'cash', { n: 2500 }), null); assert.equal(M.a(h, 'limit', { n: 20 }), null);
+  assert.equal(M.a(h, 'rmbot', { idx: 0 }), 'No hay un bot ahí');
+  assert.equal(M.a(b, 'join'), null, 'unirse dos veces es inocuo'); assert.equal(M.v(h).players.length, 3);
+  for (let k = 0; k < 5; k++) assert.equal(M.a(h, 'addbot'), null);
+  assert.equal(M.v(h).players.length, 8); assert.equal(new Set(M.v(h).players.map((p) => p.col)).size, 8, '8 colores/fichas distintos');
+  assert.match(M.a(h, 'addbot'), /llena \(máx 8\)/, 'el noveno no entra (bot)');
+  const extra = mkUser(); assert.match(M.a(extra, 'join'), /llena \(máx 8\)/, 'el noveno no entra (humano)');
+  assert.equal(M.a(h, 'rmbot', { idx: 7 }), null); assert.equal(M.v(h).players.length, 7);
+  assert.equal(M.a(c, 'leave'), null); assert.equal(M.v(h).players.length, 6); assert.equal(M.v(c).joined, false);
+  assert.equal(M.a(c, 'join'), null);
+  assert.equal(M.a(c, 'start'), 'Solo el host en el lobby');
+  assert.equal(M.a(h, 'start'), null);
+  const v = M.v(h); assert.equal(v.phase, 'playing'); assert.equal(v.players.length, 7); assert.ok(v.players.every((p) => p.cash === 2500)); assert.equal(v.limit, 20);
+  assert.equal(M.a(extra, 'join'), 'Partida en curso'); assert.equal(M.a(c, 'leave'), 'Partida en curso');
+  for (const [a, x] of [['addbot'], ['bet', { amount: 5 }], ['start'], ['rmbot', { idx: 4 }], ['cash', { n: 1000 }]]) assert.ok(M.a(h, a, x), 'en curso: ' + a);
+  assert.equal(M.a(extra, 'roll'), 'No estás jugando');
+  assert.equal(M.a(h, 'xyz'), 'Acción desconocida');
+  assert.equal(M.G.act('token-inexistente', { a: 'join' }), 'Sesión inválida');
+  assert.equal(M.a(b, 'reset'), 'Solo el host');
+  M.a(h, 'reset');
+  assert.equal(M.v(h).phase, 'lobby'); assert.equal(M.v(h).players.length, 7, 'tras cancelar se mantiene la mesa');
+});
+test('lobby: con un solo jugador no empieza; si se va el host lo hereda otro humano y la mesa se vacía sin humanos', () => {
+  const M = mesa(); const [h, b] = M.us;
+  assert.equal(M.a(h, 'leave'), null); assert.equal(M.v(b).host, true);
+  assert.match(M.a(b, 'start'), /al menos 2/);
+  assert.equal(M.a(b, 'addbot'), null); assert.equal(M.a(b, 'leave'), null);
+  assert.equal(M.v(b).players.length, 0, 'sin humanos se vacía (los bots no quedan solos)');
+});
+
+test('8 jugadores: los turnos pasan por todos en orden, las quiebras saltean al quebrado y gana el último', async () => {
+  const M = mesa({ humanos: 8, bet: 20 }); const T = M.T(); const s0 = M.us.map(saldo);
+  assert.equal(M.a(M.us[0], 'start'), null);
+  const v0 = M.v(M.us[0]); assert.equal(v0.players.length, 8); assert.equal(v0.pot, 160);
+  assert.equal(new Set(v0.players.map((p) => p.col)).size, 8);
+  assert.ok(M.us.every((u) => saldo(u) === s0[M.us.indexOf(u)] - 20));
+  // un turno completo: cada humano tira, rechaza y termina; el turno recorre a los 8 sin repetir
+  const orden = [];
+  for (let k = 0; k < 8; k++) {
+    const u = actual(M), i = M.v(u).you; orden.push(i);
+    T.players[i].pos = 0; dados(1, 2); assert.equal(M.a(u, 'roll'), null);   // casillero 3
+    await quieto(M.G, u); if (M.v(u).tp === 'buy') M.a(u, 'pass');
+    assert.equal(M.a(u, 'endturn'), null);
+  }
+  assert.equal(new Set(orden).size, 8); orden.forEach((i, k) => assert.equal(i, (orden[0] + k) % 8, 'orden de mesa'));
+  assert.equal(M.v(M.us[0]).round, 2);
+  // se rinden uno por uno (siempre el que tiene el turno): se saltean y al final gana el último
+  const muertos = new Set();
+  for (let k = 0; k < 7; k++) {
+    const u = actual(M), i = M.v(u).you; assert.ok(!muertos.has(i)); assert.equal(M.a(u, 'surrender'), null); muertos.add(i);
+    const v = M.v(M.us[0]); assert.equal(v.players.filter((p) => p.alive).length, 7 - k);
+    if (k < 6) assert.ok(v.players[v.cur].alive, 'el turno pasa a alguien vivo');
+  }
+  const v = M.v(M.us[0]); assert.equal(v.phase, 'over'); assert.equal(v.final.winners.length, 1); assert.equal(v.final.pot, 160);
+  const w = M.us.findIndex((u) => M.v(u).players[M.v(u).you].name === v.final.winners[0]);
+  M.us.forEach((u, k) => assert.equal(saldo(u), s0[k] - 20 + (k === w ? 160 : 0)));
+  M.a(M.us[0], 'reset');
+});
+
+// ---------------------------------------------------------------- apuesta y pozo
+const saldo = (u) => db.byId(u.token).balance;
+test('apuesta: se cobra a cada humano al empezar; el pozo cuenta a los bots; cancelar devuelve todo; no se cobra si alguien no puede pagar', async () => {
+  const M = mesa({ humanos: 2, bots: 1, bet: 100 }); const [h, b] = M.us;
+  const s0 = [saldo(h), saldo(b)]; db.credit(db.byId(b.token), 50 - saldo(b), 'test'); // b queda con $50: no puede pagar 100
+  const e = M.a(h, 'start'); assert.match(e, /no tiene saldo para la apuesta/); assert.equal(saldo(h), s0[0], 'nadie pagó'); assert.equal(M.v(h).phase, 'lobby');
+  db.credit(db.byId(b.token), 1000 - saldo(b), 'test');
+  assert.equal(M.a(h, 'start'), null);
+  assert.equal(saldo(h), s0[0] - 100); assert.equal(saldo(b), 900); assert.equal(M.v(h).pot, 300, 'pozo = apuesta × jugadores totales (con el bot)');
+  assert.equal(M.a(h, 'reset'), null);
+  assert.equal(saldo(h), s0[0]); assert.equal(saldo(b), 1000); assert.equal(M.v(h).phase, 'lobby');
+  assert.equal(M.a(h, 'reset'), null); assert.equal(saldo(h), s0[0], 'cancelar dos veces no devuelve dos veces');
+});
+test('apuesta: el ganador humano se lleva el pozo (los bots son la casa); si gana un bot, la casa se lo queda', async () => {
+  // humano gana: el bot quiebra pagando alquiler
+  let M = mesa({ humanos: 1, bots: 1, bet: 100 }); let T = M.T(); const [h] = M.us; const s0 = saldo(h);
+  M.a(h, 'start');
+  const iH = 0, iB = 1;
+  T.cur = iB; T.tp = 'roll'; T.dbls = 0; T.players[iB].cash = 0; T.players[iB].pos = 0; T.players[iH].pos = 0; T.own[3] = iH;
+  dados(1, 2); M.a(h, 'resume'); // fuerza re-armar el timer del bot
+  await until(() => M.v(h).phase === 'over', 'el bot quiebra', 3000);
+  let v = M.v(h); assert.deepEqual(v.final.winners, [v.players[iH].name]); assert.equal(v.final.pot, 200);
+  assert.equal(saldo(h), s0 - 100 + 200, 'recibe el pozo completo (apuesta × 2)');
+  M.a(h, 'reset');
+  assert.equal(saldo(h), s0 - 100 + 200, 'reset después de terminar no devuelve nada');
+  // gana el bot: el humano pierde su apuesta y el pozo queda en la casa
+  M = mesa({ humanos: 1, bots: 1, bet: 100 }); T = M.T(); const s1 = saldo(M.us[0]);
+  M.a(M.us[0], 'start');
+  T.cur = 0; T.tp = 'roll'; T.dbls = 0; T.players[0].cash = 0; T.players[0].pos = 0; T.own[3] = 1;
+  dados(1, 2); assert.equal(M.a(M.us[0], 'roll'), null);
+  await until(() => M.v(M.us[0]).phase === 'over', 'el humano quiebra', 3000);
+  v = M.v(M.us[0]); assert.deepEqual(v.final.winners, [v.players[1].name]);
+  assert.equal(saldo(M.us[0]), s1 - 100); M.a(M.us[0], 'reset');
+});
+test('apuesta: el pozo con 3 humanos es apuesta × 3 y el saldo nunca queda negativo', async () => {
+  const M = mesa({ humanos: 3, bet: 250 }); const s0 = M.us.map(saldo);
+  assert.equal(M.a(M.us[0], 'start'), null);
+  assert.deepEqual(M.us.map(saldo), s0.map((x) => x - 250)); assert.ok(M.us.every((u) => saldo(u) >= 0));
+  const cur = actual(M); M.a(cur, 'surrender');
+  assert.equal(M.v(cur).phase, 'playing');
+  assert.equal(M.a(M.us[0], 'reset'), null); assert.deepEqual(M.us.map(saldo), s0, 'cancelar devuelve las tres apuestas');
+});
+
+// ---------------------------------------------------------------- intercambios (flujo con el server)
+test('intercambios: propuesta, validaciones, aceptar/rechazar/cancelar y privacidad de la oferta', async () => {
+  const M = mesa({ humanos: 3 }); const T = M.T(); const [h, b, c] = M.us; M.a(h, 'start');
+  const [ih, ib, ic] = [h, b, c].map((u) => M.v(u).you);
+  give(T, ih, 1, 3); give(T, ib, 6, 8); T.players[ib].cash = 400; T.tp = 'post'; T.cur = ih; // fase estable
+  const oferta = (de, a, give_, get_) => M.a(de, 'trade', { to: a, give: give_, get: get_ });
+  assert.equal(oferta(h, ih, { cash: 10, props: [] }, { cash: 0, props: [] }), 'Jugador inválido');
+  assert.equal(oferta(h, 7, { cash: 10, props: [] }, { cash: 0, props: [] }), 'Jugador inválido');
+  assert.match(oferta(h, ib, { cash: 0, props: [] }, { cash: 0, props: [] }), /vacío/);
+  assert.match(oferta(h, ib, { cash: 0, props: [6] }, { cash: 0, props: [] }), /ya no pertenece/);
+  assert.match(oferta(h, ib, { cash: 99999, props: [] }, { cash: 0, props: [] }), /No tenés/);
+  assert.match(oferta(h, ib, { cash: -1, props: [] }, { cash: 0, props: [1] }), /inválida/);
+  assert.match(oferta(h, ib, { cash: 0, props: [1, 1] }, { cash: 0, props: [6] }), /inválida/);
+  assert.equal(oferta(h, ib, { cash: 50, props: [1] }, { cash: 0, props: [6] }), null);
+  assert.equal(M.v(h).trades.length, 1); assert.equal(M.v(b).trades.length, 1); assert.equal(M.v(c).trades.length, 0, 'el tercero no ve la oferta');
+  assert.equal(M.a(c, 'taccept', { tid: M.v(h).trades[0].id }), 'Esa oferta no es para vos');
+  assert.equal(M.a(c, 'tcancel', { tid: M.v(h).trades[0].id }), 'No es tu oferta');
+  assert.equal(M.a(h, 'taccept', { tid: M.v(h).trades[0].id }), 'Esa oferta no es para vos');
+  // reemplaza la anterior
+  assert.equal(oferta(h, ib, { cash: 0, props: [3] }, { cash: 0, props: [8] }), null); assert.equal(M.v(h).trades.length, 1);
+  const id2 = M.v(b).trades[0].id;
+  assert.equal(M.a(b, 'treject', { tid: id2 }), null); assert.equal(M.v(h).trades.length, 0);
+  assert.equal(M.a(b, 'taccept', { tid: id2 }), 'Esa oferta ya no existe');
+  // cancelar
+  oferta(h, ic, { cash: 5, props: [] }, { cash: 0, props: [] }); assert.equal(M.a(h, 'tcancel', { tid: M.v(c).trades[0].id }), null); assert.equal(M.v(c).trades.length, 0);
+  // aceptar: se ejecuta y se revalida
+  oferta(h, ib, { cash: 50, props: [1] }, { cash: 0, props: [6] }); const id3 = M.v(b).trades[0].id;
+  const [ch0, cb0] = [M.v(h).players[ih].cash, M.v(b).players[ib].cash];
+  assert.equal(M.a(b, 'taccept', { tid: id3 }), null);
+  const v = M.v(h); assert.deepEqual([v.own[1], v.own[6]], [ib, ih]); assert.equal(v.players[ih].cash, ch0 - 50); assert.equal(v.players[ib].cash, cb0 + 50); assert.equal(v.trades.length, 0);
+  // una oferta que queda inválida (la propiedad cambió de dueño) no se puede aceptar
+  oferta(h, ib, { cash: 0, props: [3] }, { cash: 0, props: [8] }); const id4 = M.v(b).trades[0].id;
+  T.own[3] = ic;
+  assert.match(M.a(b, 'taccept', { tid: id4 }), /ya no pertenece/); assert.equal(M.v(b).trades.length, 0);
+  // barrio con construcciones: no se negocia
+  giveGroup(T, ih, 'sur'); T.lvl[GSQ.sur[0]] = 1; T.lvl[GSQ.sur[1]] = 1;
+  assert.match(oferta(h, ib, { cash: 0, props: [GSQ.sur[0]] }, { cash: 10, props: [] }), /construcciones/);
+  // no durante una tirada
+  T.tp = 'moving'; T.mv = { left: 1, dir: 1 };
+  assert.equal(oferta(h, ib, { cash: 10, props: [] }, { cash: 0, props: [] }), 'Esperá a que termine la jugada');
+  M.a(h, 'reset');
+});
+test('intercambios con un bot: acepta ofertas muy buenas y rechaza las malas', async () => {
+  const M = mesa({ humanos: 1, bots: 1 }); const T = M.T(); const [h] = M.us; M.a(h, 'start');
+  const ih = 0, ib = 1; T.cur = ih; T.tp = 'post'; T.players[ib].cash = 1500; T.players[ih].cash = 1500; give(T, ib, 21);
+  M.a(h, 'resume');
+  assert.equal(M.a(h, 'trade', { to: ib, give: { cash: 10, props: [] }, get: { cash: 0, props: [21] } }), null);
+  await until(() => M.v(h).trades.length === 0, 'el bot contesta', 3000);
+  assert.equal(M.v(h).own[21], ib, 'rechazó la oferta tacaña'); assert.ok(M.v(h).log.some((l) => /rechazó la oferta/.test(l.t)));
+  assert.equal(M.a(h, 'trade', { to: ib, give: { cash: 1000, props: [] }, get: { cash: 0, props: [21] } }), null);
+  await until(() => M.v(h).own[21] === ih, 'el bot acepta', 3000);
+  assert.equal(M.v(h).players[ih].cash, 500); assert.equal(M.v(h).players[ib].cash, 2500);
+  M.a(h, 'reset');
+});
+
+// ---------------------------------------------------------------- bots y partida completa
+function invariantes(v, ctx) {
+  const lvlOf = (g) => GSQ[g].map((s) => v.lvl[s]);
+  v.players.forEach((p, k) => {
+    assert.ok(p.cash >= 0, ctx + ': efectivo negativo de ' + p.name);
+    if (!p.alive) assert.equal(p.cash, 0);
+  });
+  v.own.forEach((o, sq) => {
+    if (o >= 0) assert.ok(v.players[o].alive, ctx + ': propiedad de un quebrado');
+    else assert.ok(v.lvl[sq] === 0 && !v.mort[sq], ctx + ': propiedad libre con construcciones o hipoteca');
+    if (v.mort[sq]) assert.equal(v.lvl[sq], 0, ctx + ': hipotecada con construcciones');
+  });
+  for (const g of Object.keys(GSQ)) {
+    const l = lvlOf(g);
+    assert.ok(Math.max(...l) - Math.min(...l) <= 1, ctx + ': construcción despareja en ' + g);
+    if (Math.max(...l) > 0) assert.ok(new Set(GSQ[g].map((s) => v.own[s])).size === 1 && v.own[GSQ[g][0]] >= 0, ctx + ': construcciones sin barrio completo en ' + g);
+  }
+}
+test('bots: una partida con bots corre sola hasta el final respetando todas las reglas', async () => {
+  const M = mesa({ humanos: 1, bots: 3, limit: 25 }); const [h] = M.us; M.a(h, 'start');
+  let n = 0;
+  await jugarHasta(M, () => { const v = M.v(h); if (n++ % 5 === 0) invariantes(v, 'ronda ' + v.round); return v.phase === 'over'; }, 60000);
+  const v = M.v(h); invariantes(v, 'final');
+  assert.ok(['limit', 'last', 'nohumans'].includes(v.final.why)); assert.ok(v.final.winners.length >= 1);
+  assert.ok(v.players.some((p) => p.n > 0) || v.final.why !== 'limit');
+  M.a(h, 'reset');
+});
+
+// ================================================================= contra `node server.js`
+const vidaEnv = (extra = {}) => ({ VIDA_FILE: tmpFile('vida-srv'), VIDA_STEP_MS: '3', BOT_SPEED: '0.02', VIDA_TURN_MS: '60000', ...extra });
+const rmAll = (...fs_) => fs_.forEach(rmData);
+const vget = (S, id) => S.get(`/g/vida/state?id=${id}`).then((r) => r.j);
+const vact = (S, id, a, x = {}) => S.post('/g/vida/act', { id, a, ...x });
+
+test('server: permisos por HTTP, vista consistente y sin datos ocultos ni tokens', async () => {
+  const env = vidaEnv(); const S = await startServer('vida-http', env);
+  try {
+    const [a, b, c, ext] = await Promise.all(['Va', 'Vb', 'Vc', 'Vx'].map((n) => S.login(n)));
+    const board = (await S.get(`/g/vida/state?id=${a}&board=1`)).j;
+    assert.equal(board.board.length, 40); assert.ok(board.groups.norte);
+    assert.equal((await S.get('/g/vida/state')).s, 200, 'vista de un anónimo');
+    assert.equal((await vact(S, a, 'join')).s, 200); assert.equal((await vact(S, b, 'join')).s, 200); assert.equal((await vact(S, c, 'join')).s, 200);
+    assert.equal((await vact(S, b, 'start')).s, 400);
+    assert.equal((await vact(S, a, 'bet', { amount: 50 })).s, 200);
+    assert.equal((await S.post('/g/vida/act', { id: 'falso', a: 'join' })).j.error, 'Sesión inválida');
+    assert.equal((await S.get(`/me?id=${a}`)).j.in, 'vida');
+    assert.equal((await S.get(`/me?id=${ext}`)).j.in, null);
+    assert.equal((await vact(S, ext, 'roll')).j.error, 'La partida no empezó');
+    assert.equal((await vact(S, a, 'start')).s, 200);
+    assert.equal((await vact(S, ext, 'roll')).j.error, 'No estás jugando');
+    assert.equal(await S.balance(a), 950);
+    const views = await Promise.all([a, b, c, ext].map((id) => vget(S, id)));
+    views.forEach((v, k) => {
+      const txt = JSON.stringify(v);
+      for (const t of [a, b, c, ext]) assert.ok(!txt.includes(t), 'la vista no contiene tokens');
+      assert.equal(v.phase, 'playing'); assert.equal(v.players.length, 3); assert.ok(!('dk' in v)); assert.ok(!('deck' in v));
+      assert.equal(v.joined, k < 3); assert.equal(v.you, k < 3 ? k : -1); assert.equal(v.host, k === 0);
+    });
+    assert.equal(views[3].can, null);
+    assert.deepEqual(views[0].own, views[1].own); assert.equal(views[0].cur, views[2].cur); assert.equal(views[0].pot, 150);
+    // jugar un turno por HTTP: solo el de turno puede tirar
+    const ids = [a, b, c], cur = views[0].cur, otro = ids[(cur + 1) % 3];
+    assert.equal((await vact(S, otro, 'roll')).j.error, 'No es tu turno');
+    assert.equal((await vact(S, ids[cur], 'roll')).s, 200);
+    const v2 = await vget(S, ids[cur]); assert.equal(v2.tp, 'rolling'); assert.ok(v2.dice.length === 2 && v2.dice.every((d) => d >= 1 && d <= 6));
+    assert.equal((await vact(S, ids[cur], 'roll')).j.error, 'No podés tirar ahora');
+    // cancelar: devuelve
+    assert.equal((await vact(S, b, 'reset')).s, 400);
+    assert.equal((await vact(S, a, 'reset')).s, 200);
+    assert.deepEqual(await Promise.all([a, b, c].map((id) => S.balance(id))), [1000, 1000, 1000]);
+  } finally { await S.stop(); rmAll(env.VIDA_FILE); }
+});
+
+test('server: SSE entrega la vista inicial y cada cambio, sin tokens ajenos', async () => {
+  const env = vidaEnv(); const S = await startServer('vida-sse', env);
+  const ac = new AbortController();
+  try {
+    const [a, b] = await Promise.all(['Sa', 'Sb'].map((n) => S.login(n)));
+    await vact(S, a, 'join');
+    const r = await fetch(`${S.base}/g/vida/events?id=${a}`, { signal: ac.signal });
+    assert.equal(r.headers.get('content-type'), 'text/event-stream');
+    const msgs = []; let buf = '';
+    (async () => { const rd = r.body.getReader(); const dec = new TextDecoder(); for (;;) { const { value, done } = await rd.read().catch(() => ({ done: true })); if (done) return; buf += dec.decode(value); let k; while ((k = buf.indexOf('\n\n')) >= 0) { const ch = buf.slice(0, k); buf = buf.slice(k + 2); if (ch.startsWith('data: ')) msgs.push(JSON.parse(ch.slice(6))); } } })();
+    await until(() => msgs.length >= 1, 'estado inicial');
+    assert.equal(msgs[0].phase, 'lobby'); assert.equal(msgs[0].players.length, 1);
+    await vact(S, b, 'join');
+    await until(() => msgs.some((m) => m.players.length === 2), 'broadcast al unirse otro');
+    assert.ok(!JSON.stringify(msgs).includes(b));
+  } finally { ac.abort(); await S.stop(); rmAll(env.VIDA_FILE); }
+});
+
+test('server: timeouts — el humano que no juega tira solo, no compra, y tras 3 seguidos juega un bot; puede volver', async () => {
+  const env = vidaEnv({ VIDA_TURN_MS: '150', VIDA_STEP_MS: '2' }); const S = await startServer('vida-to', env);
+  try {
+    const a = await S.login('Ta'); await vact(S, a, 'join'); await vact(S, a, 'addbot'); await vact(S, a, 'start');
+    const yo = (v) => v.players[v.you];
+    await until(async () => { const v = await vget(S, a); return v.log.some((l) => /Ta sacó/.test(l.t)); }, 'tiró solo', 5000);
+    const v1 = await vget(S, a); assert.equal(yo(v1).auto, false, 'una sola vez no alcanza');
+    await until(async () => yo(await vget(S, a)).auto, 'toma el control un bot', 8000);
+    const v = await vget(S, a);
+    const idx = v.log.findIndex((l) => /no responde/.test(l.t));
+    assert.ok(idx >= 0, 'avisa que un bot juega por él');
+    assert.ok(!v.log.slice(0, idx).some((l) => /^Ta compra/.test(l.t)), 'mientras responde el timeout no compra');
+    assert.equal((await vact(S, a, 'resume')).s, 200);
+    assert.equal(yo(await vget(S, a)).auto, false);
+    await vact(S, a, 'reset');
+  } finally { await S.stop(); rmAll(env.VIDA_FILE); }
+});
+
+test('server: partida completa con apuesta y bots; el pozo se paga una sola vez y el saldo no queda negativo', async () => {
+  const env = vidaEnv({ VIDA_TURN_MS: '30', VIDA_STEP_MS: '2' }); const S = await startServer('vida-full', env);
+  try {
+    const a = await S.login('Fa'); await vact(S, a, 'join'); await vact(S, a, 'addbot'); await vact(S, a, 'addbot');
+    await vact(S, a, 'bet', { amount: 100 }); await vact(S, a, 'limit', { n: 6 });
+    assert.equal((await vact(S, a, 'start')).s, 200); assert.equal(await S.balance(a), 900);
+    const v = await until(async () => { const x = await vget(S, a); return x.phase === 'over' && x; }, 'termina la partida', 60000);
+    const esMio = v.final.winners.includes('Fa');
+    assert.equal(v.final.pot, 300);
+    assert.equal(await S.balance(a), 900 + (esMio ? (v.final.winners.length === 1 ? 300 : 150) : 0), 'cobra el pozo solo si gana');
+    await sleep(100); await vact(S, a, 'reset');
+    assert.equal(await S.balance(a), 900 + (esMio ? (v.final.winners.length === 1 ? 300 : 150) : 0), 'cancelar después de terminar no devuelve');
+  } finally { await S.stop(); rmAll(env.VIDA_FILE); }
+});
+
+test('server: persistencia — reiniciar restaura la partida en curso (con su escrow) y el lobby; un archivo roto no tumba el server', async () => {
+  const dataFile = tmpFile('vida-data'), env = vidaEnv({ DATA_FILE: dataFile });
+  let S = await startServer('vida-p1', env);
+  try {
+    const a = await S.login('Pa'); const b = await S.login('Pb');
+    await vact(S, a, 'join'); await vact(S, b, 'join'); await vact(S, a, 'addbot');
+    await vact(S, a, 'bet', { amount: 40 }); await vact(S, a, 'cash', { n: 2500 }); await vact(S, a, 'limit', { n: 30 });
+    const lob = await vget(S, a);
+    await S.stop(); await sleep(50);
+    S = await startServer('vida-p2', env);
+    let v = await vget(S, a);
+    assert.equal(v.phase, 'lobby'); assert.equal(v.joined, true); assert.equal(v.host, true);
+    assert.deepEqual([v.bet, v.cash0, v.limit], [40, 2500, 30]); assert.deepEqual(v.players.map((p) => p.name), lob.players.map((p) => p.name));
+    // empieza y se juega hasta un estado estable de un humano
+    await vact(S, a, 'start');
+    const humanos = [a, b];
+    const turno = await until(async () => { for (const id of humanos) { const x = await vget(S, id); if (x.tp === 'roll' && x.cur === x.you && x.phase === 'playing') { return id; } } return false; }, 'turno de un humano', 10000);
+    // no tiene timers de humano a corto plazo (VIDA_TURN_MS = 60 s), así que el estado queda quieto
+    await vact(S, turno, 'roll'); await until(async () => ['buy', 'post', 'roll', 'debt', 'card'].includes((await vget(S, turno)).tp) && (await vget(S, turno)).tp !== 'card', 'quieto', 5000);
+    const quieto2 = await until(async () => { for (const id of humanos) { const x = await vget(S, id); if (x.cur === x.you && ['buy', 'post', 'debt'].includes(x.tp)) return id; } return false; }, 'decisión humana pendiente', 10000);
+    const antes = await vget(S, quieto2);
+    assert.equal(await S.balance(a), 960); assert.equal(await S.balance(b), 960);
+    await sleep(400); // deja pasar el guardado diferido
+    await S.stop(); await sleep(50);
+    S = await startServer('vida-p3', env);
+    const despues = await vget(S, quieto2);
+    const norm = (x) => { const y = { ...x }; delete y.left; delete y.seq; y.players = x.players.map((p) => ({ ...p, online: 0 })); return y; };
+    assert.deepEqual(norm(despues), norm(antes), 'la vista es idéntica tras reiniciar');
+    assert.equal(despues.pot, 120);
+    assert.equal(await S.balance(a), 960, 'el escrow sigue retenido');
+    // la partida sigue: se puede actuar
+    const x = despues.tp === 'buy' ? 'pass' : despues.tp === 'post' ? 'endturn' : null;
+    if (x) assert.equal((await vact(S, quieto2, x)).s, 200);
+    // cancelar devuelve las apuestas guardadas
+    assert.equal((await vact(S, a, 'reset')).s, 200);
+    assert.equal(await S.balance(a), 1000); assert.equal(await S.balance(b), 1000);
+    await S.stop(); await sleep(50);
+    // archivo ilegible: el server arranca con la mesa vacía
+    fs.writeFileSync(env.VIDA_FILE, '{no es json');
+    S = await startServer('vida-p4', env);
+    v = await vget(S, a); assert.equal(v.phase, 'lobby'); assert.equal(v.joined, false); assert.equal(v.players.length, 0);
+    assert.equal((await vact(S, a, 'join')).s, 200);
+  } finally { await S.stop(); rmAll(env.VIDA_FILE, dataFile); }
+});

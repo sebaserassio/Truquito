@@ -1,4 +1,4 @@
-// La Vida: juego de tablero de propiedades y negocios con dados (2 a 6 jugadores, con bots).
+// La Vida: juego de tablero de propiedades y negocios con dados (2 a 8 jugadores, con bots).
 // Tablero de 40 casilleros con tema argentino. El server es la autoridad: valida turno, fase, montos y permisos.
 // La lógica pura (alquileres, construcción, quiebra, cartas, intercambios) vive en funciones que reciben el
 // estado `S` y se exportan como propiedades de la función exportada, para poder probarlas sin HTTP.
@@ -12,9 +12,10 @@ const STEP_MS = num('VIDA_STEP_MS', 150);              // pausa entre casilleros
 const ROLL_MS = num('VIDA_ROLL_MS', STEP_MS * 9);      // animación de los dados
 const CARD_MS = num('VIDA_CARD_MS', STEP_MS * 22);     // la carta queda a la vista antes de aplicarse
 const BOT_MS = Math.max(1, num('VIDA_BOT_MS', STEP_MS * 7) * num('BOT_SPEED', 1)); // "pensar" de los bots
-const FILE = process.env.VIDA_FILE || path.join(__dirname, '..', 'data-vida.json');
+const savers = new Set(); // al salir, cada instancia vuelca su partida si quedó algo pendiente
+process.on('exit', () => savers.forEach((f) => f()));
 
-const MAX_PLAYERS = 6, START_CASH = 1500, SALARY = 200, JAIL_FEE = 50, JAIL = 10, GOJAIL = 30, MAX_LVL = 5, MAX_TIMEOUTS = 3;
+const MAX_PLAYERS = 8, START_CASH = 1500, SALARY = 200, JAIL_FEE = 50, JAIL = 10, GOJAIL = 30, MAX_LVL = 5, MAX_TIMEOUTS = 3;
 const CASH_OPTS = [1000, 1500, 2500];
 const BOT_NAMES = ['Tano', 'Beto', 'Chiqui', 'Pipo', 'Nacho', 'Lola', 'Cacho', 'Mica'];
 const STABLE = ['roll', 'buy', 'post', 'debt'];
@@ -285,6 +286,7 @@ function tradeExec(S, t) {
 
 // ---------- el plugin ----------
 module.exports = function (db) {
+  const FILE = process.env.VIDA_FILE || path.join(__dirname, '..', 'data-vida.json');
   let T = blank();
   const clients = new Map(); // token -> Set<res>
   let timer = null, armed = '', saveT = null;
@@ -304,7 +306,7 @@ module.exports = function (db) {
     clearTimeout(saveT); saveT = null;
     try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(T)); fs.renameSync(FILE + '.tmp', FILE); } catch (e) { console.error('No pude guardar la partida de La Vida:', e.message); }
   }
-  process.on('exit', () => { if (saveT) save(); });
+  savers.add(() => { if (saveT) save(); });
   function load() {
     let d;
     try { d = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return; }
@@ -557,7 +559,7 @@ module.exports = function (db) {
           if (p.jc.length) return useJailCard(i);
           if (p.cash >= 400) return payFine(i);
         }
-        if (botManage(i) || (rnd(3) === 0 && botPropose(i))) return touch();
+        if (botManage(i) || (Math.random() < 0.33 && botPropose(i))) return touch();
         return doRoll();
       case 'buy': {
         const sq = p.pos, price = BOARD[sq].p;

@@ -5,7 +5,7 @@ const crypto = require('crypto');
 
 const SUITS = ['♠', '♥', '♦', '♣'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-const MAX_SEATS = 6;
+const MAX_SEATS = 8;
 const MAX_BET = 100000;
 const TURN_MS = +process.env.BJ_TURN_MS || 30000;  // por jugada (override solo para tests)
 const NEXT_MS = +process.env.BJ_NEXT_MS || 15000;  // hasta la ronda automatica siguiente
@@ -30,7 +30,7 @@ module.exports = function (db) {
     for (let i = d.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [d[i], d[j]] = [d[j], d[i]]; }
     return d;
   }
-  const draw = () => T.deck.pop();
+  const draw = () => T.deck.pop() || (T.deck = newDeck()).pop(); // con 8 jugadores y muchas cartas, si el mazo se agota se abre uno nuevo
   const seatOf = (id) => T.seats.find((s) => s.id === id);
   const active = () => T.seats.filter((s) => s.bet > 0 && s.inRound);
   const user = (s) => db.byId(s.id);

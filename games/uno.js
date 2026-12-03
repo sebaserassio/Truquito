@@ -6,8 +6,8 @@ const COLORS = ['r', 'y', 'g', 'b'];
 const CNAME = { r: 'rojo', y: 'amarillo', g: 'verde', b: 'azul' };
 const turnMs = () => +process.env.UNO_TURN_MS || 30000; // se leen al usarlos (los tests los cambian)
 const botMs = () => +process.env.UNO_BOT_MS || 1100;
-const MAX_PLAYERS = 8, HAND = 7, MAX_BET = 100000, MISS_LIMIT = 3;
-const BOT_NAMES = ['🤖 Sofi', '🤖 Tomi', '🤖 Lucho', '🤖 Cami', '🤖 Nico', '🤖 Vale', '🤖 Fede'];
+const MAX_PLAYERS = 10, HAND = 7, MAX_BET = 100000, MISS_LIMIT = 3;
+const BOT_NAMES = ['🤖 Sofi', '🤖 Tomi', '🤖 Lucho', '🤖 Cami', '🤖 Nico', '🤖 Vale', '🤖 Fede', '🤖 Male', '🤖 Joaco'];
 
 let uid = 0;
 function buildDeck() {

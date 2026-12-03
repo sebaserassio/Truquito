@@ -65,6 +65,7 @@ SCREENS.bj = (app) => {
       cls = s.result === 'push' ? 'push' : net > 0 ? 'win' : 'lose';
     }
     const seatCls = (B.phase === 'done' && s.inRound) ? (s.payout > s.bet ? 'won' : s.payout < s.bet ? 'lost' : '') : '';
+    if (!s.hand.length) return `<div class="seat compact ${i === B.me ? 'me' : ''}"><span class="cn">${esc(s.name)}${i === B.me ? ' (vos)' : ''}${s.online ? '' : ' 💤'}</span><span class="st ${cls}">${label}</span><span>${s.bet ? miniChip(s.bet) : ''}</span></div>`;
     return `<div class="seat ${i === B.me ? 'me' : ''} ${B.turn === i ? 'turn' : ''} ${seatCls}"><div class="nm"><span>${esc(s.name)}${i === B.me ? ' (vos)' : ''}${s.online ? '' : ' 💤'}</span><span>${s.bet ? miniChip(s.bet) : ''}</span></div>
       <div class="hand-row">${s.hand.map((c, j) => pcard(c, 's' + i + '_' + j, j * 0.18 + 0.1)).join('') || '<small style="opacity:.5">—</small>'}${s.hand.length ? scoreTag(s.score, s.score > 21, s.state === 'bj') : ''}</div>
       <div class="st ${cls}">${label}</div></div>`;

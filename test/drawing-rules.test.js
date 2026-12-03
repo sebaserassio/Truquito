@@ -83,17 +83,17 @@ test('dibujo: las rondas son 1, 2 o 3 (cualquier otro valor deja 2) y la apuesta
   assert.equal(act(a, 'bet', { amount: 0 }), null);
 });
 
-test('dibujo: de 2 a 8 jugadores (no se empieza con menos de 2 ni se entra el noveno)', () => {
+test('dibujo: de 2 a 12 jugadores (no se empieza con menos de 2 ni se entra el 13º)', () => {
   const a = user();
   act(a, 'join');
   assert.equal(act(a, 'start'), 'Se necesitan al menos 2 jugadores');
-  const otros = Array.from({ length: 7 }, () => user());
+  const otros = Array.from({ length: 11 }, () => user());
   for (const u of otros) assert.equal(act(u, 'join'), null);
-  assert.equal(V(a).players.length, 8);
-  assert.equal(act(user(), 'join'), 'Sala llena (máx 8)');
+  assert.equal(V(a).players.length, 12);
+  assert.equal(act(user(), 'join'), 'Sala llena (máx 12)');
   assert.equal(act(otros[0], 'join'), null, 'volver a entrar es inofensivo');
-  assert.equal(V(a).players.length, 8);
-  assert.equal(act(a, 'start'), null, 'con 8 se puede empezar');
+  assert.equal(V(a).players.length, 12);
+  assert.equal(act(a, 'start'), null, 'con 12 se puede empezar');
 });
 
 test('dibujo: si el host se va del lobby el siguiente jugador pasa a ser host', () => {
@@ -470,19 +470,19 @@ test('dibujo: sin apuesta no se mueve saldo', async () => {
 });
 
 // ================================================================ integración HTTP
-test('dibujo (HTTP): sala de 8, permisos, palabra oculta por la red, trazos y pozo', async (t) => {
+test('dibujo (HTTP): sala de 12, permisos, palabra oculta por la red, trazos y pozo', async (t) => {
   const srv = await startServer('dr', { DR_PICK_MS: '5000', DR_TURN_MS: '5000', DR_REVEAL_MS: '300', START_BALANCE: '1000' });
   t.after(() => srv.stop());
   const ids = [];
-  for (let i = 0; i < 9; i++) ids.push(await srv.login('Dib' + i));
+  for (let i = 0; i < 13; i++) ids.push(await srv.login('Dib' + i));
   const dr = (i, a, x = {}) => srv.post('/dr/act', { id: ids[i], a, ...x });
   const vista = async (i) => (await srv.get(`/dr/state?id=${ids[i]}&since=0&ver=0`)).j;
-  for (let i = 0; i < 8; i++) assert.equal((await dr(i, 'join')).s, 200);
-  assert.equal((await dr(8, 'join')).j.error, 'Sala llena (máx 8)');
+  for (let i = 0; i < 12; i++) assert.equal((await dr(i, 'join')).s, 200);
+  assert.equal((await dr(12, 'join')).j.error, 'Sala llena (máx 12)');
   assert.equal((await srv.get('/me?id=' + ids[0])).j.in, 'dr');
   assert.equal((await dr(1, 'start')).j.error, 'Solo el host en el lobby');
   assert.equal((await dr(0, 'bet', { amount: 100001 })).j.error, 'Apuesta inválida');
-  for (let i = 2; i < 8; i++) await dr(i, 'leave');
+  for (let i = 2; i < 12; i++) await dr(i, 'leave');
   await dr(0, 'bet', { amount: 100 });
   await dr(0, 'rounds', { n: 1 });
   assert.equal((await dr(0, 'start')).s, 200);

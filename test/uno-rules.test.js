@@ -311,22 +311,22 @@ test('cancelar a medias devuelve las apuestas; no se devuelve dos veces', () => 
 
 test('salas: permisos del host, límites y partida en curso', () => {
   const U = factory(db);
-  const us = Array.from({ length: 9 }, () => user());
+  const us = Array.from({ length: 11 }, () => user());
   const act = (u, a, x = {}) => U.act(u.token, { a, ...x });
-  for (const u of us.slice(0, 8)) assert.equal(act(u, 'join'), null);
-  assert.match(act(us[8], 'join'), /Sala llena/);
+  for (const u of us.slice(0, 10)) assert.equal(act(u, 'join'), null);
+  assert.match(act(us[10], 'join'), /Sala llena/);
   assert.match(act(us[1], 'bet', { amount: 10 }), /Solo el host/);
   assert.match(act(us[1], 'start'), /Solo el host/);
   assert.match(act(us[0], 'bet', { amount: -1 }), /Apuesta inválida/);
   assert.match(act(us[0], 'bet', { amount: 100001 }), /Apuesta inválida/);
-  assert.match(act(us[0], 'bots', { n: 1 }), /inválida/, 'ya hay 8 humanos');
-  assert.equal(act(us[7], 'leave'), null);
+  assert.match(act(us[0], 'bots', { n: 1 }), /inválida/, 'ya hay 10 humanos');
+  assert.equal(act(us[9], 'leave'), null);
   assert.equal(act(us[0], 'bots', { n: 1 }), null);
-  assert.match(act(us[8], 'join'), /Sala llena/, 'el bot ocupa el lugar');
+  assert.match(act(us[10], 'join'), /Sala llena/, 'el bot ocupa el lugar');
   assert.equal(act(us[0], 'start'), null);
-  assert.match(act(us[8], 'join'), /Partida en curso/);
+  assert.match(act(us[10], 'join'), /Partida en curso/);
   assert.match(act(us[1], 'leave'), /Partida en curso/);
-  assert.match(act(us[8], 'draw'), /No estás en la sala/);
+  assert.match(act(us[10], 'draw'), /No estás en la sala/);
   assert.equal(act(us[0], 'reset'), null);
 });
 
