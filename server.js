@@ -119,7 +119,7 @@ function endHand(winTeam, pts, why) {
       room.mano = next(room.mano);
       deal();
       broadcast();
-    }, 3500);
+    }, 3500 * (process.env.BOT_SPEED ? +process.env.BOT_SPEED : 1));
   }
 }
 
@@ -248,6 +248,85 @@ function act(seat, m) {
   return 'Acción desconocida';
 }
 
+
+// ---------- IA (bots) ----------
+const BOTN = ['🤖 Messi', '🤖 Dibu', '🤖 Diego', '🤖 Riquelme', '🤖 Tevez', '🤖 Kun'];
+const BS = process.env.BOT_SPEED ? +process.env.BOT_SPEED : 1; // multiplicador de demoras (tests)
+let botTimer = null;
+let botWait = { key: '', t: 0 };
+
+function botScore(seat) {
+  const h = room.hand, me = team(seat);
+  const pw = h.hands[seat].map(power).sort((a, b) => b - a);
+  const best = pw[0] || 0;
+  const good = pw.filter((x) => x >= 10).length;
+  const won = h.tricks.length && h.tricks[0].w === me;
+  const lost = h.tricks.length && h.tricks[0].w === 1 - me;
+  return good * 2 + (best >= 13 ? 2 : 0) + (best >= 12 ? 1 : 0) + (won ? 2 : 0) - (lost ? 1 : 0);
+}
+function botCard(seat) {
+  const h = room.hand, me = team(seat);
+  const cards = h.hands[seat].slice().sort((a, b) => power(a) - power(b));
+  const best = cards[cards.length - 1];
+  const opp = h.cur.filter((c) => team(c.seat) !== me).map((c) => power(c.card));
+  const mate = h.cur.filter((c) => team(c.seat) === me).map((c) => power(c.card));
+  if (!opp.length) {
+    if (h.tricks.length === 0 && power(best) < 12 && cards.length > 1) return cards[Math.floor(cards.length / 2)];
+    return best;
+  }
+  const oppTop = Math.max(...opp);
+  if (mate.length && Math.max(...mate) > oppTop) return cards[0];
+  const beat = cards.find((c) => power(c) > oppTop);
+  return beat || cards[0];
+}
+function botDecide(seat, o) {
+  const h = room.hand, me = team(seat), e = h.envido, t = h.truco;
+  const myEnv = envidoPts(h.orig[seat]);
+  const score = botScore(seat);
+  const r = Math.random();
+  if (e.pending) {
+    if (myEnv >= 30 && o.includes('real') && r < 0.4) return { a: 'real' };
+    if (myEnv >= 27 || (myEnv >= 24 && r < 0.4) || r < 0.08) return { a: 'quiero' };
+    return { a: 'noquiero' };
+  }
+  if (t.pending) {
+    if (o.includes('envido') && myEnv >= 28 && r < 0.6) return { a: 'envido' };
+    const L = t.pending.level, raise = TR[L + 1];
+    if (raise && o.includes(raise) && score >= 6 && r < 0.5) return { a: raise };
+    if (score >= L + 1 || r < 0.12) return { a: 'quiero' };
+    return { a: 'noquiero' };
+  }
+  if (o.includes('envido') && myEnv >= 27 && r < 0.75) return { a: myEnv >= 31 && r < 0.4 ? 'real' : 'envido' };
+  const call = TR[t.level + 1];
+  if (call && o.includes(call) && ((score >= 5 + t.level && r < 0.35) || r < 0.03)) return { a: call };
+  return { a: 'play', card: botCard(seat).id };
+}
+function scheduleBots() {
+  if (botTimer || room.phase !== 'playing' || !room.hand || room.hand.over) return;
+  if (!room.players.some((p) => p.bot)) return;
+  botTimer = setTimeout(() => { botTimer = null; botMove(); }, 700 * BS);
+}
+function botMove() {
+  const h = room.hand;
+  if (room.phase !== 'playing' || !h || h.over) return;
+  const e = h.envido, t = h.truco;
+  const key = [room.mano, h.tricks.length, h.cur.length, e.calls.length, !!e.pending, e.done, t.pending ? t.pending.level : 0, t.level].join('|');
+  if (botWait.key !== key) botWait = { key, t: Date.now() };
+  for (const p of room.players) {
+    if (!p.bot) continue;
+    const o = options(p.seat);
+    if (!o.length) continue;
+    const humanMate = room.players.some((x) => !x.bot && x.team === p.team);
+    const need = !o.includes('play') && humanMate ? 6000 * BS : 1500 * BS;
+    if (Date.now() - botWait.t < need) { botTimer = setTimeout(() => { botTimer = null; botMove(); }, 400 * BS); return; }
+    let m = botDecide(p.seat, o);
+    if (!o.includes(m.a)) m = o.includes('play') ? { a: 'play', card: h.hands[p.seat][0].id } : { a: 'noquiero' };
+    const err = act(p.seat, m);
+    if (err) console.error('bot err', err, m);
+    return broadcast();
+  }
+}
+
 // ---------- vista por jugador ----------
 function view(id) {
   const p = room.players.find((x) => x.id === id);
@@ -262,7 +341,7 @@ function view(id) {
     phase: room.phase, target: room.target, scores: room.scores, you: seat, host: !!p && p.id === room.hostId,
     n: n(), mano: room.mano, winner: room.winner,
     players: room.players.map((x) => ({
-      name: x.name, seat: x.seat, team: x.team, online: !!(clients.get(x.id) && clients.get(x.id).size),
+      name: x.name, seat: x.seat, team: x.team, bot: !!x.bot, online: !!x.bot || !!(clients.get(x.id) && clients.get(x.id).size),
       cards: h ? h.hands[x.seat].length : 0,
     })),
     turn: h && !h.over ? h.turn : -1,
@@ -279,6 +358,7 @@ function broadcast() {
     const data = `data: ${JSON.stringify(view(id))}\n\n`;
     for (const res of set) res.write(data);
   }
+  scheduleBots();
 }
 
 // ---------- http ----------
@@ -338,6 +418,19 @@ const server = http.createServer(async (req, res) => {
         room.target = m.target === 15 ? 15 : 30;
         startGame();
       }
+    } else if (m.a === 'addbot') {
+      if (!isHost || room.phase !== 'lobby') err = 'Solo el host en el lobby';
+      else if (n() >= 6) err = 'Sala llena (máx 6)';
+      else {
+        const name = BOTN.find((b) => !room.players.some((x) => x.name === b)) || '🤖 Bot';
+        room.players.push({ id: 'bot' + Date.now() + n(), name, seat: n(), team: m.t === 1 ? 1 : 0, bot: true });
+      }
+    } else if (m.a === 'rmbot') {
+      if (!isHost || room.phase !== 'lobby') err = 'Solo el host en el lobby';
+      else {
+        const b = room.players.filter((x) => x.bot && x.team === (m.t === 1 ? 1 : 0)).pop();
+        if (b) { room.players = room.players.filter((x) => x !== b); room.players.forEach((x, i) => (x.seat = i)); }
+      }
     } else if (m.a === 'team') {
       if (room.phase !== 'lobby') err = 'Partida en curso';
       else p.team = 1 - p.team;
@@ -356,7 +449,7 @@ const server = http.createServer(async (req, res) => {
       else {
         room.players = room.players.filter((x) => x !== p);
         room.players.forEach((x, i) => (x.seat = i));
-        if (room.hostId === p.id) room.hostId = room.players[0] ? room.players[0].id : null;
+        if (room.hostId === p.id) { const h2 = room.players.find((x) => !x.bot); room.hostId = h2 ? h2.id : null; }
       }
     } else if (room.phase !== 'playing') err = 'No hay partida';
     else err = act(p.seat, m);
