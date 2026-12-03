@@ -165,7 +165,7 @@ function drBuild(app) {
       <div class="tools o4" id="drtools"></div>
       <div class="scores o5" id="drscores"></div>
       <div class="chat o6" id="drchat"></div>
-      <div class="dock" id="drdock"><div class="guessrow" id="drguess"><input id="drin" placeholder="Escribí tu respuesta…" maxlength="40" autocomplete="off" onkeydown="if(event.key==='Enter')drGuess()"><button onclick="drGuess()">Enviar</button></div><div class="me" id="drnote"></div></div>
+      <div class="dock" id="drdock"><div class="guessrow" id="drguess"><input id="drin" placeholder="Tu respuesta…" maxlength="40" autocomplete="off" onkeydown="if(event.key==='Enter')drGuess()"><button onclick="drGuess()">Enviar</button></div><div class="me" id="drnote"></div></div>
     </div></div>`;
   drCtx(); drPaper(); dw.last.clear(); for (const c of dw.chunks) drDraw(c);
   drBind(); drTools();
