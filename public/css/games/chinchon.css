@@ -165,3 +165,10 @@
 }
 
 .ch-act{position:sticky;bottom:0;display:flex;flex-direction:column;gap:6px;padding:8px 0 4px;background:linear-gradient(180deg,#03120d00,#03120df2 30%)}
+
+/* pegado */
+.ch-peg{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.ch-peg small{font-size:10px;font-weight:700;color:var(--green);letter-spacing:.03em}
+.ch-mg.att{--gc:var(--green);border-style:solid;background:#5ed17d1a}
+.ch-c.pg{box-shadow:0 0 0 2px var(--green),0 0 10px #5ed17d99}
+.ch-row .dl .sv{display:block;font:600 10px var(--sans);color:var(--green);text-align:right}

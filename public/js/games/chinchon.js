@@ -372,12 +372,21 @@ function chOverlay() {
   const title = r.chin ? `¡${esc(closer.name)} hizo CHINCHÓN!` : `${esc(closer.name)} cerró`;
   const closeRow = r.rows.find((x) => x.i === r.closer);
   const sub = r.chin ? 'Gana la partida al instante' : closeRow.delta === -10 ? 'Con todo combinado: −10' : `Con ${closeRow.delta} suelto${closeRow.delta === 1 ? '' : 's'}`;
+  const mLabel = (m) => { const mm = closeRow.melds[m]; return `${mm.t === 'run' ? 'la escalera' : 'la tercia'} de ${closer.name}`; };
+  const byMeld = new Map(); // cartas pegadas por combinación del que cerró
+  r.rows.forEach((x) => x.att.forEach((a) => { if (!byMeld.has(a.m)) byMeld.set(a.m, []); byMeld.get(a.m).push(x.cards.find((c) => c.id === a.id)); }));
   const rows = r.rows.map((x, k) => {
-    const p = CH.players[x.i], melded = new Map();
-    x.melds.forEach((m, mi) => m.ids.forEach((cid) => melded.set(cid, { t: m.t, mi })));
-    const byGroup = x.melds.map((m) => `<div class="ch-mg ${m.t}">${m.ids.map((cid) => chMini(x.cards.find((c) => c.id === cid))).join('')}</div>`).join('');
-    const loose = x.cards.filter((c) => !melded.has(c.id)).map((c) => chMini(c, 'lo')).join('');
-    return `<div class="ch-row ${x.i === r.closer ? 'closer' : ''} ${x.i === CH.you ? 'me' : ''}" style="--k:${k}"><div class="rh"><b>${p.bot ? '🤖 ' : ''}${esc(p.name)}${x.i === CH.you ? ' (vos)' : ''}</b><span class="dl ${x.delta < 0 ? 'neg' : ''}">${r.chin ? '' : x.delta > 0 ? '+' : ''}${r.chin ? '' : x.delta}</span></div><div class="crd">${byGroup}${loose ? `<div class="ch-mg loose">${loose}</div>` : ''}</div></div>`;
+    const p = CH.players[x.i], melded = new Set();
+    x.melds.forEach((m) => m.ids.forEach((cid) => melded.add(cid)));
+    const byGroup = x.melds.map((m, mi) => {
+      let cs = m.ids.map((cid) => ({ c: x.cards.find((c) => c.id === cid), pg: false }));
+      if (x.i === r.closer && byMeld.has(mi)) { cs = cs.concat(byMeld.get(mi).map((c) => ({ c, pg: true }))); if (m.t === 'run') cs.sort((u, v) => CH_ORD[u.c.n] - CH_ORD[v.c.n]); }
+      return `<div class="ch-mg ${m.t}">${cs.map((e) => chMini(e.c, e.pg ? 'pg' : '')).join('')}</div>`;
+    }).join('');
+    const loose = x.cards.filter((c) => !melded.has(c.id) && !x.att.some((a) => a.id === c.id)).map((c) => chMini(c, 'lo')).join('');
+    const pegs = [...new Set(x.att.map((a) => a.m))].map((m) => `<div class="ch-peg"><small>Pegó a ${esc(mLabel(m))}</small><div class="ch-mg att">${x.att.filter((a) => a.m === m).map((a) => chMini(x.cards.find((c) => c.id === a.id), 'pg')).join('')}</div></div>`).join('');
+    const saved = x.raw - x.pts;
+    return `<div class="ch-row ${x.i === r.closer ? 'closer' : ''} ${x.i === CH.you ? 'me' : ''}" style="--k:${k}"><div class="rh"><b>${p.bot ? '🤖 ' : ''}${esc(p.name)}${x.i === CH.you ? ' (vos)' : ''}</b><span class="dl ${x.delta < 0 ? 'neg' : ''}">${r.chin ? '' : x.delta > 0 ? '+' : ''}${r.chin ? '' : x.delta}${!r.chin && saved > 0 ? `<small class="sv">pegando −${saved}</small>` : ''}</span></div><div class="crd">${pegs}${byGroup}${loose ? `<div class="ch-mg loose">${loose}</div>` : ''}</div></div>`;
   }).join('');
   let foot;
   if (CH.phase === 'over' && f) {
@@ -413,6 +422,11 @@ registerGame({
         'Después de robar, en vez de descartar podés cerrar: soltás una carta boca abajo y, con las 7 que te quedan, lo que no está combinado tiene que sumar 5 puntos o menos. El botón "Cerrar" se habilita solo cuando es válido y te muestra cuánto sumarías (pide una segunda confirmación).',
         'Si cerrás con las 7 cartas combinadas, sumás −10. Si cerrás con Chinchón, ganás la partida al instante.',
         'Al cerrar se muestran todas las manos. Cada rival suma las cartas que le quedan sueltas (con su mejor distribución) y vos sumás lo tuyo (0 a 5, o −10). Después de unos segundos, o cuando todos aprietan "Seguir", empieza la mano siguiente: reparte el siguiente y arranca el que sigue.'] },
+      { h: 'Pegar cartas', p: [
+        'Cuando alguien cierra, cada rival puede pegar cartas sueltas de su mano a las combinaciones de quien cerró, y las cartas pegadas no suman puntos. Es automático: el server prueba todas las opciones y le aplica a cada rival la que deja menos puntos sueltos (a igualdad, la que pega más cartas). Si le conviene más armar una combinación propia, no pega.',
+        'Escalera: se pega una carta del mismo palo, contigua a cualquiera de sus dos extremos, con el orden 1-7, 10, 11, 12 (el 7 une con el 10; no hay vuelta del 12 al 1). Se puede encadenar: sobre 3-4-5 de oro se pegan el 6 y después el 7.',
+        'Tercia: se pega la cuarta carta del mismo número (el palo que falta) y pasa a cuarteta. Una cuarteta no admite más.',
+        'Solo se pega a las combinaciones de quien cerró (no a las de otros rivales), cada carta va a una sola combinación y quien cerró no pega nada. Con Chinchón la partida termina al instante: no hay pegado. En el resultado de la mano se ve qué pegó cada rival y a qué combinación.'] },
       { h: 'Puntaje', tbl: [
         ['Cartas 1 a 7', 'Su número'],
         ['10, 11 y 12 (sota, caballo y rey)', '10 puntos cada una'],
@@ -431,13 +445,14 @@ registerGame({
         'Cerrar con 5 puntos sueltos o menos, o con todo combinado (−10), o con Chinchón.',
         'Jugar solo contra bots (de 1 a 3) o con hasta 4 personas.',
         'Apostar: el pozo es la apuesta por la cantidad de jugadores.',
+        'Pegar tus sueltas a las combinaciones de quien cierra (automático) para sumar menos.',
         'Mirar la tabla de puntajes por mano en cualquier momento (📊).'] },
       { h: 'No se puede', no: [
         'Cerrar con más de 5 puntos sueltos: el server lo rechaza.',
         'Jugar fuera de tu turno, descartar sin robar o robar dos veces.',
         'Descartar una carta que no tenés ni la que tomaste del descarte en ese turno.',
         'Entrar o salir con la partida en curso. Solo el host cambia la apuesta o los bots, empieza y cancela.',
-        'Pegar cartas sueltas a las combinaciones del que cerró: no existe en esta versión.',
+        'Pegar a las combinaciones de otros rivales, una carta de otro palo o no contigua a una escalera, ni una quinta carta a una cuarteta.',
         'Usar el 8, el 9 o comodines: la baraja es de 40 cartas.'] },
     ],
   },

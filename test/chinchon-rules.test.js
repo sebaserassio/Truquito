@@ -40,7 +40,7 @@ test('escaleras: tienen que ser del mismo palo y de al menos 3 cartas', () => {
 });
 
 test('tercias y cuartetas: 3 o 4 cartas del mismo número y distinto palo', () => {
-  assert.deepEqual(meldIds('5e 5o 5c'), ['set:5e,5b,5o,5c'.replace('5b,', '')]);
+  assert.deepEqual(meldIds('5e 5o 5c'), ['set:5e,5o,5c']);
   assert.deepEqual(meldIds('12e 12b 12o 12c'), ['set:12e,12b,12o,12c']);
   assert.deepEqual(meldIds('5e 5o'), []);
   assert.deepEqual(meldIds('5e 6o 7c'), []);
@@ -103,7 +103,7 @@ test('opciones de cierre: con 8 cartas, cada descarte deja X puntos; se cierra c
   assert.equal(all['12o'].p, 10, 'el 12c y el 12o no combinan solos');
   const ten = closeOptions(cards('1e 2e 3e 4o 4c 4b 5b 5e'), null);
   assert.equal(ten['5e'].p, 5);
-  const alldone = closeOptions(cards('1e 2e 3e 4o 4c 4b 12o 7c'.replace('12o 7c', '4e 12c')), null);
+  const alldone = closeOptions(cards('1e 2e 3e 4o 4c 4b 4e 12c'), null);
   assert.equal(alldone['12c'].all, true, 'con todo combinado se cierra con −10');
   assert.equal(closeOptions(hand, '12o')['12o'], null, 'la carta recién tomada del descarte no se puede soltar');
 });
@@ -347,6 +347,149 @@ test('chinchón: cerrar con las 7 cartas de una escalera gana la partida al inst
   assert.equal(V(a).result.chin, true);
   assert.equal(V(b).players[1].score, 0, 'no se suman puntos: la partida terminó');
   assert.equal(act(b, 'draw', { from: 'deck' }), 'No hay una mano en juego');
+});
+
+// ---------------------------------------------------------------- pegado
+const CM = (str) => bestMelds(cards(str)).melds;
+const pegar = (meldsStr, manoStr) => C.bestAttach(cards(manoStr), CM(meldsStr));
+const attIds = (r) => r.att.map((x) => x.card.id).sort();
+
+test('pegado a escalera: por los dos extremos, con el salto 7↔10 y encadenando', () => {
+  // 3-4-5 de oro: se pega el 2 (extremo bajo) y el 6 (alto)
+  const a = pegar('3o 4o 5o 7c 7b 7e 1e', '2o 6o 12e');
+  assert.deepEqual(attIds(a), ['2o', '6o']);
+  assert.equal(a.pts, 10);
+  // encadenado: 6, 7 y 10 (el 7 une con el 10), en ese orden
+  const b = pegar('3o 4o 5o 1c 2b 12c 11b', '6o 7o 10o');
+  assert.deepEqual(b.att.map((x) => x.card.id), ['6o', '7o', '10o']);
+  assert.equal(b.pts, 0);
+  // 6-7-10 de copa: el 5 por abajo; el 11 y el 12 por arriba
+  const c = pegar('6c 7c 10c 3b 3o 3e 1b', '5c 11c 12c 2e');
+  assert.deepEqual(attIds(c), ['11c', '12c', '5c']);
+  assert.equal(c.pts, 2);
+  // el salto 7→10 también vale hacia abajo: el 7 se pega delante de 10-11-12
+  assert.deepEqual(attIds(pegar('10o 11o 12o 5b 5c 5e 1e', '7o')), ['7o']);
+  // el 12 no vuelve al 1 ni el 1 al 12
+  assert.deepEqual(attIds(pegar('10o 11o 12o 5b 5c 5e 1e', '1o')), []);
+  assert.deepEqual(attIds(pegar('1o 2o 3o 5b 5c 5e 1e', '12o')), []);
+  // no hay 8 ni 9: el 6 no une con el 10
+  assert.deepEqual(attIds(pegar('10o 11o 12o 5b 5c 5e 1e', '6o')), []);
+  // el 7 solo no alcanza para 3-4-5: falta el 6 en el medio
+  assert.deepEqual(attIds(pegar('3o 4o 5o 1c 2b 12c 11b', '7o')), []);
+});
+
+test('pegado a tercia: la 4ª carta del mismo número; a una cuarteta no se pega más', () => {
+  const a = pegar('6o 6c 6b 1c 2c 3c 1e', '6e 12o');
+  assert.deepEqual(attIds(a), ['6e']);
+  // la cuarteta ya tiene los 4 palos: ninguna carta del número entra, y las demás no son contiguas a nada
+  assert.deepEqual(attIds(pegar('5o 5c 5b 5e 10b 11b 12b', '4o 6o 1e')), []);
+  // una tercia recibe una sola carta (la del palo que falta)
+  assert.deepEqual(attIds(pegar('6o 6c 6b 1c 2c 3c 1e', '6e 4c')), ['4c', '6e']);
+});
+
+test('pegado: no se pega de otro palo ni de otro número', () => {
+  assert.deepEqual(attIds(pegar('3o 4o 5o 7c 7b 7e 1e', '6e 2c 6b 4e 5c')), [], 'ninguna es del palo de la escalera ni el número de la tercia');
+  assert.deepEqual(attIds(pegar('3o 4o 5o 7c 7b 7e 1e', '7o')), ['7o'], 'el 7 de oro entra a la tercia de 7 (su palo falta)');
+  assert.deepEqual(attIds(pegar('3o 4o 5o 7c 7b 7e 1e', '5e 6b')), []);
+});
+
+test('pegado: elige lo que deja menos puntos (armar lo propio o pegar, según convenga)', () => {
+  // el rival tiene su propia tercia de 6: pegar el 6 de oro a la escalera la rompería y sale peor → no pega
+  const prop = pegar('3o 4o 5o 7c 7b 7e 1e', '6o 6c 6b 12e 11b 10c 1c');
+  assert.deepEqual(attIds(prop), []);
+  assert.equal(prop.pts, 10 + 10 + 10 + 1, 'se queda con su tercia');
+  // lo mismo con las tres cartas de un número: armar la tercia propia (0) gana a pegar la 4ª a la tercia del que cerró
+  const tres = pegar('6o 6c 6b 1c 2c 3c 1e', '6e 6o 6c');
+  assert.deepEqual(attIds(tres), []);
+  assert.equal(tres.pts, 0);
+  // sin tercia propia, pegar el 6 conviene
+  const peg = pegar('3o 4o 5o 7c 7b 7e 1e', '6o 6c 5e 12e 11b 10c 1c');
+  assert.deepEqual(attIds(peg), ['6o']);
+  assert.equal(peg.pts, 6 + 5 + 10 + 10 + 10 + 1);
+  // pegar y armar a la vez: pega el 2 de oro y con el resto arma la tercia de 12
+  const ambas = pegar('3o 4o 5o 7c 7b 7e 1e', '2o 1c 12e 12b 12c 11b');
+  assert.deepEqual(attIds(ambas), ['2o']);
+  assert.equal(ambas.pts, 1 + 10);
+  // dos cartas pegables que conviene pegar las dos aunque una pudiera armar algo: 6o 7o pegan a la escalera
+  assert.equal(pegar('3o 4o 5o 1c 2b 12c 11b', '6o 7o 12e 11e').pts, 20);
+  // si pegar todo es posible, queda 0 suelto
+  assert.equal(pegar('3o 4o 5o 1c 2b 12c 11b', '2o 6o 7o 10o 11o 12o').pts, 0);
+});
+
+test('pegado en la mano: los rivales suman menos por lo pegado y la vista del resultado lo cuenta', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [H('3o 4o 5o 7c 7b 7e 1e'), H('2o 6o 7o 10c 11b 12e 1b')], top: '2e', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  assert.equal(act(a, 'close', { card: '12c' }), null);
+  const r = V(b).result, rb = r.rows.find((x) => x.i === 1), ra = r.rows.find((x) => x.i === 0);
+  assert.deepEqual(rb.att.map((x) => x.id).sort(), ['2o', '6o', '7o']);
+  assert.equal(rb.raw, 2 + 6 + 7 + 10 + 10 + 10 + 1, 'sin pegar serían 46');
+  assert.equal(rb.pts, 31);
+  assert.equal(rb.delta, 31, 'lo que suma el rival ya viene descontado');
+  assert.equal(V(a).players[1].score, 31);
+  assert.equal(V(a).players[0].score, 1, 'el puntaje del que cerró no cambia');
+  assert.deepEqual(ra.att, [], 'el que cerró no pega nada');
+  assert.ok(rb.att.every((x) => x.m >= 0 && x.m < ra.melds.length), 'apuntan a combinaciones del que cerró');
+  assert.deepEqual(V(a).hands, [{ n: 1, closer: 0, chin: false, d: [1, 31] }]);
+  assert.deepEqual(rb.cards.map((x) => x.id).sort(), H('2o 6o 7o 10c 11b 12e 1b').sort(), 'se siguen mostrando todas sus cartas');
+});
+
+test('pegado: salto 7↔10, tercia con la 4ª carta y puntos por rival (con 3 jugadores)', () => {
+  const [a, b, c] = mesa(3);
+  rig({ hands: [H('6c 7c 10c 3b 3o 3e 1b'), H('5c 11c 2e 12b 10e 4o 6b'), H('6o 6e 12o 11b 4c 5e 7o')], top: '2o', draws: ['4b'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  assert.equal(act(a, 'close', { card: '4b' }), null);
+  const rows = V(b).result.rows;
+  assert.deepEqual(rows[1].att.map((x) => x.id).sort(), ['11c', '5c'], 'pega por el extremo bajo y por el alto (7→10→11)');
+  assert.equal(rows[1].pts, 2 + 10 + 10 + 4 + 6);
+  assert.deepEqual(rows[2].att.map((x) => x.id), [], 'no tiene nada del palo ni la 4ª carta');
+  assert.equal(rows[2].delta, rows[2].raw);
+  limpiar();
+  const [d, e] = mesa(2);
+  rig({ hands: [H('6o 6c 6b 1c 2c 3c 1e'), H('6e 4c 12o 11b 10e 5b 7o')], top: '2e', draws: ['11c'] });
+  act(d, 'start'); act(d, 'draw', { from: 'deck' });
+  assert.equal(act(d, 'close', { card: '11c' }), null);
+  const re = V(e).result.rows[1];
+  assert.deepEqual(re.att.map((x) => x.id).sort(), ['4c', '6e'], '6e a la tercia (pasa a cuarteta) y 4c a la escalera 1-2-3 de copa');
+  assert.equal(re.raw, 6 + 4 + 42);
+  assert.equal(re.delta, 42);
+  const tipos = re.att.map((x) => V(e).result.rows[0].melds[x.m].t).sort();
+  assert.deepEqual(tipos, ['run', 'set']);
+});
+
+test('pegado: no se pega a las combinaciones de otros rivales ni se pega de más', () => {
+  const [a, b, c] = mesa(3);
+  const r1 = H('5b 6b 7b 11o 12o 10o 1c'), r2 = H('10b 12c 11e 10c 1b 2o 7e');
+  rig({ hands: [HAND_CIERRE5, r1, r2], top: '2c', draws: ['11c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  assert.equal(act(a, 'close', { card: '11c' }), null);
+  const rows = V(a).result.rows;
+  assert.deepEqual(rows[2].att, [], 'el 10 de basto encaja en la escalera de otro rival, pero eso no se pega');
+  assert.equal(rows[2].delta, 10 + 10 + 10 + 10 + 1 + 2 + 7);
+  assert.deepEqual(rows[1].att, []);
+  assert.equal(rows[1].delta, 1, 'sus propias combinaciones valen igual que antes');
+});
+
+test('chinchón: no hay pegado (la partida termina al instante)', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CHIN, H('10o 11b 12e 10b 11o 12b 6c')], top: '2e', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  assert.equal(act(a, 'close', { card: '12c' }), null);
+  const rb = V(b).result.rows[1];
+  assert.deepEqual(rb.att, [], 'el 10 de oro seguiría al 7, pero con chinchón no se pega');
+  assert.equal(rb.pts, rb.raw);
+  assert.equal(V(b).phase, 'over');
+});
+
+test('pegado: la vista no filtra nada del pegado antes del cierre', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [H('3o 4o 5o 7c 7b 7e 1e'), H('2o 6o 7o 10c 11b 12e 1b')], top: '2e', draws: ['12c'] });
+  act(a, 'start');
+  for (const u of [a, b]) { assert.equal(V(u).result, null); assert.ok(!JSON.stringify(V(u)).includes('"att"')); }
+  act(a, 'draw', { from: 'deck' });
+  for (const u of [a, b]) { assert.equal(V(u).result, null); assert.ok(!JSON.stringify(V(u)).includes('"att"')); }
+  act(a, 'close', { card: '12c' });
+  assert.ok(JSON.stringify(V(b)).includes('"att"'));
 });
 
 test('eliminación: quien supera 100 queda afuera y gana el último; la mano siguiente arranca el que sigue al que reparte', () => {

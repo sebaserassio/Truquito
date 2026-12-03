@@ -84,6 +84,53 @@ function isChinchon(cs) {
   const o = cs.map((c) => ORD[c.n]).sort((a, b) => a - b);
   return o.every((x, i) => i === 0 || x === o[i - 1] + 1);
 }
+// Pegado: cartas sueltas de un rival que se agregan a las combinaciones del que cerró (`melds` = bestMelds del que cerró).
+// Escalera: carta del mismo palo contigua a un extremo (se puede encadenar). Tercia: la 4ª carta del mismo número. Cuarteta: nada.
+// Devuelve [{ card, m }] (m = índice de la combinación, en orden de pegado) o null si no se pueden pegar todas.
+function attachOrder(P, melds) {
+  const st = melds.map((m) => (m.t === 'run'
+    ? { t: 'run', s: m.cards[0].s, lo: ORD[m.cards[0].n], hi: ORD[m.cards[m.cards.length - 1].n] }
+    : { t: 'set', n: m.cards[0].n, suits: new Set(m.cards.map((c) => c.s)), size: m.cards.length }));
+  const used = P.map(() => false), out = [];
+  (function go(left) {
+    if (!left) return true;
+    for (let i = 0; i < P.length; i++) {
+      if (used[i]) continue;
+      const c = P[i];
+      for (let k = 0; k < st.length; k++) {
+        const m = st[k];
+        if (m.t === 'run') {
+          if (c.s !== m.s || (ORD[c.n] !== m.lo - 1 && ORD[c.n] !== m.hi + 1)) continue;
+          const old = { lo: m.lo, hi: m.hi };
+          if (ORD[c.n] === m.lo - 1) m.lo--; else m.hi++;
+          used[i] = true; out.push({ card: c, m: k });
+          if (go(left - 1)) return true;
+          out.pop(); used[i] = false; m.lo = old.lo; m.hi = old.hi;
+        } else {
+          if (c.n !== m.n || m.size !== 3 || m.suits.has(c.s)) continue;
+          m.suits.add(c.s); m.size = 4; used[i] = true; out.push({ card: c, m: k });
+          if (go(left - 1)) return true;
+          out.pop(); used[i] = false; m.suits.delete(c.s); m.size = 3;
+        }
+      }
+    }
+    return false;
+  })(P.length);
+  return out.length === P.length ? out : null;
+}
+// Mejor pegado para un rival: prueba todos los subconjuntos de su mano y se queda con el que deja menos puntos sueltos
+// (a igualdad, el que pega más cartas). Devuelve { att:[{card,m}], rest:[cartas], pts }.
+function bestAttach(hand, melds) {
+  let best = null;
+  for (let mask = 0; mask < (1 << hand.length); mask++) {
+    const P = hand.filter((_, i) => mask & (1 << i)), R = hand.filter((_, i) => !(mask & (1 << i)));
+    const pts = bestMelds(R).pts;
+    if (best && (pts > best.pts || (pts === best.pts && P.length <= best.att.length))) continue;
+    const att = P.length ? attachOrder(P, melds) : [];
+    if (att) best = { att, rest: R, pts };
+  }
+  return best;
+}
 // Para cada carta que se podría descartar (la mano tiene 8): cuánto queda suelto y si se puede cerrar con ella.
 function closeOptions(hand, lastTaken) {
   const out = {};
@@ -218,13 +265,15 @@ module.exports = function (db) {
     G.closeCard = c;
     ev('close', p);
     const chin = isChinchon(p.hand), idx = G.players.indexOf(p);
-    const rows = [], delta = G.players.map(() => null);
+    const rows = [], delta = G.players.map(() => null), cm = bestMelds(p.hand).melds;
     G.players.forEach((q, i) => {
       if (q.out) return;
-      const r = bestMelds(q.hand);
+      // los rivales pegan sus sueltas a las combinaciones del que cerró (automático y óptimo); con chinchón no hay pegado
+      const a = q === p || chin ? { att: [], rest: q.hand } : bestAttach(q.hand, cm);
+      const r = bestMelds(a.rest);
       const d = q === p ? (r.all ? CLOSE_BONUS : r.pts) : r.pts;
       delta[i] = chin ? 0 : d;
-      rows.push({ i, cards: q.hand.slice().sort((a, b) => SUITS.indexOf(a.s) - SUITS.indexOf(b.s) || ORD[a.n] - ORD[b.n]), melds: r.melds.map((m) => ({ t: m.t, ids: m.cards.map((x) => x.id) })), loose: r.loose.map((x) => x.id), pts: r.pts, delta: d });
+      rows.push({ i, cards: q.hand.slice().sort((x, y) => SUITS.indexOf(x.s) - SUITS.indexOf(y.s) || ORD[x.n] - ORD[y.n]), melds: r.melds.map((m) => ({ t: m.t, ids: m.cards.map((x) => x.id) })), loose: r.loose.map((x) => x.id), att: a.att.map((x) => ({ id: x.card.id, m: x.m })), raw: bestMelds(q.hand).pts, pts: r.pts, delta: d });
     });
     G.result = { closer: idx, chin, rows };
     G.hands.push({ n: G.handNo, closer: idx, chin, d: delta });
@@ -413,4 +462,4 @@ module.exports = function (db) {
   return { act, view, broadcast, addClient, ping, has: (id) => !!P(id) };
 };
 
-Object.assign(module.exports, { newDeck, parse, cards, cardPoints, bestMelds, allMelds, isChinchon, closeOptions, bestDiscard, outcome, eliminated, ORD, NUMS, SUITS, LIMIT, CLOSE_MAX, CLOSE_BONUS, HAND });
+Object.assign(module.exports, { newDeck, parse, cards, cardPoints, bestMelds, bestAttach, attachOrder, allMelds, isChinchon, closeOptions, bestDiscard, outcome, eliminated, ORD, NUMS, SUITS, LIMIT, CLOSE_MAX, CLOSE_BONUS, HAND });
