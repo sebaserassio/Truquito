@@ -138,6 +138,8 @@ async function join(){
   if(j&&j.id){id=j.id;localStorage.setItem('truco_id',id);connect()}
 }
 async function leave(){await act('leave');id='';localStorage.removeItem('truco_id');connect()}
+async function poll(){try{const r=await fetch('/state?id='+id,{cache:'no-store'});const t=await r.text();if(t!==window._l){window._l=t;S=JSON.parse(t);render()}}catch(e){}}
+setInterval(poll,1000);poll();
 connect();
 </script>
 </body>
