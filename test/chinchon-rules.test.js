@@ -580,7 +580,7 @@ test('server: rutas /g/chinchon/{events,state,act}, apuesta y partida completa c
     assert.equal((await A(b, { a: 'join' })).s, 200);
     assert.equal((await A(b, { a: 'bet', amount: 10 })).s, 400, 'solo el host');
     assert.equal((await A(a, { a: 'bet', amount: 100 })).s, 200);
-    assert.equal((await A(a, { a: 'bots', n: 2 })).j.error, 'Bots: de 0 a 2');
+    assert.equal((await A(a, { a: 'bots', n: 3 })).j.error, 'Bots: de 0 a 2');
     assert.equal((await A(a, { a: 'bots', n: 1 })).s, 200);
     const sse = await sseOnce(srv.base, a);
     assert.equal(sse.phase, 'lobby');

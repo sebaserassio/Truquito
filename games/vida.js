@@ -531,6 +531,23 @@ module.exports = function (db) {
     for (const sq of cands) if (!build(T, i, sq)) { log(`${p.name} construye en ${BOARD[sq].n}.`, 'k', i, -houseCost(sq)); return true; }
     return false;
   }
+  // los bots negocian poco: de vez en cuando ofrecen plata por la propiedad que les falta para completar un barrio
+  function botPropose(i) {
+    const p = T.players[i];
+    if (T.trades.some((t) => t.from === i)) return false;
+    for (const g of Object.keys(GSQ)) {
+      const sqs = GSQ[g], miss = sqs.filter((x) => T.own[x] !== i);
+      if (miss.length !== 1 || T.own[miss[0]] < 0 || !T.players[T.own[miss[0]]].alive) continue;
+      const price = Math.ceil(BOARD[miss[0]].p * 1.7 / 10) * 10;
+      const t = { id: ++T.tid, from: i, to: T.own[miss[0]], give: { cash: price, props: [] }, get: { cash: 0, props: [miss[0]] } };
+      if (p.cash - price < 250 || tradeCheck(T, t)) continue;
+      T.trades.push(t);
+      log(`${p.name} le propone un intercambio a ${T.players[t.to].name}.`, 'x', i);
+      if (isBot(T.players[t.to])) tradeTimers.set(t.id, t0(() => botAnswer(t.id), BOT_MS * 2));
+      return true;
+    }
+    return false;
+  }
   function botStep() {
     const p = cur(), i = T.cur;
     if (!p || T.phase !== 'playing' || !isBot(p)) return;
@@ -540,7 +557,7 @@ module.exports = function (db) {
           if (p.jc.length) return useJailCard(i);
           if (p.cash >= 400) return payFine(i);
         }
-        if (botManage(i)) return touch();
+        if (botManage(i) || (rnd(3) === 0 && botPropose(i))) return touch();
         return doRoll();
       case 'buy': {
         const sq = p.pos, price = BOARD[sq].p;
