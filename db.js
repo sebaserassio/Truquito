@@ -23,16 +23,18 @@ data.ledger = data.ledger || [];
 
 const byToken = new Map(Object.values(data.users).map((u) => [u.token, u]));
 
-let pending = null;
+let pending = null, dirty = false;
 function saveNow() {
   clearTimeout(pending);
   pending = null;
+  if (!dirty) return;
+  dirty = false;
   try {
     fs.writeFileSync(FILE + '.tmp', JSON.stringify(data));
     fs.renameSync(FILE + '.tmp', FILE); // escritura atomica: nunca queda a medias
   } catch (e) { console.error('No pude guardar data.json:', e.message); }
 }
-const save = () => { if (!pending) pending = setTimeout(saveNow, 200); };
+const save = () => { dirty = true; if (!pending) pending = setTimeout(saveNow, 200); };
 process.on('exit', saveNow);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { saveNow(); process.exit(0); });
 

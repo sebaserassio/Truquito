@@ -6,6 +6,9 @@ const os = require('os');
 const crypto = require('crypto');
 const db = require('./db');
 const blackjack = require('./blackjack')(db);
+const roulette = require('./roulette')(db);
+const PUBLIC = path.join(__dirname, 'public');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
 
 const PORT = process.env.PORT || 3000;
 const SUITS = ['espada', 'basto', 'oro', 'copa'];
@@ -393,9 +396,12 @@ const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'applic
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
-  if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
+  if (req.method === 'GET' && (u.pathname === '/' || /^\/(js|css|img)\//.test(u.pathname))) {
+    const rel = u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname).slice(1);
+    const file = path.join(PUBLIC, rel);
+    if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('404'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    return res.end(fs.readFileSync(file));
   }
   if (req.method === 'GET' && u.pathname === '/events') {
     const id = u.searchParams.get('id') || '';
@@ -504,7 +510,7 @@ const server = http.createServer(async (req, res) => {
     const inTruco = room.players.some((p) => p.id === id);
     return json(res, 200, {
       name: acct.name, balance: acct.balance, admin: acct.admin,
-      in: inTruco ? 'truco' : blackjack.has(id) ? 'bj' : null,
+      in: inTruco ? 'truco' : blackjack.has(id) ? 'bj' : roulette.has(id) ? 'rl' : null,
       ranking: db.list().slice(0, 10),
     });
   }
@@ -518,6 +524,18 @@ const server = http.createServer(async (req, res) => {
     const m = await readBody(req);
     const err = blackjack.act(m.id, m);
     blackjack.broadcast();
+    return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
+  }
+  // ----- ruleta -----
+  if (req.method === 'GET' && u.pathname === '/rl/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    return roulette.addClient(u.searchParams.get('id') || '', res);
+  }
+  if (req.method === 'GET' && u.pathname === '/rl/state') return json(res, 200, roulette.view(u.searchParams.get('id') || ''));
+  if (req.method === 'POST' && u.pathname === '/rl/act') {
+    const m = await readBody(req);
+    const err = roulette.act(m.id, m);
+    roulette.broadcast();
     return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
   }
   // ----- admin -----
@@ -546,14 +564,14 @@ const server = http.createServer(async (req, res) => {
         if (pin.length < 3 || pin.length > 12) return json(res, 400, { error: 'PIN: de 3 a 12 caracteres' });
         target.pin = pin; db.save();
       } else return json(res, 400, { error: 'Acción desconocida' });
-      broadcast(); blackjack.broadcast();
+      broadcast(); blackjack.broadcast(); roulette.broadcast();
       return json(res, 200, { users: db.list(), ledger: db.ledger(40) });
     }
   }
   res.writeHead(404); res.end('404');
 });
 
-setInterval(() => { for (const set of clients.values()) for (const r of set) r.write(': ping\n\n'); blackjack.ping(); }, 15000);
+setInterval(() => { for (const set of clients.values()) for (const r of set) r.write(': ping\n\n'); blackjack.ping(); roulette.ping(); }, 15000);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`\nTruquito corriendo en el puerto ${PORT}`);

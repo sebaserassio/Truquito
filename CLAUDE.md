@@ -1,0 +1,60 @@
+# Truquito
+
+App de juegos de casino y cartas para jugar entre amigos, cada uno desde su celular. Dinero **100% ficticio**.
+Un celular hace de servidor (Termux); los demás entran por wifi o por un túnel (`run.sh`).
+
+## Reglas del proyecto (decisiones del dueño, no se re-discuten)
+- **Sin dependencias, sin build, sin base de datos.** Solo Node (módulos nativos) en el server y JS/CSS/HTML plano en el cliente. Nada de npm install, bundlers ni frameworks. Todo debe correr offline en Termux.
+- **Gratis y en el celular.** Los datos viven en `data.json` junto al server. No proponer hosting pago, ni DB, ni servicios externos.
+- **Seguridad mínima a propósito.** Usuario + PIN en texto plano, token fijo por usuario. No endurecer ni agregar hashing/rate limits salvo que se pida. Lo único que importa: nadie puede tocar saldo ajeno ni usar el panel admin sin serlo, y el saldo nunca queda negativo.
+- **Calidad visual alta es requisito**, no un extra: diseño profesional tipo casino, 3D (perspectiva CSS/canvas), animaciones, sonido, vibración. Los amigos tienen que disfrutar jugando juntos. Sin pantallas "de prueba".
+- **UI en español rioplatense.** Mensajes cortos. Mobile-first (390px de ancho), a una mano.
+- **Server autoritativo.** El cliente solo muestra y envía intenciones. Las cartas ocultas nunca viajan al cliente que no las ve (`view(id)` filtra por jugador).
+
+## Arquitectura
+```
+server.js          HTTP + SSE + truco (aún embebido) + rutas de login/admin/static
+db.js              usuarios, saldo y libro de movimientos en data.json (escritura atómica, .bak al arrancar)
+blackjack.js       mesa única contra la banca
+roulette.js        ruleta europea, mesa única
+public/
+  index.html       shell
+  css/app.css      tema casino (variables, fichas, cartas, ruleta, truco)
+  js/core.js       estado global, api(), navegación, Snd (WebAudio), fichas, login, inicio, admin
+  js/boot.js       arranque + polling de respaldo (POLLS[pantalla])
+  js/truco.js · blackjack.js · roulette.js   una pantalla por juego (registran SCREENS[nombre])
+  js/shared-roulette.js   reglas de apuestas/pagos, usado por server (require) y cliente (window.RL)
+```
+- **Tiempo real:** cada juego expone `/<juego>/events` (SSE), `/<juego>/state` (polling de respaldo, necesario para túneles) y `/<juego>/act` (POST). Truco usa `/events`, `/state`, `/act`.
+- **Cada juego nuevo** = módulo `<juego>.js` en el server con `act(id,m)`, `view(id)`, `broadcast()`, `addClient()`, `has(id)`, `ping()` + `public/js/<juego>.js` + tarjeta en `GAMES` de core.js + rutas en server.js. El truco todavía no sigue este molde (migrarlo cuando se toque).
+- Las pantallas de juego con canvas/animación **no deben recrear el DOM en cada mensaje**: construir el esqueleto una vez y actualizar partes (ver ruleta).
+
+## Cuentas y saldo
+- Login: `POST /login {name,pin}`; si no existe se crea con 1000 🪙 (`START_BALANCE`). **El primer usuario registrado es admin.** Nombre único sin distinguir mayúsculas (2–12 chars), PIN 3–12.
+- **Todo movimiento de plata pasa por `db.credit(user, delta, motivo)`**: rechaza si deja saldo negativo y deja asiento en el libro (últimos 2000). Nunca tocar `user.balance` directo.
+- Apuestas = **escrow**: se descuenta al apostar, se paga al resolver, se devuelve si la ronda se cancela.
+- Panel admin (solo admin): sumar/restar/fijar saldo, cambiar PIN, dar/quitar admin, descargar backup (`/admin/backup`), ver libro.
+- Los bots son "la casa": no tienen saldo.
+
+## Juegos y reglas
+**Truco** (1v1, 2v2, 3v3, a 15 o 30, sin flor, con bots, equipos con nombre): truco/retruco/vale cuatro, envido/real/falta (con subidas), mazo, reiniciar mano. Apuesta fijada por el host en el lobby: cada humano la pone al empezar; **cada humano del equipo ganador cobra 2×** (contra bots se gana/pierde 1×). Si el host termina la partida a medias, se devuelven las apuestas.
+
+**Blackjack** (mesa única, hasta 6): banca se planta en 17 (también 17 blando), blackjack paga 3:2, se puede doblar con 2 cartas, sin split ni seguro, la banca mira blackjack con 10/As. Mazo nuevo por ronda. 30 s por jugada (si no, se planta); la ronda siguiente arranca sola a los 15 s. No se puede levantar quien está jugando una ronda.
+
+**Ruleta europea** (37 números, mesa única): ventana de apuestas de 20 s que arranca con la primera ficha; el server sortea con `crypto.randomInt(37)` al cerrar; giro 7,5 s; resultado 7 s. Pagos (incluyen lo apostado): pleno 36, caballo 18, calle/trío con 0 12, cuadro/primeros cuatro 9, línea 6, docena/columna 3, rojo/negro/par/impar/1-18/19-36 2. El 0 pierde todas las externas. Apuestas internas combinadas se validan por geometría de la mesa en `shared-roulette.js` (única fuente de verdad). Acciones: apostar, deshacer, limpiar, repetir, doblar.
+
+## Pendiente (en este orden de prioridad)
+1. **Dibujar y adivinar** (estilo Pictionary): uno dibuja una palabra, los demás adivinan escribiendo; puntos por rapidez al que acierta y al que dibuja; rondas rotativas.
+2. Chinchón, Uno, Póker Texas Hold'em (el más complejo: side pots, all-in).
+3. Juego de tablero de propiedades (dados, comprar/vender/construir) con tema propio argentino, no copiar marca. Estado persistido en disco; intercambios y subastas en v2.
+4. Rediseño visual del truco al nivel del resto; migrarlo al molde de módulos.
+
+## Cómo probar
+- Levantar con datos descartables: `PORT=3111 DATA_FILE=/tmp/x.json BOT_SPEED=0.02 node server.js`.
+- Variables útiles: `START_BALANCE`, `BOT_SPEED` (acelera bots), `RL_BET_MS` / `RL_SPIN_MS` / `RL_RESULT_MS` (ruleta).
+- Verificar con scripts HTTP (pagos, escrow, reglas) y con Playwright en viewport 390×780 (sin errores de consola, capturas). No dar algo por andando sin correrlo.
+
+## Convenciones
+- Commits en español, en la rama de trabajo asignada. No crear PR salvo pedido.
+- `data.json*` está en `.gitignore`: nunca commitearlo.
+- No agregar documentación, abstracciones ni código "por las dudas". Si algo se agrega, tiene que usarse.
