@@ -380,4 +380,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('');
 });
 
+process.on('uncaughtException', (e) => console.error('ERR', e));
+process.on('unhandledRejection', (e) => console.error('ERR', e));
+
 module.exports = { room, server };
