@@ -392,6 +392,7 @@ function pkUpdate() {
   const bestUnion = new Set();
   if (d.phase === 'result' && d.result && !d.result.byFold) for (const s of d.seats) if (winners.has(s.uid) && s.best) s.best.forEach((c) => bestUnion.add(c));
   const ctx = { animate, newHand, players: d.players, winners, bestUnion, prevBoard: prev && prev.handNo === d.handNo ? prev.board.length : 0 };
+  document.querySelector('.pkin').classList.toggle('dense', d.seats.length >= 9);
   pkSeats(ctx);
   pkBets(ctx);
   pkCenterUpdate(ctx);

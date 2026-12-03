@@ -37,6 +37,9 @@ Cada juego tiene su **manual con buscador** (botón 📖 arriba, también en ple
 - **Blackjack**: mesa única contra la banca, hasta 8. Blackjack paga 3:2, la banca se planta en 17, se puede doblar. Sin split ni seguro. 30 s por jugada.
 - **Ruleta europea**: mesa compartida, todas las apuestas (pleno, caballo, calle, cuadro, línea, docenas, columnas, chances simples). Rueda animada con bola y sonido. Giro sorteado por el server.
 - **Dibuja y adivina**: 2 a 12 jugadores, uno dibuja y el resto adivina. Puntos por rapidez, pistas que se revelan, pozo opcional.
+- **Uno**: 2 a 10 jugadores (con bots). Reglas oficiales: +4 solo sin cartas del color, cantar UNO o te cazan, robar y jugar o pasar.
+- **Chinchón**: baraja española, 2 a 4 jugadores (con bots). Escaleras, tercias, cerrar con 5 o menos, hasta 100 puntos.
+- **La Vida**: juego de tablero con dados, 2 a 8 jugadores (con bots). Comprar y vender propiedades, alquileres, construir, hipotecar, intercambios, cárcel y quiebra. Tema argentino propio. La partida se guarda en disco.
 
 ## Pantallas
 Se adapta a celular parado y acostado (en horizontal usa dos columnas y la mesa de ruleta clásica), tablets y escritorio.

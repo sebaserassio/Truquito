@@ -3,8 +3,8 @@
 
 /* ---- peón (3D de mentira: esfera + campana con gradientes). Tamaño en em ---- */
 .vdpawn{display:block;position:relative;width:1em;height:1.55em;font-size:var(--ps,3.6cqw);flex:none;filter:drop-shadow(0 0 .05em #fffd) drop-shadow(0 .06em .06em #0008)}
-.vdpawn::before{content:attr(data-n);display:flex;align-items:center;justify-content:center;font:900 .52em/1 var(--sans);color:var(--pt,#fff);left:.12em;top:0;position:absolute;width:.76em;height:.76em;border-radius:50%;z-index:1;
-  background:radial-gradient(circle at 35% 28%,#fff9 0 14%,transparent 45%),radial-gradient(circle at 60% 70%,#0004,transparent 60%),var(--pc);box-shadow:inset -.06em -.08em .12em #0007}
+.vdpawn::before{content:attr(data-n);display:flex;align-items:center;justify-content:center;font:900 .52em/1 var(--sans);color:var(--pt,#fff);left:.23em;top:0;position:absolute;width:1.46em;height:1.46em;border-radius:50%;z-index:1;
+  background:radial-gradient(circle at 35% 28%,#fff9 0 14%,transparent 45%),radial-gradient(circle at 60% 70%,#0004,transparent 60%),var(--pc);box-shadow:inset -.11em -.15em .23em #0007}
 .vdpawn::after{content:"";position:absolute;left:0;bottom:0;width:1em;height:.9em;border-radius:50% 50% .12em .12em / 78% 78% .12em .12em;
   background:linear-gradient(100deg,#fff6 0 12%,transparent 34%),linear-gradient(270deg,#0006,transparent 55%),var(--pc);box-shadow:inset 0 -.1em .12em #0005}
 .vdpawn[data-s="1"]::after{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)}

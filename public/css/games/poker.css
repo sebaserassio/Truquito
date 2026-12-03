@@ -12,8 +12,9 @@
 .pkin{position:absolute;inset:0;
   --rx:39.5%;--ry:39%;
   --cw:clamp(26px,min(10.8cqw,14cqh),62px);
-  --sz:clamp(30px,min(10.6cqw,9.4cqh),58px);
+  --sz0:clamp(30px,min(10.6cqw,9.4cqh),58px);--sz:var(--sz0);
   font-size:clamp(9px,min(2.9cqw,3.1cqh),14px)}
+.pkin.dense{--sz:calc(var(--sz0)*.84)}
 .pkrail{position:absolute;inset:4% 3.5% 5%;border-radius:50%;
   background:linear-gradient(160deg,#b27a3c 0%,#74481f 32%,#40250f 68%,#24140a 100%);
   box-shadow:0 0 0 2px #120a04,0 0 0 4px #f0cf6b44,0 24px 30px -8px #000d,inset 0 3px 2px #ffffff55,inset 0 -8px 14px #000a;
@@ -38,7 +39,7 @@
 .pkboard .pkc{background:#00000030;border-radius:6%;box-shadow:inset 0 0 0 1.5px #ffffff26}
 .pkboard .pkc.off{visibility:visible}
 .pkboard .pkc.off .in{visibility:hidden}
-.pkwin{position:absolute;bottom:calc(100% + var(--cw)*.14);left:50%;transform:translateX(-50%);width:max-content;max-width:96cqw;display:flex;flex-direction:column;gap:3px;align-items:center;z-index:4}
+.pkwin{position:absolute;bottom:calc(100% + var(--cw)*.14);left:50%;transform:translateX(-50%);width:max-content;max-width:70cqw;display:flex;flex-direction:column;gap:3px;align-items:center;z-index:4}
 .pkw{background:linear-gradient(180deg,#1f6a43f2,#0d3a25f2);border:1px solid var(--green);border-radius:12px;padding:.35em 1em;font-size:1.12em;color:#fff;text-align:center;box-shadow:0 0 20px #5ed17d77,0 6px 14px #000a;animation:pkwin .5s cubic-bezier(.3,1.5,.5,1) both}
 .pkw b{color:var(--gold)}
 .pkw small{display:block;opacity:.8;font-size:.82em}
