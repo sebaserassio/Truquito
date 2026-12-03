@@ -11,9 +11,11 @@ pkg install -y cloudflared >/dev/null 2>&1 || echo "   (cloudflared no se pudo i
 
 echo "2/4 Creando el acceso directo de un toque (Termux:Widget)…"
 mkdir -p "$HOME/.shortcuts/tasks"
+# La ventana del atajo queda abierta mientras el servidor funciona: si la sesión se cierra, Android se lleva el servidor.
 cat > "$HOME/.shortcuts/Truquito.sh" <<EOT
 #!/data/data/com.termux/files/usr/bin/bash
 cd "$DIR" && bash run.sh
+while kill -0 "\$(cat .server.pid 2>/dev/null)" 2>/dev/null; do sleep 5; done
 EOT
 cp "$HOME/.shortcuts/Truquito.sh" "$HOME/.shortcuts/tasks/Truquito-silencioso.sh"
 cat > "$HOME/.shortcuts/Truquito-apagar.sh" <<EOT
