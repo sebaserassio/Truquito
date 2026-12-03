@@ -8,6 +8,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#0b3d2e;color:#fff;font-family:system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
 #app{flex:1;display:flex;flex-direction:column;padding:8px;gap:8px;max-width:520px;width:100%;margin:0 auto}
+.hdr{display:flex;justify-content:space-between;font-size:13px;opacity:.9;padding:0 4px}
 .top{display:flex;justify-content:space-between;background:#0006;border-radius:10px;padding:8px 12px;font-weight:700}
 .top small{display:block;font-weight:400;opacity:.7;font-size:11px}
 .row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
@@ -17,7 +18,6 @@ body{margin:0;background:#0b3d2e;color:#fff;font-family:system-ui,sans-serif;min
 .back{display:inline-block;width:18px;height:26px;border-radius:3px;background:#7a1f1f;border:1px solid #fff8;margin:0 1px}
 .table{background:#0a5a3f;border-radius:12px;padding:8px;min-height:150px;display:flex;flex-direction:column;gap:6px;justify-content:center}
 .trick{display:flex;gap:8px;justify-content:center;align-items:flex-end}
-.trick.win-0 .pl.w,.trick.win-1 .pl.w{outline:2px solid #ffd54a;border-radius:8px}
 .pl{text-align:center;font-size:10px}
 .card{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:56px;height:80px;border-radius:8px;background:#fff;color:#111;font-weight:800;border:2px solid #222;font-size:22px;user-select:none}
 .card i{font-style:normal;font-size:22px}
@@ -30,12 +30,32 @@ body{margin:0;background:#0b3d2e;color:#fff;font-family:system-ui,sans-serif;min
 .btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 button,select,input{font:inherit;border-radius:10px;border:0;padding:12px 14px}
 button{background:#ffd54a;color:#111;font-weight:800}
+button:disabled{opacity:.4}
 button.no{background:#e06060;color:#fff}button.ok{background:#5ed17d}button.sec{background:#fff3;color:#fff}
+button.sm{padding:6px 10px}
 input{width:100%;margin-bottom:8px}
-.lobby{display:flex;flex-direction:column;gap:10px;text-align:center;margin-top:30px}
+.lobby{display:flex;flex-direction:column;gap:10px;text-align:center;margin-top:20px}
 .lobby h1{margin:0}
 .me{text-align:center;font-size:13px;opacity:.8}
 .me.turn{color:#ffd54a;font-weight:800;opacity:1}
+.box{background:#0004;border-radius:10px;padding:10px;text-align:left}
+.rank div{display:flex;justify-content:space-between;padding:2px 0;font-size:14px}
+.bal{font-size:28px;font-weight:800}
+/* blackjack */
+.pc{display:inline-block;background:#fff;color:#111;border-radius:6px;padding:6px 7px;margin:2px;font-weight:800;font-size:18px;min-width:38px;text-align:center}
+.pc.red{color:#c4162a}.pc.hid{background:#7a1f1f;color:#fff8}
+.seat{background:#0004;border-radius:10px;padding:8px;text-align:left}
+.seat.me{outline:2px solid #5ed17d}.seat.turn{outline:2px solid #ffd54a}
+.seat .nm{display:flex;justify-content:space-between;font-size:13px}
+.win{color:#5ed17d;font-weight:800}.lose{color:#ff8a8a;font-weight:800}
+.dealer{background:#0a5a3f;border-radius:12px;padding:10px;text-align:center}
+/* admin */
+.urow{background:#0004;border-radius:10px;padding:8px;text-align:left}
+.urow .l1{display:flex;justify-content:space-between;margin-bottom:6px}
+.urow .l2{display:flex;gap:4px;align-items:center}
+.urow input{margin:0;padding:8px;flex:1;min-width:0}
+.urow button{padding:8px 12px}
+.led{font-size:11px;opacity:.8;text-align:left}
 </style>
 </head>
 <body>
@@ -44,32 +64,165 @@ input{width:100%;margin-bottom:8px}
 const SYM={espada:'🗡️',basto:'🌿',oro:'🪙',copa:'🍷'};
 const LABEL={envido:'Envido',real:'Real envido',falta:'Falta envido',truco:'¡Truco!',retruco:'¡Retruco!',valecuatro:'¡Vale cuatro!',quiero:'Quiero',noquiero:'No quiero',mazo:'Al mazo'};
 let id=localStorage.getItem('truco_id')||'';
-let S=null, es=null;
-const $=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild};
+let me=null,screen='login',S=null,B=null,adm=null,es=null,bes=null,joinTried=false,tick=0;
 const esc=(s)=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $app=()=>document.getElementById('app');
+const fmt=(n)=>Number(n).toLocaleString('es-AR');
 
-function connect(){
-  if(es)es.close();
-  es=new EventSource('/events?id='+id);
-  es.onmessage=(e)=>{S=JSON.parse(e.data);render()};
-}
-async function post(path,body){
+async function api(path,body){
   try{
     const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,...body})});
-    const j=await r.json();
-    if(!r.ok)toast(j.error||'Error');
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){
+      if(r.status===401&&id){logout();return null}
+      toast(j.error||'Error');return null;
+    }
     return j;
-  }catch(e){toast('Sin conexión con el host')}
+  }catch(e){toast('Sin conexión con el host');return null}
 }
 function toast(t){alert(t)}
-const act=(a,extra={})=>post('/act',{a,...extra});
+const act=(a,extra={})=>api('/act',{a,...extra});
+const bj=(a,extra={})=>api('/bj/act',{a,...extra});
 
-function cardHtml(c,cls=''){return `<div class="card ${cls} s-${c.s}"><b>${c.n}</b><i>${SYM[c.s]}</i></div>`}
-function nameOf(seat){const p=S.players.find(x=>x.seat===seat);return p?p.name:'?'}
+// ---------- navegación ----------
+function closeStreams(){if(es){es.close();es=null}if(bes){bes.close();bes=null}}
+function go(s){closeStreams();screen=s;S=null;B=null;render()}
+async function refreshMe(){
+  try{
+    const r=await fetch('/me?id='+id,{cache:'no-store'});
+    if(r.status===401){logout();return false}
+    me=await r.json();return true;
+  }catch(e){return false}
+}
+async function boot(){
+  if(!id)return go('login');
+  if(!(await refreshMe()))return;
+  if(me.in==='truco')enterTruco();else if(me.in==='bj')enterBj();else go('home');
+}
+function logout(){closeStreams();id='';me=null;localStorage.removeItem('truco_id');go('login')}
+async function home(){await refreshMe();go('home')}
+
+function enterTruco(){
+  closeStreams();screen='truco';S=null;joinTried=false;render();
+  es=new EventSource('/events?id='+id);
+  es.onmessage=(e)=>{S=JSON.parse(e.data);autoJoin();render()};
+}
+function autoJoin(){
+  if(S.you<0&&S.phase==='lobby'&&!joinTried){joinTried=true;api('/join',{})}
+}
+function enterBj(){
+  closeStreams();screen='bj';B=null;joinTried=false;render();
+  bes=new EventSource('/bj/events?id='+id);
+  bes.onmessage=(e)=>{B=JSON.parse(e.data);if(B.me<0&&!joinTried){joinTried=true;bj('join')}render()};
+}
 
 function render(){
-  const app=document.getElementById('app');
-  if(!S)return;
+  const app=$app();
+  if(screen==='login')return renderLogin(app);
+  if(screen==='home')return renderHome(app);
+  if(screen==='admin')return renderAdmin(app);
+  if(screen==='bj')return renderBj(app);
+  return renderTruco(app);
+}
+const hdr=(bal)=>`<div class="hdr"><span>👤 ${esc(me?me.name:'')}</span><span>🪙 ${fmt(bal)}</span></div>`;
+
+// ---------- login ----------
+function renderLogin(app){
+  app.innerHTML=`<div class="lobby"><h1>🃏 Truquito</h1>
+  <div class="box" style="text-align:center">Entrá con tu usuario y un PIN.<br><small>Si el usuario no existe, se crea con saldo inicial.</small></div>
+  <input id="u" placeholder="Usuario" maxlength="12" autocomplete="username" value="${esc(localStorage.getItem('truco_name')||'')}">
+  <input id="p" placeholder="PIN" type="password" maxlength="12" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+  <button onclick="doLogin()">Entrar</button></div>`;
+}
+async function doLogin(){
+  const name=document.getElementById('u').value,pin=document.getElementById('p').value;
+  try{
+    const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,pin})});
+    const j=await r.json();
+    if(!r.ok)return toast(j.error||'Error');
+    id=j.id;localStorage.setItem('truco_id',id);localStorage.setItem('truco_name',name.trim());
+    if(j.created)toast('¡Cuenta creada! Ya tenés saldo para jugar.');
+    boot();
+  }catch(e){toast('Sin conexión con el host')}
+}
+
+// ---------- inicio ----------
+function renderHome(app){
+  if(!me)return;
+  const tag=(k)=>me.in===k?' <small>(tu partida en curso)</small>':'';
+  app.innerHTML=`<div class="lobby"><h1>🃏 Truquito</h1>
+  <div class="box" style="text-align:center">Hola <b>${esc(me.name)}</b><div class="bal">🪙 ${fmt(me.balance)}</div></div>
+  <button onclick="enterTruco()">🃏 Truco${tag('truco')}</button>
+  <button onclick="enterBj()">♠️ Blackjack${tag('bj')}</button>
+  ${me.admin?`<button class="sec" onclick="openAdmin()">⚙️ Panel admin</button>`:''}
+  <div class="box rank"><b>🏆 Ranking</b>${me.ranking.map((u,i)=>`<div><span>${i+1}. ${esc(u.name)}</span><span>🪙 ${fmt(u.balance)}</span></div>`).join('')}</div>
+  <button class="sec" onclick="logout()">Cerrar sesión</button></div>`;
+}
+
+// ---------- admin ----------
+async function openAdmin(){
+  const r=await fetch('/admin/users?id='+id,{cache:'no-store'});
+  if(!r.ok)return toast('Solo admin');
+  adm=await r.json();screen='admin';render();
+}
+function renderAdmin(app){
+  if(!adm)return;
+  const time=(t)=>new Date(t).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+  app.innerHTML=`<div class="lobby"><h1>⚙️ Panel admin</h1>
+  ${adm.users.map((u,i)=>`<div class="urow"><div class="l1"><b>${esc(u.name)}${u.admin?' ⭐':''}</b><span>🪙 ${fmt(u.balance)}</span></div>
+    <div class="l2"><input id="amt${i}" type="number" inputmode="numeric" placeholder="monto">
+    <button class="ok" onclick="admAct('add',${i},1)">＋</button><button class="no" onclick="admAct('add',${i},-1)">−</button><button class="sec" onclick="admAct('set',${i})">=</button></div>
+    <div class="l2" style="margin-top:6px"><button class="sec sm" onclick="admPin(${i})">🔑 PIN</button><button class="sec sm" onclick="admAdmin(${i})">${u.admin?'Quitar admin':'Hacer admin'}</button></div></div>`).join('')}
+  <a href="/admin/backup?id=${id}" download><button class="sec" style="width:100%">⬇️ Descargar backup (data.json)</button></a>
+  <div class="box led"><b>Últimos movimientos</b><br>${adm.ledger.map(l=>`${time(l.t)} · ${esc(l.u)} · ${l.d>0?'+':''}${l.d} → ${fmt(l.b)} · ${esc(l.w)}`).join('<br>')||'—'}</div>
+  <button class="sec" onclick="home()">Volver</button></div>`;
+}
+async function admAct(a,i,sign=1){
+  const v=document.getElementById('amt'+i).value;
+  if(v==='')return toast('Ingresá un monto');
+  const j=await api('/admin/act',{a,user:adm.users[i].name,amount:Math.abs(+v)*(a==='add'?sign:1)});
+  if(j){adm=j;render()}
+}
+async function admPin(i){const pin=prompt('Nuevo PIN para '+adm.users[i].name);if(!pin)return;const j=await api('/admin/act',{a:'pin',user:adm.users[i].name,pin});if(j){toast('PIN cambiado');adm=j;render()}}
+async function admAdmin(i){const u=adm.users[i];const j=await api('/admin/act',{a:'admin',user:u.name,value:!u.admin});if(j){adm=j;render()}}
+
+// ---------- blackjack ----------
+const pc=(c)=>!c?`<span class="pc hid">?</span>`:`<span class="pc ${c.s==='♥'||c.s==='♦'?'red':''}">${c.r}${c.s}</span>`;
+function renderBj(app){
+  if(!B)return app.innerHTML='<div class="lobby">Conectando…</div>';
+  const mine=B.me>=0?B.seats[B.me]:null;
+  const label={bust:'Se pasó',bj:'¡Blackjack!',stand:'Plantado',play:'Jugando',idle:'Mirando',done:''};
+  let h=hdr(B.balance)+`<div class="dealer"><b>Banca</b> ${B.dealer.cards.length?`(${B.dealer.score}${B.dealer.cards.includes(null)?'+?':''})`:''}<br>${B.dealer.cards.length?B.dealer.cards.map(pc).join(''):'<span style="opacity:.6">Esperando apuestas…</span>'}</div>`;
+  h+=B.seats.map((s,i)=>{
+    let st=label[s.state]||'';
+    if(B.phase==='done'&&s.inRound){const net=s.payout-s.bet;st=s.result==='push'?'Empate':s.result==='blackjack'?`¡Blackjack! +${fmt(net)}`:net>0?`Ganó +${fmt(net)}`:`Perdió −${fmt(s.bet)}`}
+    const cls=(B.phase==='done'&&s.inRound)?(s.payout>s.bet?'win':s.payout<s.bet?'lose':''):'';
+    return `<div class="seat ${i===B.me?'me':''} ${B.turn===i?'turn':''}"><div class="nm"><span>${esc(s.name)}${i===B.me?' (vos)':''}${s.online?'':' 💤'}</span><span>${s.bet?'🪙 '+fmt(s.bet):''}</span></div>
+      <div>${s.hand.map(pc).join('')||'<small style="opacity:.6">—</small>'} ${s.hand.length?`<b>${s.score}</b>`:''}</div><div class="${cls}">${st}</div></div>`;
+  }).join('');
+  h+=`<div class="log">${B.log.map(esc).join('<br>')||'&nbsp;'}</div>`;
+  if(mine){
+    if(B.phase==='betting'){
+      const chips=[10,50,100,500].map(c=>`<button class="sec" onclick="bj('bet',{amount:${mine.bet+c}})">+${c}</button>`).join('');
+      h+=`<div class="me">Tu apuesta: <b>🪙 ${fmt(mine.bet)}</b></div><div class="btns">${chips}</div>
+        <div class="btns">${mine.lastBet?`<button class="sec" onclick="bj('rebet')">Repetir ${fmt(mine.lastBet)}</button>`:''}<button class="sec" onclick="bj('bet',{amount:0})">Limpiar</button>
+        <button class="ok" ${mine.bet>0?'':'disabled'} onclick="bj('deal')">Repartir</button></div>`;
+    }else if(B.phase==='playing'){
+      h+=B.opts.length?`<div class="me turn">👉 Tu turno (30 s)</div><div class="btns"><button onclick="bj('hit')">Pedir</button><button class="no" onclick="bj('stand')">Plantarse</button>${B.opts.includes('double')?`<button class="sec" onclick="bj('double')">Doblar</button>`:''}</div>`
+        :`<div class="me">${B.turn>=0?'Juega '+esc(B.seats[B.turn].name):''}${mine.inRound?'':' · esperá la próxima ronda'}</div>`;
+    }else h+=`<div class="btns"><button onclick="bj('next')">Nueva ronda</button></div><div class="me">Arranca sola en unos segundos</div>`;
+  }
+  h+=`<div class="btns"><button class="sec" onclick="home()">Inicio</button>${mine&&!(mine.inRound&&B.phase==='playing')?`<button class="sec" onclick="leaveBj()">Levantarme</button>`:''}</div>`;
+  app.innerHTML=h;
+}
+async function leaveBj(){const j=await bj('leave');if(j)home()}
+
+// ---------- truco ----------
+const cardHtml=(c,cls='')=>`<div class="card ${cls} s-${c.s}"><b>${c.n}</b><i>${SYM[c.s]}</i></div>`;
+const nameOf=(seat)=>{const p=S.players.find(x=>x.seat===seat);return p?p.name:'?'};
+
+function renderTruco(app){
+  if(!S)return app.innerHTML='<div class="lobby">Conectando…</div>';
   if(S.you<0||S.phase==='lobby'){
     const ae=document.activeElement;
     if(ae&&ae.tagName==='INPUT'&&app.contains(ae)&&S.you>=0)return; // no pisar lo que se está tipeando
@@ -78,69 +231,64 @@ function render(){
   const myT=S.you%2;
   const t0=S.scores[myT],t1=S.scores[1-myT];
   const names=S.teamNames;
-  let h=`<div class="top"><div><small>Nosotros</small>${esc(names[myT])}<br><span style="font-size:24px">${t0}</span></div>
-    <div style="text-align:center"><small>a ${S.target}</small>${S.trucoLevel?['','Truco','Retruco','Vale 4'][S.trucoLevel]:''}</div>
+  let h=hdr(S.balance)+`<div class="top"><div><small>Nosotros</small>${esc(names[myT])}<br><span style="font-size:24px">${t0}</span></div>
+    <div style="text-align:center"><small>a ${S.target}${S.bet?` · 🪙${fmt(S.bet)}`:''}</small>${S.trucoLevel?['','Truco','Retruco','Vale 4'][S.trucoLevel]:''}</div>
     <div style="text-align:right"><small>Ellos</small>${esc(names[1-myT])}<br><span style="font-size:24px">${t1}</span></div></div>`;
   h+='<div class="row">'+S.players.filter(p=>p.seat!==S.you).map(p=>
     `<div class="opp ${S.turn===p.seat?'turn':''} ${p.online?'':'off'}">${esc(p.name)}${p.seat%2===myT?' 🤝':''}<br>${'<span class="back"></span>'.repeat(p.cards)}</div>`).join('')+'</div>';
   h+='<div class="table">';
   const all=[...S.tricks,...(S.cur.length?[{plays:S.cur,w:null}]:[])];
   if(!all.length)h+='<div style="text-align:center;opacity:.6">Mesa vacía</div>';
-  for(const t of all){
-    let best=-1;
-    h+=`<div class="trick">`+t.plays.map(p=>`<div class="pl">${cardHtml(p.card,'sm')}${esc(nameOf(p.seat))}</div>`).join('')+`</div>`;
-  }
+  for(const t of all)h+=`<div class="trick">`+t.plays.map(p=>`<div class="pl">${cardHtml(p.card,'sm')}${esc(nameOf(p.seat))}</div>`).join('')+`</div>`;
   h+='</div>';
   if(S.banner)h+=`<div class="banner">${esc(S.banner)}</div>`;
   if(S.phase==='over'){
     const win=S.winner===myT;
-    h+=`<div class="banner">${win?'🏆 ¡Ganaron!':'😭 Perdieron'}</div>`;
-    if(S.host)h+=`<div class="btns"><button onclick="act('reset')">Volver al lobby</button></div>`;
+    const money=S.bet?(win?` +${fmt(S.bet)} 🪙`:` −${fmt(S.bet)} 🪙`):'';
+    h+=`<div class="banner">${win?'🏆 ¡Ganaron!':'😭 Perdieron'}${money}</div><div class="btns">${S.host?`<button onclick="act('reset')">Volver al lobby</button>`:''}<button class="sec" onclick="home()">Inicio</button></div>`;
   }
   h+=`<div class="log">${S.log.slice(-5).map(esc).join('<br>')}</div>`;
   const o=S.opts;
-  const bt=o.filter(x=>x!=='play').map(a=>`<button class="${a==='noquiero'||a==='mazo'?'no':a==='quiero'?'ok':''}" onclick="act('${a}')">${LABEL[a]}</button>`).join('');
-  h+=`<div class="btns">${bt}</div>`;
+  h+=`<div class="btns">${o.filter(x=>x!=='play').map(a=>`<button class="${a==='noquiero'||a==='mazo'?'no':a==='quiero'?'ok':''}" onclick="act('${a}')">${LABEL[a]}</button>`).join('')}</div>`;
   const canPlay=o.includes('play');
   h+=`<div class="me ${canPlay?'turn':''}">${S.handOver?'Fin de mano…':canPlay?'👉 Tu turno: tocá una carta':S.turn>=0&&!S.banner?'Juega '+esc(nameOf(S.turn)):''}</div>`;
   h+=`<div class="row hand">${S.hand.map(c=>`<div onclick="${canPlay?`act('play',{card:'${c.id}'})`:''}">${cardHtml(c,canPlay?'can':'')}</div>`).join('')}</div>`;
-  if(S.phase==='playing')h+=`<div class="btns"><button class="sec" onclick="if(confirm('¿Reiniciar la mano? Se reparte de nuevo y se pierde lo jugado.'))act('rehand')">🔄 Reiniciar mano</button>${S.host?`<button class="sec" onclick="if(confirm('¿Terminar la partida?'))act('reset')">Terminar partida</button>`:''}</div>`;
+  if(S.phase==='playing')h+=`<div class="btns"><button class="sec" onclick="if(confirm('¿Reiniciar la mano? Se reparte de nuevo y se pierde lo jugado.'))act('rehand')">🔄 Reiniciar mano</button>${S.host?`<button class="sec" onclick="if(confirm('¿Terminar la partida?${S.bet?' Se devuelven las apuestas.':''}'))act('reset')">Terminar partida</button>`:''}<button class="sec" onclick="home()">Inicio</button></div>`;
   app.innerHTML=h;
 }
 
 function renderLobby(app){
   const joined=S.you>=0;
-  const old=document.getElementById('nm');
-  if(old&&!joined)localStorage.setItem('truco_name',old.value);
-  let h=`<div class="lobby"><h1>🃏 Truquito</h1>`;
-  if(!joined){
-    h+=`<input id="nm" placeholder="Tu nombre" maxlength="12" value="${esc(localStorage.getItem('truco_name')||'')}"><button onclick="join()">Entrar</button>`;
-    if(S.phase!=='lobby')h+=`<div>Hay una partida en curso. Esperá a que termine.</div>`;
-  }
-  const col=(t)=>`<div style="flex:1;background:#0004;border-radius:10px;padding:8px"><b>${esc(S.teamNames[t])}</b><br>${S.players.filter(p=>p.team===t).map(p=>esc(p.name)+(p.online?'':' 💤')).join('<br>')||'—'}${S.host?`<br><button class="sec" style="padding:6px 10px;margin-top:6px" onclick="act('addbot',{t:${t}})">+ Bot</button>${S.players.some(p=>p.bot&&p.team===t)?` <button class="sec" style="padding:6px 10px;margin-top:6px" onclick="act('rmbot',{t:${t}})">− Bot</button>`:''}`:''}</div>`;
+  let h=hdr(S.balance)+`<div class="lobby"><h1>🃏 Truco</h1>`;
+  if(!joined)h+=S.phase!=='lobby'?`<div>Hay una partida en curso. Esperá a que termine.</div>`:`<div>Entrando…</div>`;
+  const col=(t)=>`<div style="flex:1;background:#0004;border-radius:10px;padding:8px"><b>${esc(S.teamNames[t])}</b><br>${S.players.filter(p=>p.team===t).map(p=>esc(p.name)+(p.online?'':' 💤')).join('<br>')||'—'}${S.host?`<br><button class="sec sm" style="margin-top:6px" onclick="act('addbot',{t:${t}})">+ Bot</button>${S.players.some(p=>p.bot&&p.team===t)?` <button class="sec sm" style="margin-top:6px" onclick="act('rmbot',{t:${t}})">− Bot</button>`:''}`:''}</div>`;
   h+=`<div>Jugadores (${S.n}/6)</div><div class="row" style="flex-wrap:nowrap">${col(0)}${col(1)}</div>`;
   if(joined){
     const c0=S.players.filter(p=>p.team===0).length,c1=S.n-c0,okTeams=c0===c1&&S.n>=2;
     h+=`<button class="sec" onclick="act('team')">Cambiar de equipo</button>`;
     h+=`<div class="row"><input id="t0" style="flex:1" placeholder="Nombre equipo 1" value="${esc(S.tn[0])}" onchange="act('teamname',{t:0,name:this.value})"><input id="t1" style="flex:1" placeholder="Nombre equipo 2" value="${esc(S.tn[1])}" onchange="act('teamname',{t:1,name:this.value})"></div>`;
     if(S.host){
+      const bets=[0,10,50,100,500,1000];if(!bets.includes(S.bet))bets.push(S.bet);
       h+=`<select id="tg" onchange="window.tg=this.value"><option value="30">A 30 puntos</option><option value="15" ${window.tg==='15'?'selected':''}>A 15 puntos</option></select>
+      <select onchange="act('bet',{amount:+this.value})">${bets.map(b=>`<option value="${b}" ${b===S.bet?'selected':''}>${b?`Apuesta: 🪙 ${fmt(b)} c/u`:'Sin apuesta'}</option>`).join('')}</select>
       <button onclick="act('start',{target:+document.getElementById('tg').value})" ${okTeams?'':'disabled'}>Empezar (${okTeams?c0+' vs '+c1:'equipos desparejos'})</button>`;
-    }else h+=`<div>Esperando que el host empiece…</div>`;
-    h+=`<button class="sec" onclick="leave()">Salir</button>`;
-  }
+    }else h+=`<div>${S.bet?`Apuesta: 🪙 ${fmt(S.bet)} c/u<br>`:''}Esperando que el host empiece…</div>`;
+    h+=`<button class="sec" onclick="leaveTruco()">Salir</button>`;
+  }else h+=`<button class="sec" onclick="home()">Inicio</button>`;
   app.innerHTML=h+'</div>';
 }
-async function join(){
-  const name=document.getElementById('nm').value;
-  localStorage.setItem('truco_name',name);
-  const j=await post('/join',{name});
-  if(j&&j.id){id=j.id;localStorage.setItem('truco_id',id);connect()}
+async function leaveTruco(){const j=await act('leave');if(j)home()}
+
+async function poll(){
+  tick++;
+  try{
+    if(screen==='truco'){const r=await fetch('/state?id='+id,{cache:'no-store'});const t=await r.text();if(t!==window._l){window._l=t;S=JSON.parse(t);render()}}
+    else if(screen==='bj'){const r=await fetch('/bj/state?id='+id,{cache:'no-store'});const t=await r.text();if(t!==window._lb){window._lb=t;B=JSON.parse(t);render()}}
+    else if(screen==='home'&&tick%3===0){if(await refreshMe())render()}
+  }catch(e){}
 }
-async function leave(){await act('leave');id='';localStorage.removeItem('truco_id');connect()}
-async function poll(){try{const r=await fetch('/state?id='+id,{cache:'no-store'});const t=await r.text();if(t!==window._l){window._l=t;S=JSON.parse(t);render()}}catch(e){}}
-setInterval(poll,1000);poll();
-connect();
+setInterval(poll,1000);
+boot();
 </script>
 </body>
 </html>

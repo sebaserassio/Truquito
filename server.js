@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const db = require('./db');
+const blackjack = require('./blackjack')(db);
 
 const PORT = process.env.PORT || 3000;
 const SUITS = ['espada', 'basto', 'oro', 'copa'];
@@ -57,7 +59,7 @@ function handWinner(r, manoTeam) {
 }
 
 // ---------- estado ----------
-const room = { players: [], hostId: null, tn: ['', ''], phase: 'lobby', target: 30, scores: [0, 0], mano: 0, hand: null, log: [], winner: null };
+const room = { bet: 0, escrow: false, players: [], hostId: null, tn: ['', ''], phase: 'lobby', target: 30, scores: [0, 0], mano: 0, hand: null, log: [], winner: null };
 const clients = new Map(); // id -> Set(res)
 let dealTimer = null;
 
@@ -95,6 +97,21 @@ function deal() {
   log(`— Nueva mano. Reparte/es mano: ${nameOf(room.mano)} —`);
 }
 
+// Apuesta: cada humano pone `bet` al empezar (escrow). Cada humano del equipo ganador cobra 2x.
+// Los bots son "la casa": su parte no existe, asi que contra bots se gana/pierde 1x.
+function settle(t) {
+  room.escrow = false;
+  const win = room.players.filter((p) => !p.bot && p.team === t);
+  const prize = room.bet * 2;
+  for (const p of win) db.credit(db.byId(p.id), prize, 'Truco: premio');
+  log(win.length ? `💰 ${win.map((p) => p.name).join(' y ')} cobra${win.length > 1 ? 'n' : ''} ${prize} 🪙` : '💰 Ganaron los bots: se queda la casa');
+}
+function refund() {
+  if (!room.escrow) return;
+  room.escrow = false;
+  for (const p of room.players) if (!p.bot) db.credit(db.byId(p.id), room.bet, 'Truco: apuesta devuelta');
+}
+
 function addScore(t, pts) {
   room.scores[t] += pts;
   if (room.scores[t] >= room.target) {
@@ -102,6 +119,7 @@ function addScore(t, pts) {
     room.winner = t;
     if (room.hand) room.hand.over = true;
     log(`🏆 Ganó la partida: ${teamName(t)}`);
+    if (room.escrow) settle(t);
   }
 }
 
@@ -337,7 +355,9 @@ function view(id) {
     if (h.envido.pending) banner = `${nameOf(h.envido.pending.by)} cantó ${h.envido.calls.map((c) => LABEL[c]).join(' + ')}`;
     else if (h.truco.pending) banner = `${nameOf(h.truco.pending.by)} cantó ${LABEL[TR[h.truco.pending.level]]}`;
   }
+  const user = db.byId(id);
   return {
+    balance: user ? user.balance : 0, bet: room.bet,
     phase: room.phase, target: room.target, scores: room.scores, you: seat, host: !!p && p.id === room.hostId,
     n: n(), mano: room.mano, winner: room.winner,
     players: room.players.map((x) => ({
@@ -389,12 +409,13 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && u.pathname === '/state') return json(res, 200, view(u.searchParams.get('id') || ''));
   if (req.method === 'POST' && u.pathname === '/join') {
     const m = await readBody(req);
+    const acct = db.byId(m.id);
+    if (!acct) return json(res, 401, { error: 'Iniciá sesión' });
     const ex = room.players.find((p) => p.id === m.id);
     if (ex) return json(res, 200, { id: ex.id });
     if (room.phase !== 'lobby') return json(res, 403, { error: 'Partida en curso' });
     if (n() >= 6) return json(res, 403, { error: 'Sala llena (máx 6)' });
-    const name = String(m.name || '').trim().slice(0, 12) || `Jugador${n() + 1}`;
-    const id = crypto.randomBytes(8).toString('hex');
+    const name = acct.name, id = acct.token;
     const c0 = room.players.filter((x) => x.team === 0).length;
     room.players.push({ id, name, seat: n(), team: c0 <= n() - c0 ? 0 : 1 });
     if (!room.hostId) room.hostId = id;
@@ -412,11 +433,19 @@ const server = http.createServer(async (req, res) => {
       if (!isHost || room.phase !== 'lobby') err = 'Solo el host en el lobby';
       else if (c0 !== c1 || n() < 2) err = 'Los equipos deben tener la misma cantidad (1v1, 2v2 o 3v3)';
       else {
-        const t0 = room.players.filter((x) => x.team === 0), t1 = room.players.filter((x) => x.team === 1);
-        room.players = t0.flatMap((x, i) => [x, t1[i]]);
-        room.players.forEach((x, i) => (x.seat = i));
-        room.target = m.target === 15 ? 15 : 30;
-        startGame();
+        const poor = room.bet > 0 && room.players.find((x) => !x.bot && db.byId(x.id).balance < room.bet);
+        if (poor) err = `${poor.name} no tiene saldo para la apuesta (${room.bet} 🪙)`;
+        else {
+          const t0 = room.players.filter((x) => x.team === 0), t1 = room.players.filter((x) => x.team === 1);
+          room.players = t0.flatMap((x, i) => [x, t1[i]]);
+          room.players.forEach((x, i) => (x.seat = i));
+          room.target = m.target === 15 ? 15 : 30;
+          if (room.bet > 0) {
+            for (const x of room.players) if (!x.bot) db.credit(db.byId(x.id), -room.bet, 'Truco: apuesta');
+            room.escrow = true;
+          }
+          startGame();
+        }
       }
     } else if (m.a === 'addbot') {
       if (!isHost || room.phase !== 'lobby') err = 'Solo el host en el lobby';
@@ -431,6 +460,11 @@ const server = http.createServer(async (req, res) => {
         const b = room.players.filter((x) => x.bot && x.team === (m.t === 1 ? 1 : 0)).pop();
         if (b) { room.players = room.players.filter((x) => x !== b); room.players.forEach((x, i) => (x.seat = i)); }
       }
+    } else if (m.a === 'bet') {
+      const b = Math.trunc(+m.amount);
+      if (!isHost || room.phase !== 'lobby') err = 'Solo el host en el lobby';
+      else if (!Number.isFinite(b) || b < 0 || b > 100000) err = 'Apuesta inválida';
+      else room.bet = b;
     } else if (m.a === 'team') {
       if (room.phase !== 'lobby') err = 'Partida en curso';
       else p.team = 1 - p.team;
@@ -443,7 +477,7 @@ const server = http.createServer(async (req, res) => {
       else { log(`${p.name} reinició la mano (se reparte de nuevo)`); deal(); }
     } else if (m.a === 'reset') {
       if (!isHost) err = 'Solo el host';
-      else { clearTimeout(dealTimer); room.phase = 'lobby'; room.hand = null; room.winner = null; room.scores = [0, 0]; }
+      else { clearTimeout(dealTimer); refund(); room.phase = 'lobby'; room.hand = null; room.winner = null; room.scores = [0, 0]; }
     } else if (m.a === 'leave') {
       if (room.phase !== 'lobby') err = 'Partida en curso';
       else {
@@ -456,10 +490,70 @@ const server = http.createServer(async (req, res) => {
     broadcast();
     return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
   }
+  // ----- cuentas -----
+  if (req.method === 'POST' && u.pathname === '/login') {
+    const m = await readBody(req);
+    const r = db.login(m.name, m.pin);
+    if (r.error) return json(res, 400, { error: r.error });
+    return json(res, 200, { id: r.user.token, created: !!r.created });
+  }
+  if (req.method === 'GET' && u.pathname === '/me') {
+    const id = u.searchParams.get('id') || '';
+    const acct = db.byId(id);
+    if (!acct) return json(res, 401, { error: 'Sesión inválida' });
+    const inTruco = room.players.some((p) => p.id === id);
+    return json(res, 200, {
+      name: acct.name, balance: acct.balance, admin: acct.admin,
+      in: inTruco ? 'truco' : blackjack.has(id) ? 'bj' : null,
+      ranking: db.list().slice(0, 10),
+    });
+  }
+  // ----- blackjack -----
+  if (req.method === 'GET' && u.pathname === '/bj/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    return blackjack.addClient(u.searchParams.get('id') || '', res);
+  }
+  if (req.method === 'GET' && u.pathname === '/bj/state') return json(res, 200, blackjack.view(u.searchParams.get('id') || ''));
+  if (req.method === 'POST' && u.pathname === '/bj/act') {
+    const m = await readBody(req);
+    const err = blackjack.act(m.id, m);
+    blackjack.broadcast();
+    return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
+  }
+  // ----- admin -----
+  if (u.pathname.startsWith('/admin/')) {
+    const m = req.method === 'POST' ? await readBody(req) : {};
+    const boss = db.byId(m.id || u.searchParams.get('id'));
+    if (!boss || !boss.admin) return json(res, 403, { error: 'Solo admin' });
+    if (u.pathname === '/admin/users') return json(res, 200, { users: db.list(), ledger: db.ledger(40) });
+    if (u.pathname === '/admin/backup') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="truquito-backup.json"' });
+      return res.end(db.raw());
+    }
+    if (u.pathname === '/admin/act' && req.method === 'POST') {
+      const target = db.find(m.user);
+      if (!target) return json(res, 404, { error: 'Usuario inexistente' });
+      const amt = Math.trunc(+m.amount);
+      if (m.a === 'add' || m.a === 'set') {
+        if (!Number.isFinite(amt)) return json(res, 400, { error: 'Monto inválido' });
+        const delta = m.a === 'set' ? amt - target.balance : amt;
+        if (!db.credit(target, delta, `Admin (${boss.name}): ${m.a === 'set' ? 'fijar' : 'ajuste'}`)) return json(res, 400, { error: 'El saldo no puede quedar negativo' });
+      } else if (m.a === 'admin') {
+        if (target === boss) return json(res, 400, { error: 'No podés sacarte admin a vos mismo' });
+        target.admin = !!m.value; db.save();
+      } else if (m.a === 'pin') {
+        const pin = String(m.pin || '').trim();
+        if (pin.length < 3 || pin.length > 12) return json(res, 400, { error: 'PIN: de 3 a 12 caracteres' });
+        target.pin = pin; db.save();
+      } else return json(res, 400, { error: 'Acción desconocida' });
+      broadcast(); blackjack.broadcast();
+      return json(res, 200, { users: db.list(), ledger: db.ledger(40) });
+    }
+  }
   res.writeHead(404); res.end('404');
 });
 
-setInterval(() => { for (const set of clients.values()) for (const r of set) r.write(': ping\n\n'); }, 15000);
+setInterval(() => { for (const set of clients.values()) for (const r of set) r.write(': ping\n\n'); blackjack.ping(); }, 15000);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`\nTruquito corriendo en el puerto ${PORT}`);
