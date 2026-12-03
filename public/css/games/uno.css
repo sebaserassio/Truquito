@@ -94,3 +94,4 @@
   .utable{min-height:130px;padding:10px}
   .uhand{min-height:104px}
 }
+@media (orientation:landscape) and (max-height:540px){.home .tile .uno-ic{font-size:9px;padding:3px 4px;transform:rotate(-8deg) scale(.95)}}

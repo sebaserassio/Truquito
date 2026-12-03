@@ -296,6 +296,7 @@ button.wa{background:linear-gradient(180deg,#4be986,#1fae52);color:#032b12;box-s
   .log{min-height:30px;font-size:11px;padding:4px 6px}
   .lobby{margin-top:6px;gap:8px}.lobby h1{font-size:26px}.brand{font-size:26px}
   .balbig{font-size:24px}.tile{padding:10px 12px}.tile .ic{font-size:26px}.tile b{font-size:16px}
+  .home .tiles{gap:6px}.home .tile{flex-direction:row;align-items:center;gap:10px;padding:6px 10px}.home .tile .ic{width:30px;font-size:22px}.home .tile .ic-svg,.home .tile .ic-wheel{transform:scale(.8)}.home .tile small{font-size:10.5px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
   .wordbar{min-height:34px}.wordbar .lt{width:20px;height:28px;font-size:20px}.wordbar .big{font-size:22px}
   .swatches .sw{width:26px;height:26px}.sz{width:32px;height:32px}
   .guessrow input{padding:8px 10px}
