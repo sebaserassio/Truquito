@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Truquito</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0b3d2e;color:#fff;font-family:system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+#app{flex:1;display:flex;flex-direction:column;padding:8px;gap:8px;max-width:520px;width:100%;margin:0 auto}
+.top{display:flex;justify-content:space-between;background:#0006;border-radius:10px;padding:8px 12px;font-weight:700}
+.top small{display:block;font-weight:400;opacity:.7;font-size:11px}
+.row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.opp{background:#0004;border-radius:10px;padding:6px 10px;text-align:center;font-size:13px;min-width:90px}
+.opp.turn{outline:2px solid #ffd54a}
+.opp.off{opacity:.45}
+.back{display:inline-block;width:18px;height:26px;border-radius:3px;background:#7a1f1f;border:1px solid #fff8;margin:0 1px}
+.table{background:#0a5a3f;border-radius:12px;padding:8px;min-height:150px;display:flex;flex-direction:column;gap:6px;justify-content:center}
+.trick{display:flex;gap:8px;justify-content:center;align-items:flex-end}
+.trick.win-0 .pl.w,.trick.win-1 .pl.w{outline:2px solid #ffd54a;border-radius:8px}
+.pl{text-align:center;font-size:10px}
+.card{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:56px;height:80px;border-radius:8px;background:#fff;color:#111;font-weight:800;border:2px solid #222;font-size:22px;user-select:none}
+.card i{font-style:normal;font-size:22px}
+.card.sm{width:40px;height:56px;font-size:16px}.card.sm i{font-size:15px}
+.s-espada{color:#1b4fd8}.s-basto{color:#1a7a2b}.s-oro{color:#b88700}.s-copa{color:#c4162a}
+.hand .card{width:84px;height:120px;font-size:32px}.hand .card i{font-size:34px}
+.hand .card.can{outline:3px solid #ffd54a;transform:translateY(-6px)}
+.banner{background:#ffd54a;color:#111;text-align:center;font-weight:800;padding:8px;border-radius:10px}
+.log{font-size:12px;opacity:.85;min-height:48px;background:#0004;border-radius:8px;padding:6px 8px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+button,select,input{font:inherit;border-radius:10px;border:0;padding:12px 14px}
+button{background:#ffd54a;color:#111;font-weight:800}
+button.no{background:#e06060;color:#fff}button.ok{background:#5ed17d}button.sec{background:#fff3;color:#fff}
+input{width:100%;margin-bottom:8px}
+.lobby{display:flex;flex-direction:column;gap:10px;text-align:center;margin-top:30px}
+.lobby h1{margin:0}
+.me{text-align:center;font-size:13px;opacity:.8}
+.me.turn{color:#ffd54a;font-weight:800;opacity:1}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const SYM={espada:'🗡️',basto:'🌿',oro:'🪙',copa:'🍷'};
+const LABEL={envido:'Envido',real:'Real envido',falta:'Falta envido',truco:'¡Truco!',retruco:'¡Retruco!',valecuatro:'¡Vale cuatro!',quiero:'Quiero',noquiero:'No quiero',mazo:'Al mazo'};
+let id=localStorage.getItem('truco_id')||'';
+let S=null, es=null;
+const $=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild};
+const esc=(s)=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function connect(){
+  if(es)es.close();
+  es=new EventSource('/events?id='+id);
+  es.onmessage=(e)=>{S=JSON.parse(e.data);render()};
+}
+async function post(path,body){
+  try{
+    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,...body})});
+    const j=await r.json();
+    if(!r.ok)toast(j.error||'Error');
+    return j;
+  }catch(e){toast('Sin conexión con el host')}
+}
+function toast(t){alert(t)}
+const act=(a,extra={})=>post('/act',{a,...extra});
+
+function cardHtml(c,cls=''){return `<div class="card ${cls} s-${c.s}"><b>${c.n}</b><i>${SYM[c.s]}</i></div>`}
+function nameOf(seat){const p=S.players.find(x=>x.seat===seat);return p?p.name:'?'}
+
+function render(){
+  const app=document.getElementById('app');
+  if(!S)return;
+  if(S.you<0||S.phase==='lobby')return renderLobby(app);
+  const myT=S.you%2;
+  const t0=S.scores[myT],t1=S.scores[1-myT];
+  const names=S.teamNames;
+  let h=`<div class="top"><div>Nosotros<small>${esc(names[myT])}</small><span style="font-size:24px">${t0}</span></div>
+    <div style="text-align:center"><small>a ${S.target}</small>${S.trucoLevel?['','Truco','Retruco','Vale 4'][S.trucoLevel]:''}</div>
+    <div style="text-align:right">Ellos<small>${esc(names[1-myT])}</small><span style="font-size:24px">${t1}</span></div></div>`;
+  h+='<div class="row">'+S.players.filter(p=>p.seat!==S.you).map(p=>
+    `<div class="opp ${S.turn===p.seat?'turn':''} ${p.online?'':'off'}">${esc(p.name)}${p.seat%2===myT?' 🤝':''}<br>${'<span class="back"></span>'.repeat(p.cards)}</div>`).join('')+'</div>';
+  h+='<div class="table">';
+  const all=[...S.tricks,...(S.cur.length?[{plays:S.cur,w:null}]:[])];
+  if(!all.length)h+='<div style="text-align:center;opacity:.6">Mesa vacía</div>';
+  for(const t of all){
+    let best=-1;
+    h+=`<div class="trick">`+t.plays.map(p=>`<div class="pl">${cardHtml(p.card,'sm')}${esc(nameOf(p.seat))}</div>`).join('')+`</div>`;
+  }
+  h+='</div>';
+  if(S.banner)h+=`<div class="banner">${esc(S.banner)}</div>`;
+  if(S.phase==='over'){
+    const win=S.winner===myT;
+    h+=`<div class="banner">${win?'🏆 ¡Ganaron!':'😭 Perdieron'}</div>`;
+    if(S.host)h+=`<div class="btns"><button onclick="act('reset')">Volver al lobby</button></div>`;
+  }
+  h+=`<div class="log">${S.log.slice(-5).map(esc).join('<br>')}</div>`;
+  const o=S.opts;
+  const bt=o.filter(x=>x!=='play').map(a=>`<button class="${a==='noquiero'||a==='mazo'?'no':a==='quiero'?'ok':''}" onclick="act('${a}')">${LABEL[a]}</button>`).join('');
+  h+=`<div class="btns">${bt}</div>`;
+  const canPlay=o.includes('play');
+  h+=`<div class="me ${canPlay?'turn':''}">${S.handOver?'Fin de mano…':canPlay?'👉 Tu turno: tocá una carta':S.turn>=0&&!S.banner?'Juega '+esc(nameOf(S.turn)):''}</div>`;
+  h+=`<div class="row hand">${S.hand.map(c=>`<div onclick="${canPlay?`act('play',{card:'${c.id}'})`:''}">${cardHtml(c,canPlay?'can':'')}</div>`).join('')}</div>`;
+  if(S.host&&S.phase==='playing')h+=`<div class="btns"><button class="sec" onclick="if(confirm('¿Terminar la partida?'))act('reset')">Terminar partida</button></div>`;
+  app.innerHTML=h;
+}
+
+function renderLobby(app){
+  const joined=S.you>=0;
+  const old=document.getElementById('nm');
+  if(old&&!joined)localStorage.setItem('truco_name',old.value);
+  let h=`<div class="lobby"><h1>🃏 Truquito</h1>`;
+  if(!joined){
+    h+=`<input id="nm" placeholder="Tu nombre" maxlength="12" value="${esc(localStorage.getItem('truco_name')||'')}"><button onclick="join()">Entrar</button>`;
+    if(S.phase!=='lobby')h+=`<div>Hay una partida en curso. Esperá a que termine.</div>`;
+  }
+  h+=`<div>Jugadores (${S.n}/4):<br>${S.players.map(p=>`<b>${esc(p.name)}</b>${p.seat===0?' (host)':''}${p.online?'':' 💤'}`).join('<br>')||'—'}</div>`;
+  if(joined){
+    if(S.host){
+      h+=`<select id="tg"><option value="30">A 30 puntos</option><option value="15">A 15 puntos</option></select>
+      <button onclick="act('start',{target:+document.getElementById('tg').value})" ${S.n===2||S.n===4?'':'disabled'}>Empezar (${S.n===2||S.n===4?'listo':'se juega de a 2 o 4'})</button>`;
+    }else h+=`<div>Esperando que el host empiece…</div>`;
+    h+=`<button class="sec" onclick="leave()">Salir</button>`;
+    h+=`<small>Equipos en 4 jugadores: 1º y 3º vs 2º y 4º (se sientan alternados).</small>`;
+  }
+  app.innerHTML=h+'</div>';
+}
+async function join(){
+  const name=document.getElementById('nm').value;
+  localStorage.setItem('truco_name',name);
+  const j=await post('/join',{name});
+  if(j&&j.id){id=j.id;localStorage.setItem('truco_id',id);connect()}
+}
+async function leave(){await act('leave');id='';localStorage.removeItem('truco_id');connect()}
+connect();
+</script>
+</body>
+</html>
