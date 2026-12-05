@@ -5,3 +5,4 @@ data.json.tmp
 data-*.json
 .server.pid
 .tunnel.pid
+.tunnel.url

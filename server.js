@@ -430,7 +430,7 @@ const server = http.createServer(async (req, res) => {
     const lan = [];
     try { for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) if (i.family === 'IPv4' && !i.internal) lan.push(`http://${i.address}:${PORT}`); } catch { /* sin red */ }
     let tunnel = null;
-    try { const m = fs.readFileSync(path.join(__dirname, 'tunnel.log'), 'utf8').match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g); if (m) tunnel = m[m.length - 1]; } catch { /* no hay túnel */ }
+    try { const u = fs.readFileSync(path.join(__dirname, '.tunnel.url'), 'utf8').trim(); if (/^https:\/\/[a-z0-9.-]+$/i.test(u)) tunnel = u; } catch { /* no hay túnel */ }
     return json(res, 200, { lan, tunnel, idleMin: IDLE_MIN, idleLeftMin: IDLE_MIN > 0 ? Math.max(0, Math.ceil((IDLE_MIN * 60000 - (Date.now() - lastActivity)) / 60000)) : null });
   }
   if (req.method === 'GET' && (u.pathname === '/games.js' || u.pathname === '/games.css')) {
