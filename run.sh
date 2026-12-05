@@ -52,7 +52,7 @@ if [ -z "$URL" ] && command -v ssh >/dev/null 2>&1; then
   nohup ssh -T -p 443 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes \
     -R "0:localhost:$PORT" a.pinggy.io >> tunnel.log 2>&1 &
   echo $! > .tunnel.pid
-  espera_url 'https://[a-z0-9-]+\.[a-z.]*pinggy\.(link|online)' 25 || cortar_tunel
+  espera_url 'https://[a-z0-9.-]+\.pinggy[a-z-]*\.(link|net|online)' 25 || cortar_tunel
 fi
 [ -n "$URL" ] && echo "$URL" > .tunnel.url
 if [ -z "$URL" ] && ! command -v cloudflared >/dev/null 2>&1 && ! command -v ssh >/dev/null 2>&1; then
