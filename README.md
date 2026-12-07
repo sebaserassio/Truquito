@@ -36,9 +36,9 @@ Comandos por si querés hacerlo a mano: `bash run.sh` (arranca todo y abre el na
 ## Actualizar a la última versión (celular que ya lo tiene instalado)
 El widget corre lo que haya en la carpeta del proyecto, así que alcanza con actualizar esa carpeta (los saldos están en `data.json`, que Git ignora y no se toca). En Termux:
 
-    cd "$(sed -n 's/^cd "\(.*\)" && bash run.sh$/\1/p' ~/.shortcuts/Truquito.sh)" && git fetch origin && git checkout -B main origin/main && git log --oneline -1
+    cd ~/truquito && git fetch origin && git checkout -B main origin/main && git log --oneline -1
 
-Ese `cd` saca la ruta exacta de la carpeta del propio widget (así no importa si se llama `Truquito` o `truquito`: en Termux las mayúsculas cuentan). Pegalo entero, de una sola vez.
+La carpeta se llama como la clonaste (en Termux las mayúsculas cuentan: `truquito` no es `Truquito`). Si no estás seguro, `ls ~` la muestra y `cat ~/.shortcuts/Truquito.sh` dice cuál usa el widget (la línea `cd <carpeta> && bash run.sh`). Pegá el comando entero, de una sola vez.
 
 Si antes lo habías clonado con `-b ccr-…`, ese `checkout -B main` te pasa a `main`; desde ahí las próximas actualizaciones son solo `git pull`. **No hace falta volver a correr `instalar.sh`** (el widget y los scripts no cambiaron). Después apagá el servidor si estaba prendido y tocá el widget; en el navegador recargá la página (o cerrá y abrí la app instalada). Si `git` se queja de cambios locales, `git stash` y repetí.
 
