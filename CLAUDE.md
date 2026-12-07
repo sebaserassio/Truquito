@@ -111,3 +111,4 @@ test/              tests de reglas con node:test, sin dependencias (`node --test
 - No agregar abstracciones ni código "por las dudas". Si algo se agrega, tiene que usarse.
 - **Documentación:** el índice está en `README.md` y los temas en `docs/` (`juegos`, `arquitectura`, `audio-voces-y-chat`, `diseno-y-3d`, `pruebas`). Si se cambia una regla, un flujo o una variable de entorno, se actualiza el doc que la menciona (y `public/js/manual.js` si la ve el jugador) en el mismo commit.
 - **Ramas:** `main` es la rama estable. Cada sesión trabaja en su rama `claude/…` y se fusiona a `main`.
+- **Contexto y decisiones:** antes de cambiar algo grande leé `docs/decisiones.md` (qué pidió el dueño, por qué, qué falta verificar en un celular real, qué le toca a él). Al terminar una tarea con decisiones nuevas, agregalas ahí.
