@@ -64,12 +64,6 @@ body.hid *,body.hid *::before,body.hid *::after{animation-play-state:paused!impo
 .pi{font-style:normal}
 .pill.wal{flex:none;max-width:none;color:var(--gold);font-weight:800;font-variant-numeric:tabular-nums}
 .tbtns{display:flex;gap:6px;flex:none}
-@media (max-width:400px){
-  .hdr{gap:6px}.pill{padding:6px 9px;gap:4px;font-size:12.5px}.tbtns{gap:4px}
-  .mute{min-width:32px;height:32px;padding:4px 6px;font-size:14px}
-  .pi{display:none}
-}
-@media (max-width:340px){.hdr{gap:4px}.pill{padding:5px 7px;font-size:12px}.tbtns{gap:3px}.mute{min-width:29px;height:30px;padding:3px 4px;font-size:13px}}
 .mute{position:relative;background:linear-gradient(180deg,#000a,#0006);border:1px solid var(--line);color:#fff;border-radius:999px;padding:6px 10px;font-size:15px;line-height:1;box-shadow:var(--sh1),inset 0 1px 0 #ffffff14;min-width:36px;height:34px;transition:transform var(--t1),border-color var(--t2),background var(--t2)}
 .mute:active{transform:scale(.92);box-shadow:var(--sh1)}
 .mute.live{border-color:#5ed17d;background:linear-gradient(180deg,#14502e,#0b3320)}
@@ -77,6 +71,13 @@ body.hid *,body.hid *::before,body.hid *::after{animation-play-state:paused!impo
 @keyframes mring{from{transform:scale(.92);opacity:.9}to{transform:scale(1.28);opacity:0}}
 .mute.micoff{border-color:#e0243a}
 .mute.micoff::after{content:'';position:absolute;left:20%;right:20%;top:50%;height:2px;background:#e0243a;transform:rotate(-40deg);border-radius:2px}
+
+@media (max-width:400px){
+  .hdr{gap:6px}.pill{padding:6px 9px;gap:4px;font-size:12.5px}.tbtns{gap:4px}
+  .mute{min-width:32px;height:32px;padding:4px 6px;font-size:14px}
+  .pi{display:none}
+}
+@media (max-width:340px){.hdr{gap:4px}.pill{padding:5px 7px;font-size:12px}.tbtns{gap:3px}.mute{min-width:29px;height:30px;padding:3px 4px;font-size:13px}}
 
 /* ---- botones: oro con brillo y canto (3D) ---- */
 button,select,input{font:inherit;border-radius:12px;border:0;padding:12px 14px}
