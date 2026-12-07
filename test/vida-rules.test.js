@@ -798,7 +798,7 @@ test('server: persistencia — reiniciar restaura la partida en curso (con su es
     const turno = await until(async () => { for (const id of humanos) { const x = await vget(S, id); if (x.tp === 'roll' && x.cur === x.you && x.phase === 'playing') { return id; } } return false; }, 'turno de un humano', 10000);
     // no tiene timers de humano a corto plazo (VIDA_TURN_MS = 60 s), así que el estado queda quieto
     await vact(S, turno, 'roll'); await until(async () => ['buy', 'post', 'roll', 'debt', 'card'].includes((await vget(S, turno)).tp) && (await vget(S, turno)).tp !== 'card', 'quieto', 5000);
-    const quieto2 = await until(async () => { for (const id of humanos) { const x = await vget(S, id); if (x.cur === x.you && ['buy', 'post', 'debt'].includes(x.tp)) return id; } return false; }, 'decisión humana pendiente', 10000);
+    const quieto2 = await until(async () => { for (const id of humanos) { const x = await vget(S, id); if (x.cur === x.you && ['buy', 'post', 'debt'].includes(x.tp)) return id; if (x.cur === x.you && x.tp === 'roll' && x.phase === 'playing') await vact(S, id, 'roll'); /* cayó donde no hay decisión: vuelve a tirar */ } return false; }, 'decisión humana pendiente', 40000);
     const antes = await vget(S, quieto2);
     assert.equal(await S.balance(a), 960); assert.equal(await S.balance(b), 960);
     await sleep(400); // deja pasar el guardado diferido
