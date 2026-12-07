@@ -272,10 +272,6 @@ input:focus,select:focus{outline:none;box-shadow:0 0 0 3px #f0cf6b99,inset 0 2px
 @keyframes hit{from{box-shadow:0 0 0 2px var(--gold),0 0 8px var(--gold)}to{box-shadow:0 0 0 3px #fff,0 0 22px var(--gold)}}
 .rt.closed .rc{cursor:default;opacity:.85}
 .mks{position:absolute;inset:0;pointer-events:none}
-.mks .chip{position:absolute;transform:translate(-50%,-50%)}
-.mks .chip.pop{animation:chipin .3s cubic-bezier(.3,1.6,.5,1)}
-.mks .chip.won{box-shadow:0 0 0 3px var(--green),0 0 16px var(--green)}
-@keyframes chipin{from{transform:translate(-50%,-250%) scale(1.3);opacity:0}to{transform:translate(-50%,-50%)}}
 .dock{position:sticky;bottom:0;margin:auto -8px -14px;padding:10px 8px 14px;background:linear-gradient(180deg,#051f17cc,#051f17 35%);backdrop-filter:blur(6px);display:flex;flex-direction:column;gap:8px;z-index:5;border-top:1px solid #f0cf6b33;order:9}
 .dock .btns button{padding:9px 12px;font-size:13px}
 .dock.ctl{align-items:stretch}
