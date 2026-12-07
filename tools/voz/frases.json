@@ -54,6 +54,42 @@
   "pron": "Me voy al mazo"
  },
  {
+  "clave": "punta y hacha",
+  "slug": "punta-y-hacha",
+  "text": "Punta y hacha",
+  "pron": "Punta y hacha"
+ },
+ {
+  "clave": "duelo 1 de 2",
+  "slug": "duelo-1-de-2",
+  "text": "Duelo 1 de 2",
+  "pron": "Duelo 1 de 2"
+ },
+ {
+  "clave": "duelo 2 de 2",
+  "slug": "duelo-2-de-2",
+  "text": "Duelo 2 de 2",
+  "pron": "Duelo 2 de 2"
+ },
+ {
+  "clave": "duelo 1 de 3",
+  "slug": "duelo-1-de-3",
+  "text": "Duelo 1 de 3",
+  "pron": "Duelo 1 de 3"
+ },
+ {
+  "clave": "duelo 2 de 3",
+  "slug": "duelo-2-de-3",
+  "text": "Duelo 2 de 3",
+  "pron": "Duelo 2 de 3"
+ },
+ {
+  "clave": "duelo 3 de 3",
+  "slug": "duelo-3-de-3",
+  "text": "Duelo 3 de 3",
+  "pron": "Duelo 3 de 3"
+ },
+ {
   "clave": "¡salto!",
   "slug": "salto",
   "text": "¡Salto!",

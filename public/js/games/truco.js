@@ -67,6 +67,7 @@
     app.innerHTML = `<div id="tr" class="split trs n${S.n}"><div id="trhdr" style="order:-1;grid-column:1/-1"></div>
       <div class="sa">
         <div class="tr-top o1" id="trtop"></div>
+      <div class="tr-duel o1" id="trduel" hidden></div>
         <div class="tr-stage o2" id="trstage">
           <div class="tr-room" id="trroom"><div class="tr-plane" id="trplane"><div class="tr-wood"><div class="tr-felt"></div></div></div></div>
           <div class="tr-seats" id="trseats"></div>
@@ -142,17 +143,18 @@
     trRelayout(); if (!trv.geo) { requestAnimationFrame(() => trv.mode === 'game' && trUpdate()); return; }
     $('trhdr').innerHTML = hdr(S.balance);
     const myT = S.you % 2;
+    if (S.you >= 0 && S.duel && !trInDuel()) trv.env = null; // el que mira un duelo no tiene tantos propios
     const newHand = !!prev && prev.you >= 0 && S.hand.length === 3 && (prev.hand.length < 3 || (S.hand.map((c) => c.id).join() !== prev.hand.map((c) => c.id).join() && !S.tricks.length && !S.cur.length));
     if (newHand || !trv.hn) trv.hn = (trv.hn || 0) + 1;
     if (S.hand.length === 3 && (newHand || !trv.env)) trv.env = trEnvido(S.hand);
     const handRects = {}; document.querySelectorAll('#trhand .tr-hc').forEach((e) => { handRects[e.dataset.id] = e.getBoundingClientRect(); });
     const backRects = {}; document.querySelectorAll('#trseats .tr-seat').forEach((e) => { backRects[e.dataset.seat] = e.querySelector('.tr-fan').getBoundingClientRect(); });
     const logNew = trNewLines(prev, S);
-    trSeats(); trHand(newHand, prev); trStatus(); trButtons(); trPlaque(prev);
+    trSeats(); trHand(newHand, prev); trStatus(); trButtons(); trPlaque(prev); trDuel();
     const landed = trCards(prev, newHand, handRects, backRects, first);
     trEvents(prev, logNew, landed ? 560 : 0, newHand);
     // el marcador espera a que se vea lo que lo explica (la carta que cae o el resultado del envido)
-    const env = logNew.some((l) => /^Envido: /.test(l)), sd = !prev || trRM() ? 0 : env ? 1500 : landed ? 700 : 0;
+    const env = logNew.some((l) => /^Envido: /.test(l)), rnd = logNew.some((l) => /^Punta y hacha: /.test(l)), sd = !prev || trRM() ? 0 : rnd ? 2400 : env ? 1500 : landed ? 700 : 0;
     if (sd && S.scores.join() !== (trv.disp || S.scores).join()) { clearTimeout(trv.scoreT); trv.scoreT = trWait(sd, () => { trv.disp = S.scores.slice(); trTop(); }); } else { clearTimeout(trv.scoreT); trv.disp = S.scores.slice(); }
     trTop();
     trOver(prev);
@@ -181,12 +183,23 @@
     $('trtop').innerHTML = side(myT, 'us') + `<div class="tr-mid"><small>a ${S.target}</small>${S.bet ? `<span class="bet">🪙 ${fmt(S.bet)}</span>` : ''}<button class="tr-menu" onclick="trMenu()" aria-label="Más opciones">⋯</button></div>` + side(1 - myT, 'them') +
       (trv.menu ? `<div class="tr-pop"><button class="sec sm" onclick="trMenu();if(confirm('¿Reiniciar la mano? Se reparte de nuevo y se pierde lo jugado.'))trCall('rehand')">🔄 Reiniciar mano</button>${S.host ? `<button class="sec sm" onclick="trMenu();if(confirm('¿Terminar la partida?${S.bet ? ' Se devuelven las apuestas.' : ''}'))trCall('reset')">Terminar partida</button>` : ''}<div class="hist"><b>Historial</b>${S.log.slice(-8).map(esc).join('<br>')}</div></div>` : '');
   }
+  // ---------- punta y hacha ----------
+  const trInDuel = () => !!S.duel && (S.duel.a === S.you || S.duel.b === S.you);
+  function trDuel() { // cartel del duelo: quiénes juegan, acumulado de la ronda y, para los que miran, un panel en el lugar de la mano
+    const el = $('trduel'), d = S.duel, root = $('tr');
+    root.classList.toggle('duel', !!d);
+    const key = JSON.stringify([d, S.players.map((p) => p.name), S.you, S.teamNames]);
+    if (key === trv.sig.duel) return; trv.sig.duel = key;
+    el.hidden = !d; if (!d) return;
+    const myT = S.you % 2, nm = (s) => esc(nameOf(s).replace('🤖 ', ''));
+    el.innerHTML = `<b>⚔️<span class="tr-dt"> Punta y hacha</span></b><span class="tr-dn">Duelo ${d.idx + 1} de ${d.total}</span><span class="tr-dv">${nm(d.a)} <i>vs</i> ${nm(d.b)}</span><em title="Acumulado de la ronda (${d.score === 'sum' ? 'se suman' : 'solo la diferencia'})"><span class="us">${d.acc[myT]}</span> — <span class="them">${d.acc[1 - myT]}</span></em>`;
+  }
   function trMenu() { trv.menu = !trv.menu; trv.sig.top = ''; trTop(); Snd.click(); }
 
   // jugadores sentados
   function trSeats() {
     const g = trv.geo, N = S.n;
-    const sig = JSON.stringify([g.key, S.players.map((p) => [p.name, p.cards, p.online, p.bot]), S.turn, S.mano, S.you, S.phase === 'playing' && !S.handOver, trv.env]);
+    const sig = JSON.stringify([g.key, S.players.map((p) => [p.name, p.cards, p.online, p.bot]), S.turn, S.mano, S.you, S.phase === 'playing' && !S.handOver, trv.env, S.duel && [S.duel.a, S.duel.b]]);
     if (sig === trv.sig.seats) return; trv.sig.seats = sig;
     const pw = 86, ph = 74;
     $('trseats').innerHTML = S.players.map((p) => {
@@ -195,7 +208,7 @@
       if (r === 0) y = g.H / 2 - 28; // tu lugar: abajo a la izquierda, para no tapar tus cartas jugadas
       const mine = p.seat === S.you, team = p.team === S.you % 2 ? 'us' : 'them';
       const fan = Array.from({ length: p.cards }, (_, i) => `<i style="--o:${i - (p.cards - 1) / 2}">${DeckES.back('', 'style="--cw:15px"')}</i>`).join('');
-      return `<div class="tr-seat ${team} r${r} ${S.turn === p.seat && !S.handOver ? 'turn' : ''} ${p.online ? '' : 'off'} ${mine ? 'me' : ''}" data-seat="${p.seat}" style="left:${r === 0 ? '8px' : `calc(50% + ${x.toFixed(1)}px)`};top:calc(50% + ${y.toFixed(1)}px)">
+      return `<div class="tr-seat ${team} r${r} ${S.turn === p.seat && !S.handOver ? 'turn' : ''} ${p.online ? '' : 'off'} ${mine ? 'me' : ''} ${S.duel ? (p.seat === S.duel.a || p.seat === S.duel.b ? 'duelist' : 'watch') : ''}" data-seat="${p.seat}" style="left:${r === 0 ? '8px' : `calc(50% + ${x.toFixed(1)}px)`};top:calc(50% + ${y.toFixed(1)}px)">
         <div class="tr-av">${p.bot ? '🤖' : esc(p.name.slice(0, 1).toUpperCase())}${S.mano === p.seat ? '<em class="tr-mano" title="Es mano">M</em>' : ''}</div>
         <div class="tr-nm">${esc(p.name.replace('🤖 ', ''))}</div>
         <div class="tr-fan ${mine ? 'mine' : ''}">${mine ? (trv.env != null && S.phase === 'playing' && !S.handOver ? `<span class="tr-env" title="Tus tantos de envido">${trv.env}<small>tantos</small></span>` : '') : fan}</div></div>`;
@@ -293,12 +306,13 @@
     const nm = S.teamNames, myT = S.you % 2;
     const fresh = S.say.filter((x) => x.n > trv.sayN); if (S.say.length) trv.sayN = Math.max(trv.sayN || 0, S.say[S.say.length - 1].n);
     if (!prev) return;
-    for (const x of fresh) trShout(x.s, x.t);
+    for (const x of fresh) { if (/^(Punta y hacha|Duelo \d)/.test(x.t)) trRibbon('⚔️ ' + esc(x.t), 'us'); else trShout(x.s, x.t); }
     const quiso = fresh.some((x) => /quiero/i.test(x.t) && !/no quiero/i.test(x.t));
     for (const ln of lines) {
       let m;
       if ((m = /^Envido: (.*) (\d+) — (.*) (\d+)\. Gana (.*) \(\+(\d+)\)$/.exec(ln))) { const pts = [+m[2], +m[4]], w = pts[0] > pts[1] ? 0 : pts[1] > pts[0] ? 1 : m[5] === nm[0] && m[5] !== nm[1] ? 0 : m[5] === nm[1] && m[5] !== nm[0] ? 1 : null; trWait(quiso ? 900 : delay, () => trEnvidoResult(pts, w, +m[6])); }
-      else if ((m = /^No quiso el envido\. \+(\d+) para (.*)$/.exec(ln))) trWait(delay + 500, () => trRibbon(`No quiso el envido · +${m[1]} para ${esc(m[2])}`, m[2] === nm[myT] ? 'us' : 'them'));
+      else if ((m = /^Punta y hacha: (.*) (\d+) — (.*) (\d+)\. (.*)$/.exec(ln))) trWait(delay + 1200, () => trRibbon(`⚔️ ${esc(m[1])} ${m[2]} — ${esc(m[3])} ${m[4]} · ${esc(m[5])}`, 'us'));
+    else if ((m = /^No quiso el envido\. \+(\d+) para (.*)$/.exec(ln))) trWait(delay + 500, () => trRibbon(`No quiso el envido · +${m[1]} para ${esc(m[2])}`, m[2] === nm[myT] ? 'us' : 'them'));
       else if ((m = /Mano para (.*) \(\+(\d+)\)$/.exec(ln))) {
         const t = m[1] === nm[0] && m[1] !== nm[1] ? 0 : m[1] === nm[1] && m[1] !== nm[0] ? 1 : -1;
         trv.winSeat = t >= 0 ? S.players.find((p) => p.team === t).seat : null;
@@ -347,7 +361,8 @@
     else if (S.handOver) t = 'Fin de mano…';
     else if (resp) { t = esc(S.banner) + ' — ¿qué respondés?'; cls = 'turn'; }
     else if (canPlay) { t = '👉 Tu turno: tocá una carta'; cls = 'turn'; }
-    else if (S.banner) t = esc(S.banner) + '…';
+    else if (S.banner) t = esc(S.banner) + (S.resp >= 0 ? ' · responde ' + esc(nameOf(S.resp).replace('🤖 ', '')) : '') + '…';
+    else if (S.duel && !trInDuel()) t = 'Miran: juegan ' + esc(nameOf(S.duel.a).replace('🤖 ', '')) + ' y ' + esc(nameOf(S.duel.b).replace('🤖 ', ''));
     else if (S.turn >= 0) t = 'Juega ' + esc(nameOf(S.turn).replace('🤖 ', ''));
     if (trv.sig.status === t + cls) return; trv.sig.status = t + cls;
     const el = $('trstatus'); el.className = 'tr-status ' + cls; el.innerHTML = t;
@@ -364,6 +379,17 @@
   // ---------- tu mano ----------
   function trHand(newHand, prev) {
     const el = $('trhand'), ids = S.hand.map((c) => c.id).join(), canPlay = S.opts.includes('play');
+    if (S.duel && !trInDuel()) { // mirando un duelo: en el lugar de la mano va un panel con quiénes juegan
+      const k = 'w' + JSON.stringify([S.duel.a, S.duel.b, S.duel.acc, S.duel.idx, S.you]);
+      if (trv.handIds !== k) {
+        const nm = (s) => esc(nameOf(s).replace('🤖 ', '')), myT = S.you % 2;
+        el.classList.add('watch'); trv.handIds = k;
+        el.innerHTML = `<div class="tr-watch"><b>👀 Miran el duelo</b><span>Juegan ${nm(S.duel.a)} y ${nm(S.duel.b)}</span><small>En la ronda: nosotros ${S.duel.acc[myT]} — ellos ${S.duel.acc[1 - myT]}</small></div>`;
+      }
+      el.classList.remove('can'); el.classList.add('over');
+      return;
+    }
+    if (el.classList.contains('watch')) { el.classList.remove('watch'); el.innerHTML = ''; trv.handIds = ''; }
     if (ids !== trv.handIds) {
       const n = S.hand.length, have = new Map([...el.querySelectorAll('.tr-hc')].map((e) => [e.dataset.id, e]));
       if (!newHand && S.hand.every((c) => have.has(c.id))) { // se jugó una carta: las demás se reacomodan con transición
@@ -434,6 +460,22 @@
     if (prev && !trRM()) trWait(1700, show); else show();
   }
 
+  // ---------- lobby: punta y hacha (solo con 4 o 6 jugadores) ----------
+  const trToOpts = (target) => (+target === 15 ? [10] : [15, 20, 25]); // `hasta` siempre menor al objetivo
+  const trPyhSummary = () => { const c = S.pyh; return c.on ? `desde ${c.from} (${c.when === 'both' ? 'cuando los dos llegan' : 'cuando alguno llega'}) hasta ${c.to} · ${c.score === 'sum' ? 'se suman los puntos' : 'solo la diferencia'}` : 'no'; };
+  function trTarget(v) { // al cambiar el objetivo, `hasta` se ajusta si ya no corresponde
+    window.tg = v;
+    if (S.pyh && S.pyh.active && !trToOpts(v).includes(S.pyh.to)) call('pyh', { key: 'to', value: trToOpts(v).slice(-1)[0] }); else render();
+  }
+  function trPyhBlock() {
+    if (S.n < 4) return '';
+    const c = S.pyh, f = (key, label, opts) => `<label class="tr-pf"><span>${label}</span><select onchange="trPyh('${key}',this.value)">${opts.map(([v, t]) => `<option value="${v}" ${String(c[key]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+    const tos = trToOpts(window.tg || 30);
+    return `<div class="tr-pyh box"><b>⚔️<span class="tr-dt"> Punta y hacha</span></b><small>Manos de duelos 1 contra 1, una por pareja</small>
+      ${f('on', 'Modo', [['false', 'No'], ['true', 'Sí']])}
+      ${c.on ? f('from', 'Desde', [[5, '5 puntos'], [6, '6 puntos'], [10, '10 puntos']]) + f('when', 'Cuándo', [['any', 'Llega un equipo'], ['both', 'Llegan los dos']]) + f('to', 'Hasta', tos.map((x) => [x, x + ' puntos'])) + f('score', 'Puntos', [['sum', 'Se suman'], ['diff', 'Solo la diferencia']]) : ''}</div>`;
+  }
+  function trPyh(key, v) { call('pyh', { key, value: key === 'on' ? v === 'true' : /^\d+$/.test(v) ? +v : v }); }
   function renderTrucoLobby(app) {
     const joined = S.you >= 0;
     const tname = (t) => S.tn[t] || `Equipo ${t + 1}`;
@@ -447,11 +489,12 @@
         <div class="row"><input id="t0" style="flex:1" placeholder="Nombre equipo 1" value="${esc(S.tn[0])}" onchange="trCall('teamname',{t:0,name:this.value})"><input id="t1" style="flex:1" placeholder="Nombre equipo 2" value="${esc(S.tn[1])}" onchange="trCall('teamname',{t:1,name:this.value})"></div>`;
       if (S.host) {
         const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(S.bet)) bets.push(S.bet);
-        b += `<select id="tg" onchange="window.tg=this.value"><option value="30">A 30 puntos</option><option value="15" ${window.tg === '15' ? 'selected' : ''}>A 15 puntos</option></select>
+        b += `<select id="tg" onchange="trTarget(this.value)"><option value="30">A 30 puntos</option><option value="15" ${window.tg === '15' ? 'selected' : ''}>A 15 puntos</option></select>
         <select onchange="trCall('pace',{value:this.value})" title="Ritmo de los bots y del reparto">${[['fast', 'Rápido · bots ~1,5 s'], ['normal', 'Normal · bots ~3,5 s'], ['slow', 'Animado · bots ~5 s']].map(([k, t]) => `<option value="${k}" ${k === S.pace ? 'selected' : ''}>Ritmo: ${t}</option>`).join('')}</select>
         <select onchange="trCall('bet',{amount:+this.value})">${bets.map((x) => `<option value="${x}" ${x === S.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u` : 'Sin apuesta'}</option>`).join('')}</select>
+        ${trPyhBlock()}
         <button onclick="trCall('start',{target:+$('tg').value})" ${okTeams ? '' : 'disabled'}>Empezar (${okTeams ? c0 + ' vs ' + c1 : 'equipos desparejos'})</button>`;
-      } else b += `<div class="box idle">${S.bet ? `Apuesta: 🪙 ${fmt(S.bet)} c/u<br>` : ''}Ritmo: ${{ fast: 'Rápido', normal: 'Normal', slow: 'Animado' }[S.pace]}<br>Esperando que el host empiece…</div>`;
+      } else b += `<div class="box idle">${S.bet ? `Apuesta: 🪙 ${fmt(S.bet)} c/u<br>` : ''}Ritmo: ${{ fast: 'Rápido', normal: 'Normal', slow: 'Animado' }[S.pace]}<br>${S.pyh && S.pyh.active ? `Punta y hacha: ${trPyhSummary()}<br>` : ''}Esperando que el host empiece…</div>`;
       b += `<button class="sec" onclick="leaveTruco()">Salir</button>`;
     } else b += `<button class="sec" onclick="home()">Inicio</button>`;
     app.innerHTML = hdr(S.balance) + `<div class="lobby">${ttl('🃏', 'Truco')}<div class="lsplit"><div class="la">${a}</div><div class="lb">${b}</div></div></div>`;
@@ -485,8 +528,25 @@
           'No quiero: quien cantó suma 1 punto si fue un solo canto; si hubo subidas, suma lo que valían, juntos, los cantos anteriores (ej.: Envido + Envido + Real y no quiero: 4 puntos).',
           'Tantos: con dos cartas del mismo palo valen 20 + la suma de ambas (las figuras 10, 11 y 12 valen 0). Si no tenés dos del mismo palo, valés la carta más alta (las figuras valen 0). Se cuentan las cartas originales de la mano aunque ya las hayas tirado.',
           'Gana el equipo con el mejor tanto individual. Si hay empate, gana el primero en orden de juego a partir del mano.'] },
+        { h: 'Envido en mesas de 4 y 6: los "pies"', p: [
+          'Con 4 o 6 jugadores el envido lo cantan solo los dos últimos en jugar la mano, los "pies": con 4, el 3º y el 4º contando desde el mano de esa mano; con 6, el 5º y el 6º. Como los asientos alternan equipos, hay un pie de cada equipo.',
+          'Cantar envido (o real, o falta) sigue siendo en tu turno y antes de terminar la primera baza, pero solo si sos pie. Lo responde (quiero, no quiero o subir) únicamente el pie del equipo rival; el resto no ve esas opciones y el cartel dice quién responde. Si subís, responde el pie del otro equipo.',
+          'El truco, el retruco y el vale cuatro no cambian: los canta cualquiera en su turno y los responde cualquier rival. Con 2 jugadores tampoco cambia nada.'] },
         { h: 'El envido "va primero"', p: [
-          'Si te cantan Truco (solo el primer canto, no Retruco ni Vale cuatro) y todavía no se jugó la primera baza, podés responder cantando Envido antes de contestar el truco. Una vez aceptado el truco ya no se puede cantar envido.'] },
+          'Si te cantan Truco (solo el primer canto, no Retruco ni Vale cuatro) y todavía no se jugó la primera baza, podés responder cantando Envido antes de contestar el truco (con 4 o 6 jugadores, solo si sos pie). Una vez aceptado el truco ya no se puede cantar envido.'] },
+        { h: 'Mano cortada', p: [
+          'Si ya es imposible que cambie el resultado, la mano se corta ahí nomás y los que faltaban no juegan su carta. Se decide solo con lo que ya se vio en la mesa en esa mano, nunca con las cartas que nadie mostró: así no se filtra quién tiene qué.',
+          'La baza en juego es segura cuando su carta más alta le gana a todas las cartas que todavía no salieron (las de los demás, las tuyas sin jugar y el mazo cuentan como "podrían existir"), sin empate de poder entre equipos distintos, y además con ese ganador la mano ya queda decidida. Ejemplo: ganaste la 1ª baza con el 1 de espadas y en la 2ª tirás el 1 de basto: nadie puede ganarte, y la mano se corta. Si en cambio tirás el 7 de espadas y el 1 de basto no salió, no se corta (alguien podría tenerlo).',
+          'Se cobran los puntos de siempre (1, o los del truco, retruco o vale cuatro aceptado) y el envido ya jugado no cambia. El primer 1 de espadas en la 1ª baza no corta, porque todavía no decide la mano.'] },
+        { h: 'Punta y hacha (modo opcional, 2 contra 2 y 3 contra 3)', p: [
+          'En las manos de punta y hacha cada jugador se enfrenta 1 contra 1 con un rival. Es una variante que cambia según la región; acá es opcional y se configura. El host la elige en el lobby (solo con 4 o 6 jugadores; por defecto está apagada y el juego es el de siempre).',
+          'Duelos: uno por pareja (2 en 2 contra 2, 3 en 3 contra 3), uno atrás del otro. Cada duelo es una mano completa de 1 contra 1 (3 cartas cada uno, con truco, retruco, vale cuatro, envido —en el duelo cantan los dos— y mazo). Parejas: con 4, (1º y 2º asiento) y (3º y 4º); con 6, los que se sientan enfrentados. Empieza el duelista que viene primero desde el mano de la mesa. Los demás miran: ven las cartas jugadas, pero no tienen cartas ni opciones.',
+          'Los puntos de los duelos no tocan el marcador: se acumulan, y cuando termina el último duelo se aplican. Recién ahí se puede ganar la partida. El falta envido usa el objetivo menos el puntaje más alto del marcador.'], tbl: [
+          ['Desde (5, 6 o 10)', 'Con cuántos puntos arranca el modo'],
+          ['Cuándo', 'Llega un equipo: alcanza con que uno llegue al "desde". Llegan los dos: los dos equipos tienen que llegar.'],
+          ['Hasta (múltiplos de 5, menor al objetivo)', 'Se juegan duelos mientras el puntaje más alto sea menor que este valor. A 30: 15, 20 o 25; a 15: 10.'],
+          ['Puntos', 'Se suman: cada equipo suma lo que ganó en los duelos. Solo la diferencia: se le suma solo la diferencia al equipo que sumó más (si empatan, nadie suma).'],
+          ['Alternancia', 'Una vez cumplida la condición, las manos alternan: punta y hacha, normal, punta y hacha, normal… (la primera es de duelos) hasta llegar al "hasta".']] },
         { h: 'Irse al mazo', p: ['En tu turno podés irte al mazo: abandonás la mano y el equipo rival suma los puntos que estaban en juego (1 si no hubo truco; 2, 3 o 4 según el truco aceptado).'] },
         { h: 'Puntaje y fin de la partida', p: ['Los puntos se acumulan corridos (sin "malas" ni "buenas"). Gana el primer equipo que llega a 15 o 30. Si pasa del límite también gana.'] },
         { h: 'Cómo se juega una carta', p: [
@@ -500,7 +560,7 @@
           'Contra bots se gana o se pierde 1 vez la apuesta (los bots son "la casa" y no tienen saldo).',
           'Si el host termina la partida a medias, se devuelven todas las apuestas.'] },
         { h: 'Se puede', ok: [
-          'Cantar envido en la primera baza y subirlo.',
+          'Cantar envido en la primera baza y subirlo (en mesas de 4 y 6, solo si sos pie).',
           'Cantar truco en tu turno y subirlo si aceptaste el anterior.',
           'Irte al mazo en tu turno.',
           'Cambiar de equipo y ponerle nombre a los equipos en el lobby.',
@@ -511,6 +571,8 @@
         { h: 'No se puede', no: [
           'Jugar una carta fuera de tu turno.',
           'Cantar envido una vez terminada la primera baza o con el truco ya aceptado.',
+          'Cantar o responder un envido en mesas de 4 y 6 si no sos pie (el 3º y 4º con 4 jugadores; el 5º y 6º con 6).',
+          'Activar la punta y hacha con 2 jugadores, con la partida en curso o sin ser host.',
           'Subir un canto que hiciste vos o responder uno de tu propio equipo.',
           'Cantar flor: no existe en esta versión.',
           'Empezar con equipos desparejos (1v1, 2v2 o 3v3).',
@@ -523,5 +585,5 @@
       ],
     },
   });
-  window.trCall = call; window.trMenu = trMenu; window.trAct = trAct; window.leaveTruco = leaveTruco;
+  window.trCall = call; window.trTarget = trTarget; window.trPyh = trPyh; window.trMenu = trMenu; window.trAct = trAct; window.leaveTruco = leaveTruco;
 })();

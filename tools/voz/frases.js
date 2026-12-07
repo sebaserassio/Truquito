@@ -8,6 +8,8 @@ const add = (text, pron) => P.push(pron ? { text, pron } : { text });
 
 // Truco
 ['¡Envido!', '¡Real Envido!', '¡Falta Envido!', '¡Truco!', '¡Retruco!', '¡Vale Cuatro!', '¡Quiero!', 'No quiero', 'Me voy al mazo'].forEach((t) => add(t));
+// Truco, punta y hacha (duelos de 2 contra 2: 2 duelos; de 3 contra 3: 3 duelos)
+['Punta y hacha', 'Duelo 1 de 2', 'Duelo 2 de 2', 'Duelo 1 de 3', 'Duelo 2 de 3', 'Duelo 3 de 3'].forEach((t) => add(t));
 // Uno
 ['¡Salto!', '¡Reversa!', '¡Más dos!', '¡UNO!', '¡Cazado!'].forEach((t) => add(t));
 for (const c of COLORES) { add(`¡Más cuatro! ${c}`); add(`Comodín, ${c}`); }

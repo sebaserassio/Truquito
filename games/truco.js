@@ -584,7 +584,7 @@ module.exports = function (db) {
   }
 
   // `internals` solo lo usan los tests de reglas (arman manos fijas y juegan por asiento)
-  return { act, view, broadcast, addClient, ping, has, internals: { room, options, deal, seatAct, envidoValue, startGame } };
+  return { act, view, broadcast, addClient, ping, has, internals: { room, options, deal, seatAct, envidoValue, startGame, startHand, stop: () => { clearTimeout(dealTimer); clearTimeout(botTimer); botTimer = null; } } };
 };
 module.exports.power = power;
 module.exports.envidoPts = envidoPts;

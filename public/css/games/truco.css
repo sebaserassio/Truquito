@@ -235,3 +235,34 @@
   .tr-plq .tr-coin{width:72px;height:72px}.tr-plq .tr-coin b{font-size:30px}.tr-plq .tr-coin small{font-size:9px}
   .tr-env{font-size:14px}
 }
+
+/* ---- punta y hacha: cartel del duelo, mirones y bloque del lobby ---- */
+.tr-duel{display:flex;align-items:center;justify-content:center;gap:4px 10px;flex-wrap:wrap;padding:5px 12px;border-radius:12px;background:linear-gradient(180deg,#2a1c0a,#1a1006);border:1px solid #f0cf6b88;box-shadow:0 4px 12px #0006,inset 0 1px 0 #ffffff14;font-size:12px;line-height:1.2;text-align:center}
+.tr-duel[hidden]{display:none}
+.tr-duel b{color:var(--gold);font:800 12px var(--sans);letter-spacing:.04em;text-transform:uppercase}
+.tr-duel .tr-dn{font-weight:800;color:#fff}
+.tr-duel .tr-dv{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.tr-duel .tr-dv i{font-style:normal;color:#f0cf6bcc;font-weight:600;margin:0 2px}
+.tr-duel em{font-style:normal;font-weight:800;background:#0006;border-radius:999px;padding:1px 10px}
+.tr-duel em .us{color:var(--gold)}.tr-duel em .them{color:#ffb3a8}
+.tr-seat.watch{opacity:.55}
+.tr-seat.duelist .tr-av{box-shadow:0 0 0 3px #f0cf6b,0 3px 8px #000a}
+.tr-hand.watch{display:flex;align-items:center;justify-content:center;pointer-events:none}
+.tr-hand.watch .tr-watch{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 16px;border-radius:14px;background:#0007;border:1px dashed #f0cf6b66;text-align:center;max-width:92%}
+.tr-watch b{color:var(--gold)}.tr-watch span{font-weight:700;overflow-wrap:anywhere}.tr-watch small{opacity:.85}
+.tr-pyh{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;text-align:left;padding:10px}
+.tr-pyh > b{grid-column:1/-1;color:var(--gold)}
+.tr-pyh > small{grid-column:1/-1;opacity:.8;margin-top:-4px}
+.tr-pf{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:11px;opacity:.95}
+.tr-pf select{min-height:38px;font-size:14px}
+@media (orientation:portrait) and (max-height:700px){
+  .trs.duel .tr-stage{min-height:176px;flex-basis:calc(100dvh - 462px)}
+  .tr-duel{padding:3px 10px;font-size:11.5px;gap:2px 8px}.tr-duel .tr-dt{display:none}
+}
+@media (orientation:landscape) and (max-height:540px){
+  .tr-duel{padding:3px 8px;font-size:11px;gap:2px 8px}
+  .trs.duel .tr-stage{height:calc(100dvh - 154px)}
+}
+@media (orientation:landscape) and (min-width:600px) and (min-height:541px){
+  .trs.duel .tr-stage{height:calc(100dvh - 166px)}
+}
