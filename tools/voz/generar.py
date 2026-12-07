@@ -5,7 +5,7 @@ Se corre UNA vez, fuera del servidor (el proyecto no tiene build; los clips qued
   python3 -m venv venv && ./venv/bin/pip install piper-tts      # motor (GPL-3; solo se usa para generar, no se distribuye)
   modelos de rhasspy/piper-voices en huggingface.co: es_AR-daniela-high y es_MX-claude-high (.onnx y .onnx.json) en una carpeta
   ffmpeg con libmp3lame
-Uso: ./venv/bin/python tools/voz/generar.py <carpeta-de-modelos>
+Uso: ./venv/bin/python tools/voz/generar.py <carpeta-de-modelos> [--todo]   (por defecto solo genera los clips que faltan)
 Para agregar una frase: sumarla en tools/voz/frases.js, `node tools/voz/frases.js > tools/voz/frases.json` y volver a correr este script.
 """
 import json, os, subprocess, sys, tempfile, wave
@@ -32,6 +32,8 @@ def main():
         carpeta = os.path.join(SALIDA, vid)
         os.makedirs(carpeta, exist_ok=True)
         for f in frases:
+            if os.path.exists(os.path.join(carpeta, f["slug"] + ".mp3")) and "--todo" not in sys.argv:
+                continue  # incremental: solo se generan las frases nuevas (con --todo se regeneran todas)
             with tempfile.TemporaryDirectory() as tmp:
                 wav = os.path.join(tmp, "x.wav")
                 with wave.open(wav, "wb") as w:

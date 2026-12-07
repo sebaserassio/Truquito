@@ -17,7 +17,7 @@ En todos, el host (el primero en entrar) arma la partida en el lobby; las apuest
 
 ## Truco
 1 contra 1, 2 contra 2 o 3 contra 3, a 15 o a 30 puntos, baraja española de 40, sin flor. Truco / retruco / vale cuatro, envido / real envido / falta envido (con subidas), irse al mazo, reiniciar la mano.
-- **Ritmo** (lobby, solo host): Rápido es el tiempo de antes; Normal (por defecto) multiplica por 2 las esperas de los bots y el reparto; Animado por 3,2. El selector muestra cuánto tardan los bots (Truco ~2 / ~3,5 / ~5 s; Uno ~1,3 / ~2,6 / ~4 s). Solo afecta a los bots y al reparto: entre humanos juega cada uno a su ritmo.
+- **Ritmo** (lobby, solo host): Rápido es ágil (×0,65: el bot responde en ~1,5 s); Normal (por defecto) multiplica por 2 las esperas de los bots y el reparto; Animado por 3,2. El selector muestra cuánto tardan los bots (Truco ~1,5 / ~3,5 / ~5 s; Uno ~1,3 / ~2,6 / ~4 s). Solo afecta a los bots y al reparto: entre humanos juega cada uno a su ritmo.
 - **Jugar una carta:** tocar y mantener la levanta; soltar sin mover la juega, o arrastrarla hacia arriba, a la mesa. Arrastrarla hacia abajo cancela.
 - **Apuesta:** cada humano pone la apuesta; cada humano del equipo ganador cobra el doble (contra bots, 1×).
 

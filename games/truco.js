@@ -72,7 +72,7 @@ module.exports = function (db) {
   // ---------- estado ----------
   const room = { bet: 0, escrow: false, players: [], hostId: null, tn: ['', ''], phase: 'lobby', target: 30, scores: [0, 0], mano: 0, hand: null, log: [], winner: null, pace: 'normal', say: [], sayN: 0 };
   // Ritmo: multiplica las esperas de los bots y el reparto (Rápido = como era antes). Lo elige el host en el lobby.
-  const PACE = { fast: 1, normal: 2, slow: 3.2 };
+  const PACE = { fast: 0.65, normal: 2, slow: 3.2 }; // Rápido es bastante más ágil que antes (pedido del dueño); Normal y Animado no cambian
   const BS = process.env.BOT_SPEED ? +process.env.BOT_SPEED : 1; // multiplicador de demoras (tests)
   const bs = () => BS * (PACE[room.pace] || 1);
   const clients = new Map(); // id -> Set(res)

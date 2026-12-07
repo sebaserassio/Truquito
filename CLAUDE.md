@@ -67,7 +67,7 @@ test/              tests de reglas con node:test, sin dependencias (`node --test
 - Los bots son "la casa": no tienen saldo.
 
 ## Juegos y reglas
-**Truco** (1v1, 2v2, 3v3, a 15 o 30, sin flor, con bots, equipos con nombre, ritmo Rápido/Normal/Animado elegido por el host con `pace`; las esperas de bots y del reparto se multiplican ×1/×2/×3,2): truco/retruco/vale cuatro, envido/real/falta (con subidas), mazo, reiniciar mano. Apuesta fijada por el host en el lobby: cada humano la pone al empezar; **cada humano del equipo ganador cobra 2×** (contra bots se gana/pierde 1×). Si el host termina la partida a medias, se devuelven las apuestas.
+**Truco** (1v1, 2v2, 3v3, a 15 o 30, sin flor, con bots, equipos con nombre, ritmo Rápido/Normal/Animado elegido por el host con `pace`; las esperas de bots y del reparto se multiplican ×0,65/×2/×3,2: Rápido ≈ 1,5 s por respuesta del bot): truco/retruco/vale cuatro, envido/real/falta (con subidas), mazo, reiniciar mano. Apuesta fijada por el host en el lobby: cada humano la pone al empezar; **cada humano del equipo ganador cobra 2×** (contra bots se gana/pierde 1×). Si el host termina la partida a medias, se devuelven las apuestas.
 
 **Blackjack** (mesa única, hasta 8; si se agota el mazo se abre uno nuevo): banca se planta en 17 (también 17 blando), blackjack paga 3:2, se puede doblar con 2 cartas, sin split ni seguro, la banca mira blackjack con 10/As. Mazo nuevo por ronda. 30 s por jugada (si no, se planta); la ronda siguiente arranca sola a los 15 s. No se puede levantar quien está jugando una ronda.
 

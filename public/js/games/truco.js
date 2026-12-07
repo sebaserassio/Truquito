@@ -448,7 +448,7 @@
       if (S.host) {
         const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(S.bet)) bets.push(S.bet);
         b += `<select id="tg" onchange="window.tg=this.value"><option value="30">A 30 puntos</option><option value="15" ${window.tg === '15' ? 'selected' : ''}>A 15 puntos</option></select>
-        <select onchange="trCall('pace',{value:this.value})" title="Ritmo de los bots y del reparto">${[['fast', 'Rápido · bots ~2 s'], ['normal', 'Normal · bots ~3,5 s'], ['slow', 'Animado · bots ~5 s']].map(([k, t]) => `<option value="${k}" ${k === S.pace ? 'selected' : ''}>Ritmo: ${t}</option>`).join('')}</select>
+        <select onchange="trCall('pace',{value:this.value})" title="Ritmo de los bots y del reparto">${[['fast', 'Rápido · bots ~1,5 s'], ['normal', 'Normal · bots ~3,5 s'], ['slow', 'Animado · bots ~5 s']].map(([k, t]) => `<option value="${k}" ${k === S.pace ? 'selected' : ''}>Ritmo: ${t}</option>`).join('')}</select>
         <select onchange="trCall('bet',{amount:+this.value})">${bets.map((x) => `<option value="${x}" ${x === S.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u` : 'Sin apuesta'}</option>`).join('')}</select>
         <button onclick="trCall('start',{target:+$('tg').value})" ${okTeams ? '' : 'disabled'}>Empezar (${okTeams ? c0 + ' vs ' + c1 : 'equipos desparejos'})</button>`;
       } else b += `<div class="box idle">${S.bet ? `Apuesta: 🪙 ${fmt(S.bet)} c/u<br>` : ''}Ritmo: ${{ fast: 'Rápido', normal: 'Normal', slow: 'Animado' }[S.pace]}<br>Esperando que el host empiece…</div>`;
