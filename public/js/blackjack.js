@@ -221,7 +221,9 @@ const bjPlateH = (c) => Math.max(c * 0.72, 3.1 * Math.max(8.5, Math.min(13, c * 
 function bjPlace(W, H, rail, cw, n, wts, sumW) {
   const dcw = Math.max(26, Math.min(cw * 1.22, 58, W * 0.13)), dch = dcw * 1.4;
   const dy = rail + 22 + dch / 2 + 4;                               // centro de la mano de la banca
-  const yc = Math.max(dy + dch / 2 + 22, H * 0.2);                   // centro del semicírculo de la mesa
+  // centro del semicírculo de la mesa; con mesa llena (7-8) sube hasta la mano de la banca: los asientos solo ocupan desde ~25° hacia abajo,
+  // así que el arco gana largo (≈ +10 % de carta en 360x640) sin tocar la banca
+  const yc = n >= 7 ? Math.max(dy + 10, H * 0.13) : Math.max(dy + dch / 2 + 22, H * 0.2);
   const rs = cw * 0.62, hwd = cw * 1.75, pwd = Math.max(44, Math.min(cw * 2.1, 84)), pht = bjPlateH(cw);
   const rx0 = W / 2 - rail - rs - 6, bot = rail + 8 + pht + rs;      // reserva abajo para la chapa
   const ry0 = Math.max(40, H - yc - bot);

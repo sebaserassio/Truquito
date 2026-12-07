@@ -97,9 +97,9 @@ test/              tests de reglas con node:test, sin dependencias (`node --test
 - Diseño compartido: tokens en `:root` de `app.css`; fichas en `public/css/games/_chips.css` (`.chip`, `.stack`, `.chip.fly`…, uso documentado en su encabezado); baraja española en `public/js/games/_deck-es.js`/`_deck-es.css` (Truco y Chinchón). Documentación: `docs/diseno-y-3d.md`.
 
 ## Pendiente
-1. Medir fps, calor y batería del 3D (ruleta, La Vida) en un celular real (S20 FE).
+1. Que el dueño pruebe en el S20 FE: el 3D (selector **Gráficos** en 🔊: Automática/Alta/Liviana/Sin 3D; medir fps, calor y batería en ruleta y La Vida) y las voces grabadas (Daniela/Claude; opinión sobre cuál suena mejor).
 2. Probar el chat de voz entre celulares reales por internet (NAT sin TURN).
-3. Detalles cosméticos abiertos tras el QA táctil (ruleta en 667×375 solo pleno directo, botones del header de 28 px en horizontal bajo, etc.): lista completa en `docs/decisiones.md` → "Abierto".
+3. Detalles cosméticos abiertos: lista en `docs/decisiones.md` → "Abierto" (Blackjack con 8 jugadores en 360×640, Póker en horizontal bajo, etc.).
 
 ## Cómo probar
 - Levantar con datos descartables: `PORT=3111 DATA_FILE=/tmp/x.json BOT_SPEED=0.02 node server.js`.

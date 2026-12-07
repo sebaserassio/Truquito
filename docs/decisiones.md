@@ -43,13 +43,22 @@ Reportó: la ruleta con fichas mal puestas y el selector de ritmo que "no se not
 - `/audio/` (clips de voz mp3) se sirve con caché de 7 días y el service worker lo cachea como `/vendor` e `/img`.
 - Cosmético resuelto: con 6 jugadores en 360×640 la mano del Truco ahora entra sin scroll (el escenario toma el alto que sobra en vertical bajo).
 
+## Ronda de cierre de cosméticos y cambios del dueño (2026-12-07, tarde)
+Con las respuestas del dueño se hizo: **Truco migrado a módulo** (`games/truco.js`, rutas `/g/truco/*`, cliente en `public/js/games/truco.js`), **selector de gráficos** (`Gfx`), **voz neuronal pregrabada**, orden fijo de juegos (`GAME_ORDER` en `core.js`: Truco primero) y los cosméticos abiertos:
+- **Ruleta acostada chica (667×375):** la mesa ocupa todo el ancho (casillero de 46×39 px) y los bordes/esquinas se tocan directo (161/161 posiciones en 6 tamaños). Calle y línea sobre las docenas: zona de 10 px.
+- **Header en horizontal bajo:** botones de 40×36 px (antes 36×28) sin mover el contenido de los juegos; a ≤380 px las píldoras se compactan y "Maximiliano1" ya no se corta.
+- **Uno:** chapas sin solape con 8–9 oponentes en horizontal; el segundo toque sobre la carta levantada se resuelve con la inversa de su transform (0 errores en ~1000 puntos por tamaño); el lobby entra sin scroll en 412×915.
+- **Blackjack 8 jugadores:** el centro del semicírculo sube hacia la banca; cartas de 25,8 px (360×640) y 30,3 px (932×430).
+- **La Vida:** marco de madera y rótulos del respaldo CSS corregidos; insignias de 8 peones en rejilla. Truco 6 jugadores en 360×640 entra sin scroll.
+
 ## Abierto (cosmético; ningún bug de toque conocido)
-- Ruleta en 667×375: la mesa es chica (casillero de 25×36 px), por toque directo solo se apuesta pleno; el resto va por la **lupa** (es el diseño actual). Más precisión pediría más ancho de mesa.
-- Header en horizontal bajo: los botones miden 36×28 px (`app.css`, `.mute{height:28px}`); subirlos mueve cálculos de alto de otros juegos. Con 4 botones a 360 px un nombre largo queda "Maximili…".
-- Blackjack con 8 jugadores en 360×640: cartas de la mesa de 24–35 px (el total y tu mano grande son legibles).
-- Uno: en horizontal con 10 jugadores una chapa pisa 6–16 % el abanico vecino; en el 2–3 % inferior de la franja de una carta levantada, el segundo toque puede caer en la vecina (11 de ~370 casos extremos); el lobby a 412×915 pide ~125 px de scroll para llegar a "Empezar".
-- La Vida: con la cámara "deed" y un casillero de la fila inferior (49° de elevación) el marco de madera tapa la parte baja del nombre y el precio; rótulos "SUERTI"/"IMPREV" recortados en el tablero de respaldo CSS.
-- Un HTTP 400 en consola, visto una sola vez en tablet con movimiento reducido, no reproducido.
+- **Blackjack con 8 jugadores en 360×640:** las cartas de la mesa miden ~27 px (no llegó a 30: el límite son los asientos de los costados; habría que rediseñar la disposición). El total y tu mano grande en el dock se leen bien.
+- **Póker en horizontal bajo (667×375):** 13–16 px de overflow vertical (ya estaba antes).
+- **Uno:** el lobby en 360×640 todavía necesita scroll; en horizontal bajo la verificación del segundo toque es solo geométrica (la prueba con toque real fue inestable ahí).
+- **La Vida:** con 8 peones apilados en la vista lejana las insignias 3D miden 6–8 px (no se pisan, pero son chicas); en 360×640 dos tarjetas de jugador quedan bajo el dock (se alcanzan con scroll).
+- **Voces:** no se pudo escuchar el resultado de los clips desde el entorno de desarrollo (sin salida de audio): falta la opinión del dueño sobre Daniela y Claude. Las frases con nombres o montos siguen con la voz del celular (mezcla de voces en Póker, Blackjack, Chinchón, Vida y Dibuja).
+- **3D en el S20 FE:** sin probar todavía; el selector Gráficos (Automática/Alta/Liviana/Sin 3D) está para ajustarlo. Medido por software: liviana renderiza 4–12× más rápido que alta.
+- Un HTTP 400 en consola visto una sola vez en tablet con movimiento reducido, no reproducido.
 
 ## Cómo actualizar el celular del dueño (Termux)
 Su copia está en `~/truquito` (minúscula; el widget `~/.shortcuts/Truquito.sh` hace `cd ~/truquito && bash run.sh`) y ya está en la rama `main`. Para traer cambios: `cd ~/truquito && git pull`, apagar el servidor (widget "Truquito-apagar" o `bash stop.sh`), tocar el widget y recargar la app. No hace falta correr `instalar.sh` salvo que cambie ese script. Los saldos viven en `data.json` (Git lo ignora).
