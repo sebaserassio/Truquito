@@ -180,7 +180,8 @@
   #rl .dock .btns button:first-child,#rl .dock .btns button:last-child{flex:0 0 40px}
   #rl .dock .me{font-size:11px;line-height:1.2}
   #rl .led{display:none}
-  #rlbanner{position:fixed;left:calc(8px + var(--rlww) + 10px);right:8px;bottom:6px;top:auto}
+  #rlbanner{position:fixed;left:calc(8px + var(--rlww) + 10px);right:8px;bottom:6px;top:auto;z-index:8}
+  #rlbanner .banner{background:#06130df5}#rlbanner .banner.win{background:linear-gradient(180deg,#1f7a42,#0f4a27)}#rlbanner .banner.lose{background:#4a1818}
   #rl .resbig{width:clamp(30px,22%,44px);font-size:16px;border-width:2px}
 }
 @media (max-height:540px){
