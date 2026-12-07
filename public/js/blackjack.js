@@ -164,12 +164,13 @@ function bjLayout(force) {
   BJ.key = key;
   const n = names.length, rail = Math.max(8, Math.min(22, W * 0.036)), land = W / H > 1.1;
   const meS = n <= 4 ? 1.3 : n <= 6 ? 1.18 : n === 7 ? 1.1 : 1.0, wts = names.map((_, i) => (i === B.me ? meS : 1)), sumW = wts.reduce((a, b) => a + b, 0) || 1;
-  const maxCw = n <= 2 ? 0.17 * W : n <= 4 ? 0.14 * W : n <= 6 ? 0.115 * W : 0.1 * W;
+  const wm = n >= 7 ? 1.8 : n >= 5 ? 2.0 : 2.25;                     // ancho máximo de una mano (en cartas): con la mesa llena las cartas se solapan más y las cartas crecen
+  const maxCw = n <= 2 ? 0.17 * W : n <= 4 ? 0.14 * W : n <= 6 ? 0.115 * W : 0.115 * W;
   // tamaño de carta: el más grande en que las manos, círculos y chapas de distintos asientos no se pisan
   let cw = Math.min(maxCw, 64, H * 0.13, 56), geo;
   for (let it = 0; it < 40; it++) {
     geo = bjPlace(W, H, rail, cw, n, wts, sumW);
-    if (bjOverlaps(geo, cw, wts, W) === 0 || cw <= 24) break;
+    if (bjOverlaps(geo, cw, wts, W, wm) === 0 || cw <= 24) break;
     cw *= 0.97;
   }
   BJ.geo = geo;
@@ -185,12 +186,12 @@ function bjLayout(force) {
   names.forEach((nm, i) => {
     const sc = BJ.seats[nm], p = geo.p[i]; if (!sc) return;
     const me = i === B.me, scw = cw * wts[i];
-    sc.cw = scw;
+    sc.cw = scw; sc.wm = wm;
     const st = sc.el.style;
     st.left = bjR(p.x) + 'px'; st.top = bjR(p.y) + 'px'; st.setProperty('--cw', bjR(scw) + 'px');
     st.setProperty('--hx', bjR(p.hx) + 'px'); st.setProperty('--hy', bjR(p.hy) + 'px');
     st.setProperty('--px', bjR(p.px) + 'px'); st.setProperty('--py', bjR(p.py) + 'px'); st.setProperty('--pw', bjR(geo.pwd * wts[i]) + 'px');
-    st.zIndex = 3 + Math.round(p.y / H * 10) + (me ? 20 : 0);
+    st.setProperty('--zc', 3 + Math.round(p.y / H * 10) + (me ? 20 : 0));   // los asientos de más abajo tapan a los de arriba; tu mano siempre arriba (el z-index vive en cada carta: las chapas quedan sobre todas las manos)
     sc.el.classList.toggle('me', me);
     bjHandLay(sc);
   });
@@ -202,25 +203,26 @@ function bjLayout(force) {
   arc('bjp1', y1, Rb); arc('bjp2', y1 + fs * 1.9, Rb); arc('bjp3', y1 + fs * 3.5, Rb);
   svg.style.setProperty('--fs', fs + 'px');
 }
-function bjOverlaps(geo, cw, wts, W) {
+function bjOverlaps(geo, cw, wts, W, wm = 2.25) {
   const R = [];
   geo.p.forEach((p, i) => {
     const sc = wts[i], c = cw * sc;
-    R.push({ i, x: p.x + p.hx, y: p.y + p.hy + c * 0.1, w: c * 2.2, h: c * 1.75 }, { i, x: p.x, y: p.y, w: c * 1.25, h: c * 1.25 }, { i, x: p.x + p.px, y: p.y + p.py, w: geo.pwd * sc, h: c * 0.72 });
+    R.push({ i, x: p.x + p.hx, y: p.y + p.hy + c * 0.1, w: c * (wm + 0.05), h: c * 1.75 }, { i, x: p.x, y: p.y, w: c * 1.25, h: c * 1.25 + 14 }, { i, x: p.x + p.px, y: p.y + p.py, w: geo.pwd * sc, h: bjPlateH(c) });
   });
   R.push({ i: -1, x: W / 2, y: geo.dy + geo.dcw * 0.1, w: geo.dcw * 2.3, h: geo.dcw * 1.9 });
   let bad = 0;
   for (let a = 0; a < R.length; a++) for (let b = a + 1; b < R.length; b++) {
     const A = R[a], B2 = R[b]; if (A.i === B2.i && A.i >= 0) continue;
-    if (Math.abs(A.x - B2.x) < (A.w + B2.w) / 2 - 10 && Math.abs(A.y - B2.y) < (A.h + B2.h) / 2 - 10) bad++;
+    if (Math.abs(A.x - B2.x) < (A.w + B2.w) / 2 - 4 && Math.abs(A.y - B2.y) < (A.h + B2.h) / 2 - 4) bad++;
   }
   return bad;
 }
+const bjPlateH = (c) => Math.max(c * 0.72, 3.1 * Math.max(8.5, Math.min(13, c * 0.33))); // alto real de la chapa (nombre + leyenda, en dos líneas)
 function bjPlace(W, H, rail, cw, n, wts, sumW) {
   const dcw = Math.max(26, Math.min(cw * 1.22, 58, W * 0.13)), dch = dcw * 1.4;
   const dy = rail + 22 + dch / 2 + 4;                               // centro de la mano de la banca
   const yc = Math.max(dy + dch / 2 + 22, H * 0.2);                   // centro del semicírculo de la mesa
-  const rs = cw * 0.62, hwd = cw * 1.75, pwd = Math.max(44, Math.min(cw * 2.1, 84)), pht = cw * 0.72;
+  const rs = cw * 0.62, hwd = cw * 1.75, pwd = Math.max(44, Math.min(cw * 2.1, 84)), pht = bjPlateH(cw);
   const rx0 = W / 2 - rail - rs - 6, bot = rail + 8 + pht + rs;      // reserva abajo para la chapa
   const ry0 = Math.max(40, H - yc - bot);
   const th1 = 7 * Math.PI / 180, th2 = Math.PI - th1;
@@ -243,9 +245,9 @@ function bjPlace(W, H, rail, cw, n, wts, sumW) {
     vx = vx * (1 - tu); vy = vy * (1 - tu) - tu; const vn = Math.hypot(vx, vy) || 1; vx /= vn; vy /= vn;
     const sc = wts[i], c = cw * sc, rr = rs * sc;
     const hd = rr + (c * 0.9 * Math.abs(vx) + c * 0.74 * Math.abs(vy)) + 2;
-    const o = { x, y, hx: vx * hd, hy: vy * hd, px: 0, py: rr + pht * sc * 0.5 + 3 + c * 0.12 };  // la chapa va siempre debajo del círculo
+    const o = { x, y, hx: vx * hd, hy: vy * hd, px: 0, py: rr + bjPlateH(c) * 0.5 + 3 + c * 0.12 };  // la chapa va siempre debajo del círculo
     const m = pwd * sc * 0.5 + 2;                                    // que la chapa y la mano no se salgan de la mesa
-    o.px = Math.max(m - x, Math.min(W - m - x, o.px)); o.py = Math.min(H - pht * sc * 0.5 - 2 - y, o.py);
+    o.px = Math.max(m - x, Math.min(W - m - x, o.px)); o.py = Math.min(H - bjPlateH(c) * 0.5 - 2 - y, o.py);
     o.hx = Math.max(hwd * 0.5 * sc + 2 - x, Math.min(W - hwd * 0.5 * sc - 2 - x, o.hx));
     p.push(o);
   }
@@ -254,7 +256,7 @@ function bjPlace(W, H, rail, cw, n, wts, sumW) {
 
 // ---------- manos ----------
 function bjHandLay(h) { // reparte las cartas en abanico centrado en la mano
-  const k = h.cards.length, cw = h.cw, stepMax = cw * 0.5, maxW = cw * (h.dealer ? 2.9 : 2.25);
+  const k = h.cards.length, cw = h.cw, stepMax = cw * 0.5, maxW = cw * (h.dealer ? 2.9 : (h.wm || 2.25));
   const step = k > 1 ? Math.min(stepMax, (maxW - cw) / (k - 1)) : 0;
   h.hand.style.setProperty('--cw', bjR(cw) + 'px');
   h.cards.forEach((ce, i) => {
@@ -585,9 +587,16 @@ function bjTick() { // 4 veces por segundo: segundos del turno, cuenta atrás de
 }
 
 // ---------- panel de controles ----------
+// tu mano en grande (las cartas de la mesa quedan chicas con muchos jugadores): solo las que ya se ven en la mesa
+function bjMyCards(msc) {
+  const cs = msc ? msc.cards.filter((ce) => ce._landed && ce._c && ce.dataset.hole !== '1').map((ce) => ce._c) : [];
+  if (!cs.length) return { html: '', key: '' };
+  return { key: cs.map((c) => c.r + c.s).join(), html: `<div class="bjmy" style="--nm:${Math.max(1, cs.length - 1)}" aria-label="Tu mano">${cs.map((c) => `<img src="${bjSrc(c)}" alt="${c.r}${c.s}" draggable="false">`).join('')}</div>` };
+}
 function bjDock() {
   const dk = $('bjdock'); if (!dk || !B) return;
   const mine = B.me >= 0 ? B.seats[B.me] : null, d = B;
+  const my = mine && d.phase !== 'betting' && mine.inRound ? bjMyCards(BJ.seats[mine.name]) : { html: '', key: '' };
   let h = '', key = '';
   const leave = mine && !(mine.inRound && d.phase === 'playing') ? `<button class="bjleave" onclick="leaveBj()" title="Levantarme de la mesa">Levantarme</button>` : '';
   if (!mine) {
@@ -603,14 +612,14 @@ function bjDock() {
     const msc = BJ.seats[mine.name], vis = msc ? bjVis(msc) : [], v = vis.length ? bjVal(vis) : null;
     if (d.opts.length && d.turn === d.me && BJ.turnShown === d.me) {
       const dbl = d.opts.includes('double');
-      key = 'turn' + mine.hand.length + ':' + dbl + ':' + vis.length;
-      h = `<div class="bjst turn"><span>Tu turno${v ? ' · <b>' + v.t + (v.soft ? ' blando' : '') + '</b>' : ''}</span><span class="bjtt" id="bjtt">${Math.ceil(Math.max(0, BJ.deadline - bjNow()) / 1000)} s</span></div>
+      key = 'turn' + mine.hand.length + ':' + dbl + ':' + vis.length + ':' + my.key;
+      h = `<div class="bjtop">${my.html}<div class="bjst turn"><span>Tu turno${v ? ' · <b>' + v.t + (v.soft ? ' blando' : '') + '</b>' : ''}</span><span class="bjtt" id="bjtt">${Math.ceil(Math.max(0, BJ.deadline - bjNow()) / 1000)} s</span></div></div>
         <div class="bjtb"><u></u></div>
         <div class="bjact"><button class="hit" onclick="Snd.click();bjDo('hit')"><i>＋</i>Pedir</button><button class="stand" onclick="Snd.click();bjDo('stand')"><i>✋</i>Plantarse</button>${dbl ? `<button class="dbl" onclick="Snd.chip();bjDo('double')"><i>×2</i>Doblar</button>` : ''}</div>`;
     } else {
       const who = d.turn >= 0 && d.seats[d.turn] && BJ.turnShown >= 0 ? d.seats[d.turn].name : '';
-      key = 'wait' + d.turn + ':' + BJ.turnShown + ':' + mine.inRound + ':' + (v ? v.t + '' + v.soft : '');
-      h = `<div class="bjst"><span>${mine.inRound ? (who ? 'Juega <b>' + esc(who) + '</b>' : 'Reparto…') : 'Esperá la próxima ronda'}</span><span class="bjtt" id="bjtt"></span>${leave}</div>
+      key = 'wait' + d.turn + ':' + BJ.turnShown + ':' + mine.inRound + ':' + (v ? v.t + '' + v.soft : '') + ':' + my.key;
+      h = `<div class="bjtop">${my.html}<div class="bjst"><span>${mine.inRound ? (who ? 'Juega <b>' + esc(who) + '</b>' : 'Reparto…') : 'Esperá la próxima ronda'}</span><span class="bjtt" id="bjtt"></span>${leave}</div></div>
         <div class="bjtb"><u></u></div>
         ${mine.inRound && v ? `<div class="bjmine">Tu mano: <b>${v.t}${v.soft ? ' blando' : ''}</b> · apuesta 🪙 ${fmt(mine.bet)}</div>` : ''}`;
     }
@@ -619,8 +628,8 @@ function bjDock() {
     else {
       const net = mine.inRound ? mine.payout - mine.bet : 0;
       const msg = !mine.inRound ? 'Ronda terminada' : mine.result === 'blackjack' ? `¡Blackjack! <b class="win">+${fmt(net)}</b>` : net > 0 ? `¡Ganaste! <b class="win">+${fmt(net)}</b>` : net === 0 ? 'Empate · te devuelven la apuesta' : `Perdiste <b class="lose">−${fmt(mine.bet)}</b>`;
-      key = 'done' + mine.result + net;
-      h = `<div class="bjst"><span>${msg}</span>${leave}</div><div class="bjnext">Nueva ronda en <b id="bjcd">${Math.max(0, Math.ceil((BJ.nextAt - bjNow()) / 1000))}</b> s</div>
+      key = 'done' + mine.result + net + ':' + my.key;
+      h = `<div class="bjtop">${my.html}<div class="bjst"><span>${msg}</span>${leave}</div></div><div class="bjnext">Nueva ronda en <b id="bjcd">${Math.max(0, Math.ceil((BJ.nextAt - bjNow()) / 1000))}</b> s</div>
         <div class="btns"><button class="bjbig ok" onclick="Snd.click();bjCall('next')">Nueva ronda</button></div>`;
     }
   }

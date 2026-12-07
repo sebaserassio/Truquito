@@ -380,7 +380,7 @@ function rlUpdate() {
     if (RLV.phase === 'result' && RLV.round) {
       const y = RLV.round.you, col = { red: 'rojo', black: 'negro', green: 'verde' }[RLV.round.color];
       const oth = RLV.round.players.filter((p) => p.name !== me.name && p.net !== 0), others = oth.slice(0, 3).map((p) => `${esc(p.name)} ${p.net > 0 ? '+' : '−'}${fmt(Math.abs(p.net))}`).join(' · ') + (oth.length > 3 ? ` · y ${oth.length - 3} más` : '');
-      const sub = `Salió ${rlLbl(RLV.round.result)} ${col}${others ? '<br>' + others : ''}`;
+      const sub = `Salió ${rlLbl(RLV.round.result)} ${col}${others ? ' · ' + others : ''}`;
       b.innerHTML = y && y.bet > 0
         ? (y.net > 0 ? `<div class="banner win">🎉 ¡Ganaste +${fmt(y.net)} 🪙!<small>${sub}</small></div>` : y.net < 0 ? `<div class="banner lose">Perdiste −${fmt(-y.net)} 🪙<small>${sub}</small></div>` : `<div class="banner">Recuperaste lo apostado<small>${sub}</small></div>`)
         : `<div class="banner">Salió ${rlLbl(RLV.round.result)} ${col}<small>${others || 'No apostaste en esta ronda'}</small></div>`;
@@ -724,7 +724,7 @@ function rl2Build(wrap) {
 function rl2Size(wrap) {
   const g = rl.g2, cv = g.cv, dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.round(wrap.clientWidth * dpr), h = Math.round(wrap.clientHeight * dpr);
-  cv.width = w; cv.height = h; g.S = Math.min(w, h * 1.12); g.rim = rl2Rim(Math.round(g.S)); g.rot = rl2Rotor(Math.round(g.S));
+  cv.width = w; cv.height = h; g.S = Math.min(w, h); g.rim = rl2Rim(Math.round(g.S)); g.rot = rl2Rotor(Math.round(g.S));
 }
 function rl2Rim(S) {
   const c = rlCanvas(S, S), x = c.getContext('2d'), R0 = S / 2;

@@ -201,6 +201,7 @@
 @media (orientation:landscape) and (min-width:600px){
   .split.trs{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:stretch}
   .trs .sa{position:static}
+  .tr-team .nm{-webkit-line-clamp:1}
   .trs .sa .tr-stage{height:calc(100dvh - 128px);flex:none;min-height:0;max-height:none}
   .trs .sb{justify-content:flex-end;max-height:none;overflow:visible;padding-bottom:4px}
   .trs{--hcw:clamp(56px,min(15vw,22dvh),112px)}
@@ -222,6 +223,7 @@
   .tr-btns{min-height:calc(34px*2 + 6px);gap:6px}.tr-b{min-height:34px;padding:6px 11px;font-size:13px}
   .tr-status{font-size:12px;min-height:16px}
   .tr-stage{min-height:190px}
+  .trs{--hcw:clamp(58px,min(26vw,11dvh),118px)}
 }
 @media (orientation:portrait) and (min-width:700px){
   .trs{--hcw:clamp(90px,15dvh,130px)}

@@ -32,7 +32,7 @@
 .ucard.back .mid{font-size:.34em;color:#ffd51f;transform:rotate(-30deg);letter-spacing:.01em;text-shadow:.04em .04em 0 #6a0d00,0 0 .08em #0008;-webkit-text-stroke:.02em #b31600;paint-order:stroke fill}
 
 /* ---------- mesa ---------- */
-.utable{--scy:60%;--sry:41%;--srx:37%;position:relative;container-type:size;width:100%;height:clamp(280px,calc(100dvh - 168px - var(--cw)*1.97),760px);border-radius:26px;overflow:hidden;flex:none;isolation:isolate;
+.utable{--scy:60%;--sry:41%;--srx:37%;position:relative;container-type:size;width:100%;height:clamp(280px,calc(100dvh - 168px - var(--cw)*1.97),760px);border-radius:26px;overflow:hidden;overflow:clip;flex:none;isolation:isolate;
   background:radial-gradient(120% 95% at 50% 58%,#0000 52%,#000000a0 100%),repeating-linear-gradient(45deg,#ffffff07 0 2px,transparent 2px 6px),radial-gradient(ellipse at 50% 55%,#228f68 0%,#157050 42%,#0b4531 80%,#072e22 100%);
   box-shadow:0 14px 28px -8px #000c,0 0 0 1px #000,0 0 0 2px #f0cf6b33;transition:--cc .55s}
 .utable::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:9;border:8px solid transparent;

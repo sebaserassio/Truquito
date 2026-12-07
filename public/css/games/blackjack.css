@@ -7,7 +7,7 @@
 .bjhw{display:contents}
 .bjgame .sa{min-width:0}
 .bjt{position:relative;width:100%;flex:none;overflow-x:clip;margin-block:2px;
-  height:clamp(300px,calc(100dvh - 276px),min(158vw,1000px))}
+  height:clamp(300px,calc(100dvh - 240px),min(158vw,1000px))}
 .bjin{position:absolute;inset:0;transform:perspective(1500px) rotateX(8deg);transform-origin:50% 28%;
   --rail:12px;--cw:30px;--dcw:36px;--tsd:19px}
 
@@ -52,11 +52,11 @@
 
 /* ---- asiento ---- */
 .bjs{position:absolute;width:0;height:0;--csd:calc(var(--cw)*.78);font-size:clamp(8.5px,calc(var(--cw)*.33),13px)}
-.bjs.dealing{z-index:60!important}
+.bjs.dealing{--zc:60}
 .bjs.in{animation:bjsin .45s cubic-bezier(.2,.9,.3,1) both}
 @keyframes bjsin{from{opacity:0;transform:translateY(14px) scale(.85)}}
 .bjs.leaving{opacity:0;transition:opacity .3s;pointer-events:none}
-.bjspot{position:absolute;left:0;top:0;width:calc(var(--cw)*1.25);aspect-ratio:1;translate:-50% -50%;border-radius:50%}
+.bjspot{position:absolute;z-index:1;left:0;top:0;width:calc(var(--cw)*1.25);aspect-ratio:1;translate:-50% -50%;border-radius:50%}
 .bjring{position:absolute;inset:0;border-radius:50%;border:max(1.5px,calc(var(--cw)*.05)) solid #f0cf6bb0;
   background:radial-gradient(circle,#0003 0,#0001 70%,#0000 100%);box-shadow:0 0 0 calc(var(--cw)*.05) #0005,inset 0 0 calc(var(--cw)*.22) #0009,0 1px 0 #ffffff22}
 .bjring::after{content:"";position:absolute;inset:-.28em;border-radius:50%;box-shadow:0 0 0 2px #fff3b0,0 0 .9em .25em #f0cf6bcc;opacity:0}
@@ -73,7 +73,7 @@
 .bjs:not(.hasbet) .bjspot{opacity:.85}
 
 /* chapa del jugador (nombre + estado); la barra es el tiempo de su turno */
-.bjplate{position:absolute;left:var(--px);top:var(--py);translate:-50% -50%;width:var(--pw,64px);display:flex;align-items:center;justify-content:center;gap:.45em;
+.bjplate{position:absolute;z-index:45;left:var(--px);top:var(--py);translate:-50% -50%;width:var(--pw,64px);display:flex;align-items:center;justify-content:center;gap:.45em;
   padding:.3em .55em .62em;border-radius:.75em;line-height:1.1;text-align:left;
   background:linear-gradient(180deg,#34231a,#140c07);border:1px solid #f0cf6b55;box-shadow:inset 0 1px 0 #ffffff26,0 3px 7px #000b;transition:border-color .3s,box-shadow .3s,opacity .3s}
 .bjavw{display:none}
@@ -88,7 +88,7 @@
 .bjs.turn .bjbar{opacity:1}
 .bjs.turn .bjplate{border-color:#fff3b0;box-shadow:inset 0 1px 0 #ffffff26,0 0 0 1px #fff3b099,0 0 14px #f0cf6b99,0 3px 7px #000b}
 .bjs.me .bjplate{background:linear-gradient(180deg,#5a4318,#241706);border-color:var(--gold);box-shadow:inset 0 1px 0 #fff4,0 0 0 1px #f0cf6b66,0 0 14px #f0cf6b55,0 3px 7px #000b}
-.bjs.me .bjplate::before{content:"VOS";position:absolute;right:.45em;top:-.8em;font:900 .72em/1 var(--sans);letter-spacing:.08em;background:var(--gold);color:#2a1c00;border-radius:4px;padding:.18em .5em;box-shadow:0 1px 3px #000a}
+.bjs.me .bjplate::before{content:"VOS";position:absolute;right:.45em;bottom:-.85em;font:900 .72em/1 var(--sans);letter-spacing:.08em;background:var(--gold);color:#2a1c00;border-radius:4px;padding:.18em .5em;box-shadow:0 1px 3px #000a}
 .bjs.idle .bjplate{opacity:.78}
 .bjs.won .bjplate{border-color:#5ed17d;box-shadow:inset 0 1px 0 #fff3,0 0 0 1px #5ed17d99,0 0 16px #5ed17d99,0 3px 7px #000b}
 .bjs.lost .bjplate{opacity:.88}
@@ -100,7 +100,7 @@
 .bjcs{position:absolute;left:0;top:0;width:0;height:0}
 .bjhand.shake{animation:bjshake .55s cubic-bezier(.36,.07,.19,.97) both}
 @keyframes bjshake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px) rotate(1deg)}30%,50%,70%{transform:translateX(-6px) rotate(-1.5deg)}40%,60%{transform:translateX(6px) rotate(1.5deg)}}
-.bjc{position:absolute;left:0;top:0;width:var(--cw);aspect-ratio:5/7;perspective:700px;
+.bjc{position:absolute;left:0;top:0;width:var(--cw);aspect-ratio:5/7;perspective:700px;z-index:var(--zc,3);
   translate:calc(var(--ox,0px) - 50%) calc(var(--oy,0px) - 50%);rotate:var(--r,0deg);
   transition:translate .34s cubic-bezier(.3,.8,.3,1),rotate .34s ease}
 .bjc .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .52s cubic-bezier(.3,.75,.3,1)}
@@ -117,7 +117,7 @@
 .bjgone{position:absolute;pointer-events:none}
 
 /* total de la mano (con "blando"), apoyado sobre el borde de abajo de las cartas */
-.bjsc{position:absolute;left:0;top:calc(var(--cw)*.74);translate:-50% -50%;display:flex;align-items:baseline;gap:.35em;white-space:nowrap;z-index:6;
+.bjsc{position:absolute;left:0;top:calc(var(--cw)*.74);translate:-50% -50%;display:flex;align-items:baseline;gap:.35em;white-space:nowrap;z-index:40;
   padding:.18em .62em .2em;border-radius:999px;font-weight:800;font-size:1.12em;line-height:1.15;color:#fff;font-variant-numeric:tabular-nums;
   background:linear-gradient(180deg,#1b1b1f,#050506);border:1px solid #f0cf6b99;box-shadow:0 2px 5px #000c,inset 0 1px 0 #ffffff30;
   opacity:0;scale:.6;transition:opacity .2s,scale .28s cubic-bezier(.3,1.6,.5,1),background .3s}
@@ -133,7 +133,7 @@
 @keyframes bjroll{from{transform:translateY(60%) scale(1.5);opacity:0}to{transform:none;opacity:1}}
 
 /* sello de estado sobre la mano */
-.bjstamp{position:absolute;left:0;top:0;translate:-50% -50%;rotate:-7deg;z-index:7;pointer-events:none;opacity:0;
+.bjstamp{position:absolute;left:0;top:0;translate:-50% -50%;rotate:-7deg;z-index:41;pointer-events:none;opacity:0;
   font:900 calc(var(--cw)*.36)/1 var(--serif);letter-spacing:.06em;padding:.22em .5em;border:2px solid;border-radius:.32em;white-space:nowrap;text-shadow:0 1px 2px #000a;box-shadow:0 4px 10px #000a}
 .bjstamp.on{opacity:1;animation:bjstamp .5s cubic-bezier(.2,1.5,.4,1) both}
 @keyframes bjstamp{from{scale:2.4;opacity:0}60%{scale:.94}to{scale:1;opacity:1}}
@@ -152,12 +152,18 @@
 
 /* ---- panel de controles (a una mano) ---- */
 .bjdock{gap:8px;padding:8px 8px 12px;min-height:150px;justify-content:flex-start}
+.bjtop{display:flex;align-items:center;gap:10px;min-width:0}
+.bjtop .bjst{flex:1;min-width:0;flex-wrap:wrap;justify-content:flex-end;text-align:right}
+.bjtop .bjst>span:first-child{flex:1 1 auto;min-width:0}
+.bjmy{--mw:42px;--st:min(calc(var(--mw)*.62),calc(var(--mw)*3.1/var(--nm,1)));display:flex;flex:none;padding:3px 2px 6px} /* las cartas se solapan si son muchas: el abanico no pasa de ~4 cartas de ancho */
+.bjmy img{width:var(--mw);aspect-ratio:5/7;display:block;border-radius:6%/4.3%;background:#fffdf4;box-shadow:0 1px 0 #cdc5ab,0 3px 6px #000a;pointer-events:none}
+.bjmy img+img{margin-left:calc(var(--st) - var(--mw))}
 .bjst{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;min-height:24px;line-height:1.2}
 .bjst b{color:var(--gold)}.bjst b.win{color:var(--green)}.bjst b.lose{color:var(--bad)}
 .bjst .bjtt{font-weight:800;font-variant-numeric:tabular-nums;color:var(--gold);min-width:2.6em;text-align:right}
 .bjst .bjtt.low{color:#ff8a8a;animation:bjpulse .8s ease-in-out infinite}
 .bjst.turn span:first-child{font-size:15px}
-.bjleave{padding:6px 12px;font-size:12px;border-radius:999px;background:#ffffff1c;color:#fff;box-shadow:none;border:1px solid #ffffff30;font-weight:700;min-height:30px}
+.bjleave{padding:6px 12px;font-size:12px;border-radius:999px;background:#ffffff1c;color:#fff;box-shadow:none;border:1px solid #ffffff30;font-weight:700;min-height:34px}
 .bjtb{height:6px;border-radius:3px;background:#0009;overflow:hidden;flex:none}
 .bjtb u{display:block;height:100%;transform-origin:left;background:#5ed17d;text-decoration:none}
 .bjchips{gap:10px;align-items:flex-end;padding-top:4px;flex-wrap:nowrap}
@@ -181,9 +187,10 @@
 
 /* ---- celular bajo (360x640) ---- */
 @media (orientation:portrait) and (max-height:700px){
-  .bjt{height:clamp(280px,calc(100dvh - 262px),150vw)}
+  .bjt{height:clamp(280px,calc(100dvh - 218px),150vw)}
   .bjdock{min-height:136px;gap:6px;padding:6px 8px 8px}
   .bjchips .chip{--cd:44px}.bjrow button{min-height:44px;font-size:14px}.bjact button{min-height:56px;font-size:15px}
+  .bjmy{--mw:36px}
 }
 /* ---- horizontal: la mesa ocupa casi todo; los controles van en una columna a la derecha ---- */
 @media (orientation:landscape) and (min-width:600px){
@@ -200,10 +207,10 @@
   .bjchips .chip{--cd:38px}.bjchips{gap:6px}
   .bjact button{min-height:48px;font-size:14px}.bjact .hit,.bjact .stand{min-height:50px}.bjact .dbl{min-height:38px}
   .bjrow button{min-height:40px;font-size:13px}
-  .bjst{font-size:12px;min-height:20px}.bjmine,.bjnext{font-size:12px}
+  .bjst{font-size:12px;min-height:20px}.bjmine,.bjnext{font-size:12px}.bjmy{--mw:34px}
   .bjdock .btns button{min-height:42px}
 }
-@media (orientation:portrait) and (min-width:700px){.bjt{height:clamp(320px,calc(100dvh - 300px),130vw)}}
+@media (orientation:portrait) and (min-width:700px){.bjt{height:clamp(320px,calc(100dvh - 250px),130vw)}}
 @media (orientation:landscape) and (min-width:600px) and (max-width:759px){
   .bjact{grid-template-columns:1fr}.bjact .hit,.bjact .stand,.bjact .dbl{min-height:42px;flex-direction:row;gap:8px;grid-column:auto}
   .bjchips .chip{--cd:34px}.bjchips{gap:5px}
