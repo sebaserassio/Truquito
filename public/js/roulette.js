@@ -93,11 +93,9 @@ function rlTapPoint(e) {
 // a qué apuesta apunta un toque sobre un número: el centro es pleno; cerca del borde, la posición más cercana (caballo, cuadro, calle...)
 function rlResolve(e, n) {
   const t = rlTapPoint(e);
-  if (n === 0 || n === RLZ) { // los ceros: solo la parte de abajo es borde (0-1-2...); el resto es pleno
-    return rlNearest(t, null) || [n];
-  }
+  if (Math.min(t.ux, t.uy) * 0.3 < 9) return [n]; // celdas chicas (celular acostado): el borde se toca con la lupa
+  if (n === 0 || n === RLZ) return rlNearest(t, null) || [n]; // los ceros: cerca del borde de abajo van los caballos y tríos con el 1-2-3
   const c = (n - 1) % 3, r = Math.floor((n - 1) / 3), M = 0.3;
-  if (Math.min(t.ux, t.uy) * M < 9) return [n]; // celdas chicas (celular acostado): el borde se toca con la lupa
   const dx = Math.abs(t.x - (c + 0.5)), dy = Math.abs(t.y - (r + 0.5));
   if (0.5 - Math.max(dx, dy) >= M) return [n];
   return rlNearest(t, n) || [n];
@@ -642,10 +640,10 @@ async function rl3Build(wrap, bid) {
   }
   // casillero ganador resaltado (se enciende en el resultado)
   const hlG = new T.BufferGeometry(), hv = [], hi = [], SEG = 6;
-  for (let j = 0; j <= SEG; j++) { const a = (j / SEG - 0.5) * RLA * 0.96; for (const rr of [0.43, 0.64]) { const [px, pz] = rlRoot(a, rr); hv.push(px, -0.022, pz); } }
+  for (let j = 0; j <= SEG; j++) { const a = (j / SEG - 0.5) * RLA * 0.96; for (const rr of [0.43, 0.64]) { const [px, pz] = rlRoot(a, rr); hv.push(px, -0.012, pz); } }
   for (let j = 0; j < SEG; j++) { const a = j * 2; hi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   hlG.setAttribute('position', new T.Float32BufferAttribute(hv, 3)); hlG.setIndex(hi);
-  const hlM = new T.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+  const hlM = new T.MeshBasicMaterial({ color: 0xffd45a, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
   const hl = new T.Mesh(hlG, hlM); hl.visible = false; rotor.add(hl);
 
   // ---- bola y su sombra
@@ -688,7 +686,7 @@ function rl3Draw(pose, now) {
   const res = RLV && RLV.phase === 'result' && RLV.round ? RLV.round.result : null;
   if (res != null && pose.hl) {
     const i = rlIdx(res); g.hl.visible = true; g.hl.rotation.y = -i * RLA;
-    g.hlM.opacity = 0.42 + 0.28 * Math.sin(now / 170);
+    g.hlM.opacity = 0.62 + 0.3 * Math.sin(now / 170);
   } else g.hl.visible = false;
   rl3Cam(pose);
   g.renderer.render(g.scene, g.cam);

@@ -6,6 +6,7 @@
   let U = null, picking = null, deadline = 0, lastMsg = 0, timer = 0, prevMine = false, prevUno = '', lastSay = null;
   let built = false, R = {}, handEls = new Map(), seatEls = [], pile = [], sel = null, nFly = 0, deckLayers = -1, handSorted = [], pendN = 0, scattered = false, handStep = 99;
   const myFly = new Map(), liveAnims = new Set();
+  let RO = null;
   const RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const canAnim = () => !RM.matches && !document.hidden;
   const CN = { r: 'Rojo', y: 'Amarillo', g: 'Verde', b: 'Azul' };
@@ -182,7 +183,7 @@
     if (!$('ufx')) { const f = document.createElement('div'); f.id = 'ufx'; document.body.appendChild(f); }
     R.fx = $('ufx');
     R.hin.addEventListener('click', (e) => { const el = e.target.closest('.ucard'); if (el) unoTap(el.dataset.id); });
-    new ResizeObserver(() => { if (built) layoutHand(); }).observe(R.hand);
+    if (RO) RO.disconnect(); RO = new ResizeObserver(() => { if (built) layoutHand(); }); RO.observe(R.hand);
     buildSeats();
     built = true;
   }
@@ -360,7 +361,7 @@
     const fl = o.flip ? 180 : 0, r0 = o.r0 || 0, r1 = o.r1 || 0, spin = o.spin || 0;
     const T = (x, y, r, s, ry, rx = 0) => `translate(${X(x).toFixed(1)}px,${Y(y).toFixed(1)}px) perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${r}deg) scale(${s})`;
     const t0 = T(o.x0, o.y0, r0, s0, fl);
-    const mx = (o.x0 + o.x1) / 2, my = (o.y0 + o.y1) / 2 - arc, sm = (s0 + 1) / 2 * 1.06;
+    const mx = (o.x0 + o.x1) / 2, my = (o.y0 + o.y1) / 2 - arc, sm = s0 > 1 ? 1 + (s0 - 1) * .3 : (s0 + 1) / 2 * 1.06;
     const kf = [
       { offset: 0, transform: t0, opacity: 0 },
       { offset: .001, transform: t0, opacity: 1, easing: 'cubic-bezier(.25,.65,.4,1)' },
@@ -468,7 +469,7 @@
       else if (/^¡Cazado/.test(t)) { const v = ev.caught >= 0 ? ev.caught : ev.draws.length ? ev.draws[0].k : -1; later(0, () => caughtFx(v, s)); }
     }
   }
-  const fxAt = (cls, html, x, y) => { x = clamp(x, 80, innerWidth - 80); y = clamp(y, 70, innerHeight - 70); const e = document.createElement('div'); e.className = 'ufxe ' + cls; e.innerHTML = html; e.style.left = x + 'px'; e.style.top = y + 'px'; R.fx.appendChild(e); return e; };
+  const fxAt = (cls, html, x, y) => { x = clamp(x, 110, innerWidth - 110); y = clamp(y, 70, innerHeight - 70); const e = document.createElement('div'); e.className = 'ufxe ' + cls; e.innerHTML = html; e.style.left = x + 'px'; e.style.top = y + 'px'; R.fx.appendChild(e); return e; };
   function anim(e, kf, o) { const a = e.animate(kf, o); liveAnims.add(a); a.onfinish = a.oncancel = () => { liveAnims.delete(a); e.remove(); }; return a; }
   function ptOf(k) { return k === U.you ? { x: R.hand.getBoundingClientRect().left + R.hand.clientWidth / 2, y: R.hand.getBoundingClientRect().top + 10 } : (() => { const r = seatEls[k] ? seatEls[k].getBoundingClientRect() : R.table.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })(); }
   function stamp(k) {

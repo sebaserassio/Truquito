@@ -682,6 +682,27 @@ test('blackjack voz: la carta tapada no se filtra por las frases mientras se jue
   assert.deepEqual(Object.keys(V(a).say[0]).sort().filter((k) => !['h'].includes(k)), ['n', 's', 't'], 'solo n, s, t (y h)');
 });
 
+// ---------------------------------------------------------------- datos para la animación del cliente
+test('blackjack vista: reloj del turno, cuenta atrás de la ronda y desde qué frase empieza el resultado (sin revelar nada)', () => {
+  const a = user('BjRelojA'), b = user('BjRelojB');
+  assert.equal(V(a).left, null, 'sin ronda no hay reloj');
+  assert.equal(V(a).next, null);
+  repartir(['K', '8', '10', '9', '2', '3'], [[a, 100], [b, 100]]); // banca 18, a 19, b 5
+  const v = V(a);
+  assert.equal(v.phase, 'playing');
+  assert.ok(v.left > 0 && v.left <= v.durMs, 'ms que le quedan al turno');
+  assert.equal(v.next, null);
+  assert.equal(v.resN, 0, 'mientras se juega no hay frases de resultado');
+  act(a, 'stand'); act(b, 'stand');
+  const f = V(a);
+  assert.equal(f.phase, 'done');
+  assert.equal(f.left, null);
+  assert.ok(f.next > 0 && f.next <= 300, 'la ronda siguiente arranca sola (BJ_NEXT_MS)');
+  const resultado = f.say.filter((x) => x.n >= f.resN).map((x) => x.t);
+  assert.deepEqual(resultado, ['La banca saca 18. Gana BjRelojA'], 'desde resN solo están las frases del resultado');
+  assert.deepEqual(f.say.filter((x) => x.n < f.resN).slice(-2).map((x) => x.t), ['BjRelojA se planta', 'BjRelojB se planta'], 'justo antes de resN, lo que pasó con las cartas');
+});
+
 // ================================================================ integración HTTP
 test('blackjack (HTTP): mesa de 8, límites de apuesta y carta tapada por la red', async (t) => {
   const srv = await startServer('bj', { START_BALANCE: '1000' });

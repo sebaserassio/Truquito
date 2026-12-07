@@ -1,4 +1,4 @@
-// Blackjack contra la banca. Una mesa global, hasta 6 jugadores.
+// Blackjack contra la banca. Una mesa global, hasta 8 jugadores.
 // Reglas: banca se planta en 17 (incluido 17 blando), blackjack paga 3:2, se puede doblar con 2 cartas.
 // Sin split ni seguro. Mazo nuevo en cada ronda.
 const crypto = require('crypto');

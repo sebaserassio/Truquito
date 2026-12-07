@@ -694,6 +694,7 @@ test('server: permisos por HTTP, vista consistente y sin datos ocultos ni tokens
     const [a, b, c, ext] = await Promise.all(['Va', 'Vb', 'Vc', 'Vx'].map((n) => S.login(n)));
     const board = (await S.get(`/g/vida/state?id=${a}&board=1`)).j;
     assert.equal(board.board.length, 40); assert.ok(board.groups.norte);
+    assert.deepEqual(board.ms, { roll: 27, step: 3, card: 66 }, 'el cliente anima los dados y los pasos con los tiempos del server');
     assert.equal((await S.get('/g/vida/state')).s, 200, 'vista de un anónimo');
     assert.equal((await vact(S, a, 'join')).s, 200); assert.equal((await vact(S, b, 'join')).s, 200); assert.equal((await vact(S, c, 'join')).s, 200);
     assert.equal((await vact(S, b, 'start')).s, 400);

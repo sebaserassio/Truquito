@@ -85,7 +85,7 @@ document.addEventListener('pointerdown', () => Snd.init());
 function toggleSnd() { Snd.on = !Snd.on; localStorage.setItem('snd', Snd.on ? '1' : '0'); Snd.init(); Snd.apply(); if (typeof Chat !== 'undefined') Chat.applyVol(); render(); }
 const ttl = (ic, t) => `<h1 class="ttl"><span class="em">${ic}</span> <span class="gold">${t}</span></h1>`;
 const muteBtn = () => `<span class="tbtns">${screen !== 'home' && screen !== 'login' ? `<button class="mute" onclick="home()" title="Inicio">🏠</button>` : ''}<button class="mute" onclick="openManual()" title="Manual de reglas">📖</button>${typeof Chat !== 'undefined' ? Chat.btn() : ''}<button class="mute" onclick="openAudio()" title="Sonido y voces">${Snd.on && Snd.vol.master > 0 ? '🔊' : '🔇'}</button></span>`;
-const hdr = (bal) => `<div class="hdr"><span class="pill">👤 ${esc(me ? me.name : '')}</span><span class="pill wal">🪙 ${fmt(bal)}</span>${muteBtn()}</div>`;
+const hdr = (bal) => `<div class="hdr"><span class="pill"><i class="pi">👤</i> ${esc(me ? me.name : '')}</span><span class="pill wal">🪙 ${fmt(bal)}</span>${muteBtn()}</div>`;
 
 // ---------- 3D (three.js, copiado en /vendor) ----------
 // Se baja solo cuando una pantalla lo necesita. Resuelve true si hay WebGL; false si no (cada juego dibuja entonces su versión 2D).
@@ -159,7 +159,7 @@ let shown = '';     // pantalla que se dibujó la última vez (para la transici�
 function render() {
   const app = $('app');
   if (screen !== shown) { // cambio de pantalla: entra con un fundido corto (la animación corre sola y no frena nada)
-    shown = screen; document.body.dataset.scr = screen; app.dataset.home = ''; app.dataset.login = ''; clearTimeout(fxT); if (screen === 'login' || screen === 'home') homeFx();
+    shown = screen; document.body.dataset.scr = screen; window.scrollTo(0, 0); app.dataset.home = ''; app.dataset.login = ''; clearTimeout(fxT); if (screen === 'login' || screen === 'home') homeFx();
     if (!reduceMotion()) { app.classList.remove('xin'); void app.offsetWidth; app.classList.add('xin'); }
   }
   if (screen === 'login') return renderLogin(app);

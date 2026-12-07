@@ -52,8 +52,8 @@
 .tr-av{position:relative;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 15px var(--serif);border:2px solid #fff;box-shadow:0 3px 6px #000a,inset 0 -3px 5px #0004;color:#2a1c00;
   background:radial-gradient(circle at 35% 28%,#ffe9a0,#d9a830 70%,#9a6a10)}
 .tr-seat.them .tr-av{background:radial-gradient(circle at 35% 28%,#ff9a8a,#c4162a 70%,#7a0c1a);color:#fff}
-.tr-seat.turn .tr-av{animation:trTurn 1.1s ease-in-out infinite alternate}
-@keyframes trTurn{from{box-shadow:0 0 0 0 #f0cf6b00,0 3px 6px #000a}to{box-shadow:0 0 0 4px #f0cf6bcc,0 0 22px #f0cf6b,0 3px 6px #000a}}
+.tr-seat.turn .tr-av::after{content:"";position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 3px #f0cf6b,0 0 20px #f0cf6b;pointer-events:none;animation:trTurn 1.1s ease-in-out infinite alternate}
+@keyframes trTurn{from{opacity:.25}to{opacity:1}}
 .tr-mano{position:absolute;right:-8px;top:-7px;width:16px;height:16px;border-radius:50%;background:linear-gradient(180deg,#fff3c2,#e8b93a);border:1.5px solid #6b4206;color:#2a1c00;font:900 9px/13px var(--sans);font-style:normal;text-align:center;box-shadow:0 2px 3px #0009}
 .tr-nm{max-width:68px;padding:1px 7px;border-radius:999px;background:#000b;border:1px solid #ffffff22;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
 .tr-seat.turn .tr-nm{border-color:var(--gold);color:var(--gold)}
@@ -87,8 +87,10 @@
 .tr-plq.lv2 .coin{background:radial-gradient(circle at 35% 28%,#ffd9a0,#ee8a2a 55%,#8a3a08);border-color:#5a2204}
 .tr-plq.lv3 .coin{background:radial-gradient(circle at 35% 28%,#ffb3a8,#d6283c 55%,#6a0a18);border-color:#3a0408;color:#fff;box-shadow:0 5px 0 #3a0408,0 9px 14px #000a,0 0 26px #ff3a4c99,inset 0 0 0 3px #ffffff40}
 .tr-plq.pend .coin{animation:trPend .8s ease-in-out infinite alternate}
+.tr-plq.pend .coin::after{content:"";position:absolute;inset:-3px;border-radius:50%;box-shadow:0 0 26px 4px #f0cf6b;animation:trGlow .8s ease-in-out infinite alternate}
+@keyframes trGlow{from{opacity:.15}to{opacity:1}}
 .tr-plq.dim .coin{opacity:.5}
-@keyframes trPend{from{transform:scale(1)}to{transform:scale(1.14);box-shadow:0 5px 0 #4a2f04,0 0 24px #f0cf6b,0 9px 14px #000a}}
+@keyframes trPend{from{transform:scale(1)}to{transform:scale(1.14)}}
 .tr-plq.hit .coin{animation:trHit .6s cubic-bezier(.2,1.5,.4,1)}
 @keyframes trHit{0%{transform:scale(2.2) rotate(-14deg);filter:brightness(1.8)}60%{transform:scale(.9)}100%{transform:none}}
 
@@ -221,4 +223,10 @@
 @media (orientation:portrait) and (min-width:700px){
   .trs{--hcw:clamp(90px,15dvh,130px)}
   .tr-stage{max-height:560px}
+}
+@media (min-width:700px){
+  .tr-av{width:44px;height:44px;font-size:19px}.tr-mano{width:20px;height:20px;font:900 11px/17px var(--sans)}
+  .tr-nm{font-size:13px;max-width:110px;padding:2px 10px}.tr-seat{width:100px}
+  .tr-plq .coin{width:72px;height:72px}.tr-plq .coin b{font-size:30px}.tr-plq .coin small{font-size:9px}
+  .tr-env{font-size:14px}
 }

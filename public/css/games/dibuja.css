@@ -110,8 +110,8 @@
 :where(#dr,.drlobby) .pc .pt{min-width:0;display:flex;flex-direction:column;gap:1px}
 :where(#dr,.drlobby) .pc .pn{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
 :where(#dr,.drlobby) .pc .pr{display:flex;align-items:baseline;gap:5px}
-:where(#dr,.drlobby) .pc .psc{font-size:15px;line-height:1.1;color:var(--gold);font-variant-numeric:tabular-nums}
-:where(#dr,.drlobby) .pc .bdg{position:absolute;left:26px;top:24px;min-width:16px;height:16px;border-radius:99px;font:800 10px/16px var(--sans);font-style:normal;text-align:center;color:#06220f;background:var(--green);box-shadow:0 1px 3px #0009}
+:where(#dr,.drlobby) .pc .psc{font-size:15px;line-height:1.1;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+:where(#dr,.drlobby) .pc .bdg{position:absolute;left:30px;top:26px;min-width:16px;height:16px;border-radius:99px;font:800 10px/16px var(--sans);font-style:normal;text-align:center;color:#06220f;background:var(--green);box-shadow:0 1px 3px #0009}
 :where(#dr,.drlobby) .pc .bdg:empty{display:none}
 :where(#dr,.drlobby) .pc.dw .bdg{background:var(--gold);color:#201706}
 :where(#dr,.drlobby) .pc.dw{border-color:var(--gold);box-shadow:0 0 0 1px #f0cf6b55,var(--glow)}

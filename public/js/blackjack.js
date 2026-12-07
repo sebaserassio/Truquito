@@ -48,7 +48,7 @@ function bjApply(d) {
   BJ.prev = d;
 }
 POLLS.bj = async () => {
-  if (bjNow() - BJ.lastMsg < 2500) return; // el SSE sigue vivo
+  if (BJ.lastMsg && bjNow() - BJ.lastMsg < 2500) return; // el SSE sigue vivo
   const r = await fetch('/bj/state?id=' + id, { cache: 'no-store' }); const t = await r.text();
   const d = JSON.parse(t), k = bjSame(d);
   if (k !== window._lb) bjApply(d);
@@ -95,7 +95,7 @@ function bjBuild(app) {
           <text class="l2"><textPath href="#bjp2" startOffset="50%" text-anchor="middle">LA BANCA SE PLANTA EN 17</textPath></text>
           <text class="l3"><textPath href="#bjp3" startOffset="50%" text-anchor="middle">DOBLAR CON 2 CARTAS</textPath></text></svg>
         <div class="bjtray" id="bjtray"><span class="stacks">${tray}</span></div>
-        <div class="bjshoe" id="bjshoe"><i class="sb1"></i><i class="sb2"></i><i class="sb3"></i><i class="slot" id="bjslot"></i></div>
+        <div class="bjshoe" id="bjshoe"><svg viewBox="0 0 120 76" aria-hidden="true"><defs><linearGradient id="bjsl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d505c"/><stop offset=".12" stop-color="#2b2d35"/><stop offset="1" stop-color="#0d0d10"/></linearGradient><linearGradient id="bjsd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15161b"/><stop offset="1" stop-color="#000"/></linearGradient><linearGradient id="bjrd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a02440"/><stop offset="1" stop-color="#3f0817"/></linearGradient><linearGradient id="bjgd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#e2b94a"/><stop offset="1" stop-color="#a67c1c"/></linearGradient><linearGradient id="bjcd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fffdf4"/><stop offset="1" stop-color="#d9d2ba"/></linearGradient></defs><polygon points="6,52 112,44 116,52 118,60 10,68 4,60" fill="url(#bjsd)" stroke="#000" stroke-width=".5"/><polygon points="6,16 108,6 118,44 112,52 6,60" fill="url(#bjsl)" stroke="#000" stroke-width=".5"/><polygon points="6,16 108,6 109,8.5 7,18.5" fill="#fff" opacity=".2"/><polygon points="10,22 80,15 84,46 10,52" fill="#060607"/><g stroke="#a9a187" stroke-width=".5" fill="url(#bjcd)"><polygon points="10,23 76,16.5 80,45 10,51"/><polygon points="10,25.5 76,19 80,45 10,51"/><polygon points="10,28 74,21.6 78,45 10,51"/><polygon points="10,30.6 72,24.2 76,45 10,51"/><polygon points="10,33.2 70,27 74,45 10,51"/></g><polygon points="10,22 80,15 84,46 10,52" fill="#000" fill-opacity=".14" stroke="#000"/><polygon points="74,12 108,6 118,44 112,50 78,52" fill="url(#bjrd)" stroke="#000" stroke-width=".5"/><polygon points="74,12 108,6 109.3,9.5 75,15.5" fill="url(#bjgd)"/><polygon points="78,52 112,50 112,47.6 77.6,49.8" fill="url(#bjgd)"/><text x="93" y="34" font-family="Georgia,serif" font-weight="700" font-size="11" fill="#f0cf6b" text-anchor="middle" transform="rotate(-5 93 34)">♠</text></svg><i class="slot" id="bjslot"></i></div>
         <div id="bjdl"></div><div id="bjseats"></div><div id="bjfx" class="bjfx"></div>
       </div></div>
     </div>
@@ -206,7 +206,7 @@ function bjOverlaps(geo, cw, wts, W) {
   const R = [];
   geo.p.forEach((p, i) => {
     const sc = wts[i], c = cw * sc;
-    R.push({ i, x: p.x + p.hx, y: p.y + p.hy + c * 0.1, w: c * 2.0, h: c * 1.7 }, { i, x: p.x, y: p.y, w: c * 1.25, h: c * 1.25 }, { i, x: p.x + p.px, y: p.y + p.py, w: geo.pwd * sc, h: c * 0.72 });
+    R.push({ i, x: p.x + p.hx, y: p.y + p.hy + c * 0.1, w: c * 2.2, h: c * 1.75 }, { i, x: p.x, y: p.y, w: c * 1.25, h: c * 1.25 }, { i, x: p.x + p.px, y: p.y + p.py, w: geo.pwd * sc, h: c * 0.72 });
   });
   R.push({ i: -1, x: W / 2, y: geo.dy + geo.dcw * 0.1, w: geo.dcw * 2.3, h: geo.dcw * 1.9 });
   let bad = 0;
@@ -341,8 +341,8 @@ function bjStacksHtml(amount, grow) {
   let left = amount; const cols = [];
   for (const v of BJ_DEN) { const n = Math.floor(left / v); if (n) { cols.push([v, Math.min(n, 8)]); left -= n * v; } }
   if (left > 0) cols.push([10, 1]);
-  const use = cols.slice(0, 3);
-  return `<span class="stacks">${use.map(([v, n], k) => `<span class="stack ${grow && k === use.length - 1 ? 'drop' : ''}" style="--n:${n};--sd:var(--csd)">${`<i class="chip flat v${v}"></i>`.repeat(n)}</span>`).join('')}</span>`;
+  const use = cols.slice(0, 3), ks = use.length === 1 ? 1 : use.length === 2 ? 0.74 : 0.6;
+  return `<span class="stacks">${use.map(([v, n], k) => `<span class="stack ${grow && k === use.length - 1 ? 'drop' : ''}" style="--n:${n};--sd:calc(var(--csd)*${ks})">${`<i class="chip flat v${v}"></i>`.repeat(n)}</span>`).join('')}</span>`;
 }
 function bjBetShow(sc, amount, animate) {
   if (sc.bet === amount) return;
@@ -561,7 +561,12 @@ function bjTimerStart() { // barra del turno: una animación de transform (sin J
   if (!B || BJ.turnShown < 0 || B.phase !== 'playing') return;
   const s = B.seats[BJ.turnShown], sc = s && BJ.seats[s.name]; if (!sc) return;
   const left = Math.max(0, BJ.deadline - bjNow()), dur = BJ.dur || 30000;
-  const run = (el) => { if (!el) return; el.getAnimations().forEach((a) => a.cancel()); if (!el.animate) return; el.animate([{ transform: `scaleX(${left / dur})` }, { transform: 'scaleX(0)' }], { duration: left, easing: 'linear', fill: 'forwards' }); };
+  const f = Math.max(0, Math.min(1, left / dur));
+  const col = (x) => (x > 0.5 ? '#5ed17d' : x > 0.25 ? '#f0cf6b' : '#ff6a5a');
+  const kf = [{ transform: `scaleX(${f})`, backgroundColor: col(f), offset: 0 }];       // la barra cambia de verde a rojo según lo que queda
+  for (const x of [0.5, 0.25]) if (f > x) kf.push({ transform: `scaleX(${x})`, backgroundColor: col(x + 0.001), offset: (f - x) / f }, { transform: `scaleX(${x - 0.0001})`, backgroundColor: col(x - 0.001), offset: Math.min(1, (f - x) / f + 0.0001) });
+  kf.push({ transform: 'scaleX(0)', backgroundColor: '#ff6a5a', offset: 1 });
+  const run = (el) => { if (!el) return; el.getAnimations().forEach((a) => a.cancel()); if (!el.animate) return; el.animate(kf, { duration: left, easing: 'linear', fill: 'forwards' }); };
   run(sc.bar); run(document.querySelector('#bjdock .bjtb u'));
 }
 function bjTick() { // 4 veces por segundo: segundos del turno, cuenta atrás de la ronda y avisos
@@ -587,7 +592,7 @@ function bjDock() {
     key = 'spec'; h = `<div class="bjst"><span>Mirando la mesa</span></div><div class="btns"><button class="bjbig ok" onclick="Snd.click();joinTried=false;bjCall('join')">Sentarme</button></div>`;
   } else if (d.phase === 'betting') {
     key = 'bet' + mine.bet + ':' + mine.lastBet + ':' + d.balance;
-    h = `<div class="bjst"><span>Apostá y repartí · <b>${mine.bet ? '🪙 ' + fmt(mine.bet) : 'sin apuesta'}</b></span>${leave}</div>
+    h = `<div class="bjst"><span>Tu apuesta · <b>${mine.bet ? '🪙 ' + fmt(mine.bet) : 'elegí fichas'}</b></span>${leave}</div>
       <div class="chips bjchips">${CHIPS.map((c) => `<button class="chip v${c}" ${c > d.balance ? 'disabled' : ''} onclick="bjChip(${c},this)" aria-label="Apostar ${c}">${chipLbl(c)}</button>`).join('')}</div>
       <div class="bjrow"><button class="sec" ${mine.bet ? '' : 'disabled'} onclick="Snd.click();bjCall('bet',{amount:0})">Limpiar</button>
         <button class="ok bjbig" ${mine.bet > 0 ? '' : 'disabled'} onclick="Snd.click();bjCall('deal')">Repartir</button>

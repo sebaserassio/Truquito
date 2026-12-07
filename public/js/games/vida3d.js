@@ -246,18 +246,18 @@ const VG = (() => {
       const t = tileRect(sq), side = SIDE(sq), x0 = t.x0 + GAP + 0.02, x1 = t.x1 - GAP - 0.02, z0 = t.z0 + GAP + 0.02, z1 = t.z1 - GAP - 0.02;
       let bx0 = x0, bx1 = x1, bz0 = z0, bz1 = z1;
       if (side === 'b') bz1 = z0 + BAND - 0.04; else if (side === 't') bz0 = z1 - BAND + 0.04; else if (side === 'l') bx0 = x1 - BAND + 0.04; else bx1 = x0 + BAND - 0.04;
-      const w = bx1 - bx0, d = bz1 - bz0, geo = new THREE.RoundedBoxGeometry(w, 0.06, d, 2, 0.02);
+      const w = bx1 - bx0, d = bz1 - bz0, geo = new THREE.RoundedBoxGeometry(w, 0.06, d, 1, 0.02);
       parts.push(colored(geo, groups[s.g].c, M4((bx0 + bx1) / 2 - 6, YT + 0.025, (bz0 + bz1) / 2 - 6)));
     });
     return merge(parts);
   }
   function frameWood() { // marco de madera: dos barras largas y dos cortas (sin superposición)
-    const long = new THREE.RoundedBoxGeometry(13.6, 0.6, 0.8, 3, 0.1), short = new THREE.RoundedBoxGeometry(12, 0.6, 0.8, 3, 0.1);
+    const long = new THREE.RoundedBoxGeometry(13.6, 0.5, 0.8, 2, 0.1), short = new THREE.RoundedBoxGeometry(12, 0.5, 0.8, 2, 0.1);
     const mk = (g, x, z, ry) => { const c = g.clone(); c.applyMatrix4(M4(x, 0, z, 0, ry, 0)); return c; };
     return merge([mk(long, 0, -6.4, 0), mk(long, 0, 6.4, 0), mk(short, -6.4, 0, Math.PI / 2), mk(short, 6.4, 0, Math.PI / 2)]);
   }
   function inlayGeometry() {
-    const parts = [], y = 0.245, gold = '#e8b93a';
+    const parts = [], y = 0.175, gold = '#e8b93a';
     const bx = (w, d, x, z) => parts.push(colored(new THREE.BoxGeometry(w, 0.02, d), gold, M4(x, y, z)));
     bx(12.14, 0.06, 0, -6.02); bx(12.14, 0.06, 0, 6.02); bx(0.06, 12.14, -6.02, 0); bx(0.06, 12.14, 6.02, 0);
     bx(13.3, 0.04, 0, -6.72); bx(13.3, 0.04, 0, 6.72); bx(0.04, 13.3, -6.72, 0); bx(0.04, 13.3, 6.72, 0);
@@ -292,14 +292,13 @@ const VG = (() => {
     return merge(parts);
   }
   function houseGeometry() {
-    const p = [colored(new THREE.BoxGeometry(0.17, 0.12, 0.17), '#4fc97f', M4(0, 0.06, 0)), colored(new THREE.ConeGeometry(0.15, 0.1, 4), '#1e8a4c', M4(0, 0.17, 0, 0, Math.PI / 4, 0)), colored(new THREE.BoxGeometry(0.04, 0.06, 0.02), '#2a2113', M4(0, 0.04, 0.086))];
+    const p = [colored(new THREE.BoxGeometry(0.22, 0.16, 0.2), '#4fc97f', M4(0, 0.08, 0)), colored(new THREE.ConeGeometry(0.19, 0.13, 4), '#1e8a4c', M4(0, 0.225, 0, 0, Math.PI / 4, 0)), colored(new THREE.BoxGeometry(0.05, 0.08, 0.02), '#2a2113', M4(0, 0.05, 0.101))];
     return merge(p);
   }
   function hotelGeometry() {
-    const p = [colored(new THREE.RoundedBoxGeometry(0.62, 0.2, 0.2, 2, 0.02), '#e0434b', M4(0, 0.1, 0)), colored(new THREE.RoundedBoxGeometry(0.24, 0.34, 0.2, 2, 0.02), '#c92f3a', M4(0, 0.17, 0)), colored(new THREE.BoxGeometry(0.3, 0.04, 0.26), '#7a1620', M4(0, 0.36, 0)),
-      colored(new THREE.BoxGeometry(0.66, 0.03, 0.24), '#7a1620', M4(0, 0.215, 0))];
-    for (let i = -1; i <= 1; i += 2) for (let j = 0; j < 2; j++) p.push(colored(new THREE.BoxGeometry(0.06, 0.07, 0.02), '#ffe9a3', M4(i * 0.21 + (j ? 0 : 0), 0.11, 0.1)));
-    p.push(colored(new THREE.BoxGeometry(0.07, 0.09, 0.02), '#ffe9a3', M4(0, 0.2, 0.101)), colored(new THREE.BoxGeometry(0.07, 0.09, 0.02), '#ffe9a3', M4(0, 0.29, 0.101)));
+    const B = (w, h, d, c, x, y, z) => colored(new THREE.BoxGeometry(w, h, d), c, M4(x, y, z));
+    const p = [B(0.62, 0.2, 0.2, '#e0434b', 0, 0.1, 0), B(0.24, 0.34, 0.2, '#c92f3a', 0, 0.17, 0), B(0.3, 0.04, 0.26, '#7a1620', 0, 0.36, 0), B(0.66, 0.03, 0.24, '#7a1620', 0, 0.215, 0),
+      B(0.07, 0.09, 0.02, '#ffe9a3', 0, 0.2, 0.101), B(0.07, 0.09, 0.02, '#ffe9a3', 0, 0.29, 0.101), B(0.07, 0.07, 0.02, '#ffe9a3', -0.21, 0.11, 0.101), B(0.07, 0.07, 0.02, '#ffe9a3', 0.21, 0.11, 0.101)];
     return merge(p);
   }
   function pawnGeometry(shape) {
@@ -377,7 +376,7 @@ const VG = (() => {
     const host = o.host, canvas = document.createElement('canvas'); canvas.className = 'vdgl';
     host.insertBefore(canvas, host.firstChild);
     let renderer;
-    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch (e) { canvas.remove(); return false; }
+    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 1.75, alpha: true, powerPreference: 'high-performance' }); } catch (e) { canvas.remove(); return false; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setClearColor(0x000000, 0); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -406,7 +405,7 @@ const VG = (() => {
       const base = new THREE.Mesh(track(new THREE.BoxGeometry(12.1, 0.5, 12.1)), track(new THREE.MeshStandardMaterial({ color: 0x1c130a, roughness: 0.9 }))); base.position.y = -0.26; base.receiveShadow = true; scene.add(base);
       const bands = new THREE.Mesh(track(bandsGeometry(o.board, o.groups)), track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.12, envMapIntensity: 0.9 }))); bands.castShadow = bands.receiveShadow = true; scene.add(bands);
       const woodT = track(tex(paintWood(), { repeat: true })); woodT.repeat.set(1, 1);
-      const frame = new THREE.Mesh(track(frameWood()), track(new THREE.MeshStandardMaterial({ map: woodT, roughness: 0.42, metalness: 0.05, envMapIntensity: 0.8 }))); frame.position.y = -0.06; frame.castShadow = frame.receiveShadow = true; scene.add(frame);
+      const frame = new THREE.Mesh(track(frameWood()), track(new THREE.MeshStandardMaterial({ map: woodT, roughness: 0.42, metalness: 0.05, envMapIntensity: 0.8 }))); frame.position.y = -0.08; frame.castShadow = frame.receiveShadow = true; scene.add(frame);
       const inlay = new THREE.Mesh(track(inlayGeometry()), track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.9, envMapIntensity: 1.4 }))); scene.add(inlay);
       const decor = new THREE.Mesh(track(cornerDecor()), track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.35, envMapIntensity: 1.0, side: THREE.DoubleSide }))); decor.castShadow = decor.receiveShadow = true; scene.add(decor);
       buildInstances(track);
@@ -434,7 +433,7 @@ const VG = (() => {
     const n = ownables.length, dummy = new THREE.Object3D();
     R.dummy = dummy;
     // dueño: tira de color en el borde exterior
-    const strip = new THREE.InstancedMesh(track(new THREE.RoundedBoxGeometry(1, 1, 1, 2, 0.2)), track(new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.25, envMapIntensity: 1 })), n);
+    const strip = new THREE.InstancedMesh(track(new THREE.BoxGeometry(1, 1, 1)), track(new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.25, envMapIntensity: 1 })), n);
     strip.castShadow = true; strip.frustumCulled = false; R.strip = strip;
     R.tileFrame = ownables.map((sq) => { // [cx, cz, largo, rot90, posición de la franja de barrio y del borde]
       const t = tileRect(sq), side = SIDE(sq), cx = (t.x0 + t.x1) / 2 - 6, cz = (t.z0 + t.z1) / 2 - 6, w = t.x1 - t.x0, d = t.z1 - t.z0;
@@ -473,7 +472,7 @@ const VG = (() => {
     d.position.set(f.cx, YT + y, f.cz); d.rotation.set(0, f.rot ? Math.PI / 2 : 0, 0);
     d.scale.set(Math.max(1e-4, ((f.rot ? f.d : f.w) - 0.05) * s), 1, Math.max(1e-4, ((f.rot ? f.w : f.d) - 0.05) * s)); d.updateMatrix(); mesh.setMatrixAt(i, d.matrix); mesh.instanceMatrix.needsUpdate = true;
   }
-  const HOUSE_OFF = [-0.3, -0.1, 0.1, 0.3];
+  const HOUSE_OFF = [-0.345, -0.115, 0.115, 0.345];
   function setHouse(id, s, y = 0) {
     const sq = R.propList[Math.floor(id / 4)], d = R.dummy; R.hs[id] = s;
     const f = R.tileFrame[R.own.idx[sq]], o = HOUSE_OFF[id % 4];
@@ -488,7 +487,7 @@ const VG = (() => {
   }
   function buildPawns(o, track) {
     R.pawnGeos = [0, 1, 2, 3].map((s) => track(pawnGeometry(s)));
-    R.ring = new THREE.Mesh(track(new THREE.RingGeometry(0.34, 0.5, 40).rotateX(-Math.PI / 2)), track(new THREE.MeshBasicMaterial({ color: 0xffb300, transparent: true, opacity: 0.95, depthWrite: false })));
+    R.ring = new THREE.Mesh(track(new THREE.RingGeometry(0.36, 0.46, 40).rotateX(-Math.PI / 2)), track(new THREE.MeshBasicMaterial({ color: 0xffb300, transparent: true, opacity: 0.95, depthWrite: false })));
     R.ring.visible = false; R.ring.renderOrder = 4; R.scene.add(R.ring);
     R.cols = o.cols; R.badgeTex = o.cols.map((c, k) => track(tex(paintBadge(k + 1, c.c, c.t))));
   }
@@ -732,7 +731,7 @@ const VG = (() => {
   let QLIE = null; // carta boca abajo sobre el mazo (se arma al iniciar: THREE se carga a demanda)
   function heroPose() {
     const cam = R.camera, D = 4.4, hH = 2 * D * Math.tan((cam.fov * Math.PI) / 360), hW = hH * cam.aspect;
-    const w = Math.min(hW * 0.56, hH * 0.7 * (1.6 / 2.3)), sc = w / 1.6;
+    const w = Math.min(hW * 0.5, hH * 0.66 * (1.6 / 2.3)), sc = w / 1.6;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     return { pos: cam.position.clone().addScaledVector(fwd, D).addScaledVector(up, hH * 0.02), q: cam.quaternion.clone(), sc };
   }

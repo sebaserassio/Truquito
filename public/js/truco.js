@@ -294,7 +294,7 @@ function trEvents(prev, lines, delay, newHand) {
   const quiso = fresh.some((x) => /quiero/i.test(x.t) && !/no quiero/i.test(x.t));
   for (const ln of lines) {
     let m;
-    if ((m = /^Envido: (.*) (\d+) — (.*) (\d+)\. Gana (.*) \(\+(\d+)\)$/.exec(ln))) { const pts = [+m[2], +m[4]], w = pts[0] > pts[1] ? 0 : pts[1] > pts[0] ? 1 : null; trWait(quiso ? 900 : delay, () => trEnvidoResult(pts, w, +m[6])); }
+    if ((m = /^Envido: (.*) (\d+) — (.*) (\d+)\. Gana (.*) \(\+(\d+)\)$/.exec(ln))) { const pts = [+m[2], +m[4]], w = pts[0] > pts[1] ? 0 : pts[1] > pts[0] ? 1 : m[5] === nm[0] && m[5] !== nm[1] ? 0 : m[5] === nm[1] && m[5] !== nm[0] ? 1 : null; trWait(quiso ? 900 : delay, () => trEnvidoResult(pts, w, +m[6])); }
     else if ((m = /^No quiso el envido\. \+(\d+) para (.*)$/.exec(ln))) trWait(delay + 500, () => trRibbon(`No quiso el envido · +${m[1]} para ${esc(m[2])}`, m[2] === nm[myT] ? 'us' : 'them'));
     else if ((m = /Mano para (.*) \(\+(\d+)\)$/.exec(ln))) {
       const t = m[1] === nm[0] && m[1] !== nm[1] ? 0 : m[1] === nm[1] && m[1] !== nm[0] ? 1 : -1;
