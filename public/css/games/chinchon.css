@@ -56,7 +56,7 @@
 .ch-pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
 .ch-pills .pp{font-size:12px;background:#0006;border:1px solid #ffffff22;border-radius:999px;padding:5px 10px;white-space:nowrap}
 .ch-pills .pp.ok{border-color:var(--green);color:var(--green)}
-.ch-pills button{padding:5px 10px;min-height:0;font-size:12px}
+.ch-pills button{padding:5px 12px;min-height:36px;font-size:12px}
 
 /* ---- cartas (la baraja es de _deck-es.css; acá solo tamaños y marcas) ---- */
 .ch-c{user-select:none;-webkit-user-select:none}
@@ -85,7 +85,7 @@
 
 /* ---- dock ---- */
 .chn .dock .btns{flex-wrap:nowrap}
-.chn .dock .btns button{flex:1 1 0;min-width:0;white-space:normal;line-height:1.15}
+.chn .dock .btns button{flex:1 1 0;min-width:0;min-height:40px;white-space:normal;line-height:1.15}
 .chn .dock .me{min-height:18px}
 
 /* ---- capa de animaciones ---- */
@@ -146,12 +146,12 @@
   .ch-msg{display:none}
   .ch-turn{padding:5px 10px;font-size:13px}
   .ch-pills .pp{padding:3px 8px;font-size:11px}
-  .ch-pills button{padding:3px 8px}
+  .ch-pills button{padding:3px 9px;min-height:30px}
   .ch-hand{padding:12px 0 4px}
   .chn .dock{padding:6px 4px}
   .chn .dock .me{width:100%;font-size:12px}
   .chn .dock .btns{width:100%}
-  .chn .dock .btns button{padding:7px 8px;font-size:12px}
+  .chn .dock .btns button{padding:7px 8px;font-size:12px;min-height:34px}
   .ch-res h2{font-size:20px}
   .ch-row{padding:5px 8px}
   .ch-panel{gap:6px}
@@ -163,9 +163,18 @@
 @media (orientation:portrait) and (max-height:700px){
   .chn{--pw:54px}
   .chn-table{padding:8px;gap:7px}
-  .ch-msg{min-height:14px;font-size:11px}
+  .ch-msg{display:none}
   .ch-turn{padding:6px 10px;font-size:13px}
-  .ch-pills .pp{padding:3px 9px}
+  .ch-pills{gap:5px}.ch-pills .pp:first-child{display:none}
+  .ch-pills .pp{padding:4px 8px;font-size:11px}
+  .ch-pills button{padding:4px 10px;min-height:32px;font-size:11.5px}
+  .chn .dock{padding:6px 8px 8px;gap:4px}
+  .ch-pills button{min-width:40px}
+}
+@media (orientation:portrait) and (max-height:700px) and (max-width:400px){
+  .ch-pills .tx{display:none}
+  .ch-seat{grid-template-columns:1fr;gap:0;padding:5px 6px;text-align:center}.ch-seat .av{display:none}.ch-seat .bk{grid-column:1}
+  .ch-seat .nm{font-size:11.5px}.ch-seat .pt{font-size:15px}
 }
 @media (orientation:portrait) and (min-width:700px){
   .chn{--pw:84px}

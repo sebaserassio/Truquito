@@ -183,7 +183,29 @@
     handEls = new Map(); seatEls = []; deckLayers = -1; handSorted = []; pile = []; pendN = 0; scattered = false; sel = null;
     if (!$('ufx')) { const f = document.createElement('div'); f.id = 'ufx'; document.body.appendChild(f); }
     R.fx = $('ufx');
-    R.hin.addEventListener('click', (e) => { const el = e.target.closest('.ucard'); if (el) unoTap(el.dataset.id); });
+    // Toque: la carta se resuelve con las coordenadas del dedo (pointerup), no con las del `click` sintetizado. Chrome en el celular "ajusta"
+    // el click hacia el elemento tocable más cercano (hasta ~10 px) y con las cartas solapadas caía en la vecina.
+    // Un arrastre horizontal (scroll de la mano) no cuenta como toque.
+    let pd = null, up = null;
+    const cardAt = (x, y) => {
+      const e = document.elementFromPoint(x, y), c = e && e.closest('.ucard.hc'), s = sel && handEls.get(sel);
+      if (s && c !== s) { // la carta levantada dejó libre el borde de abajo de su franja: ese toque sigue siendo suyo
+        const r = s.getBoundingClientRect(), w = s.offsetWidth, l = r.left + (r.width - w) / 2;
+        if (x >= l && x <= l + Math.min(handStep, w) && y > r.bottom - 2 && y <= r.bottom + w * .45) return s;
+      }
+      return c && R.hin.contains(c) ? c : null;
+    };
+    R.hin.addEventListener('pointerdown', (e) => { pd = { x: e.clientX, y: e.clientY, s: R.hand.scrollLeft, id: e.pointerId }; });
+    R.hin.addEventListener('pointercancel', () => { pd = null; });
+    R.hin.addEventListener('pointerup', (e) => {
+      const d = pd; pd = null;
+      up = { x: e.clientX, y: e.clientY, t: performance.now(), tap: !!d && d.id === e.pointerId && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 10 && Math.abs(R.hand.scrollLeft - d.s) <= 3 };
+    });
+    R.hin.addEventListener('click', (e) => { // el efecto sigue ocurriendo en el click (el selector de color no puede aparecer antes y comerse el click)
+      const q = up && performance.now() - up.t < 800 ? up : null; up = null;
+      const el = q ? (q.tap ? cardAt(q.x, q.y) : null) : e.target.closest('.ucard.hc'); // sin eventos de puntero (teclado): el target
+      if (el) unoTap(el.dataset.id);
+    });
     if (RO) RO.disconnect(); RO = new ResizeObserver(() => { if (built) layoutHand(); }); RO.observe(R.hand);
     buildSeats();
     built = true;
@@ -316,7 +338,8 @@
     R.hand.classList.toggle('mine', myTurn); R.hand.parentElement.classList.toggle('mine', myTurn);
     if (picking && !(myTurn && U.playable.includes(picking))) { picking = null; }
     if (!picking) hidePick();
-    const status = U.phase === 'over' ? 'Fin de la partida' : myTurn ? (U.pend ? `⚠️ +${U.pend.n}: respondé con un +2/+4 o robá ${U.pend.n}` : U.canPass ? '👉 Jugá la carta que robaste o pasá' : '👉 Tu turno') : U.pend ? `+${U.pend.n} para ${esc(cur ? cur.name : '')}: puede responder` : `Juega ${esc(cur ? cur.name : '')}`;
+    const lsh = (a, b) => `<span class="lg">${a}</span><span class="sh">${b}</span>`; // en horizontal bajo la mesa es chica: texto corto
+    const status = U.phase === 'over' ? 'Fin de la partida' : myTurn ? (U.pend ? lsh(`⚠️ +${U.pend.n}: respondé con un +2/+4 o robá ${U.pend.n}`, `⚠️ +${U.pend.n}: respondé o robá`) : U.canPass ? lsh('👉 Jugá la carta que robaste o pasá', '👉 Jugá la robada o pasá') : '👉 Tu turno') : U.pend ? `+${U.pend.n} para ${esc(cur ? cur.name : '')}: puede responder` : `Juega ${esc(cur ? cur.name : '')}`;
     if (R.st.dataset.t !== status) { R.st.dataset.t = status; R.st.innerHTML = status; }
     R.st.parentElement.classList.toggle('mine', myTurn);
     R.log.textContent = U.log.length ? U.log[U.log.length - 1].replace(/^[^\p{L}\p{N}+¡]+/u, '') : '';

@@ -195,7 +195,13 @@ function pkLayout() {
     const mine = j === 0, top = Math.abs(p.x - g.c.x) < g.W * 0.12 && sy < g.c.y;
     const f = mine ? 0.3 : top ? 0.38 : sy < g.c.y ? 0.34 : 0.42;
     let bx = sx + dx * f, by = sy + dy * f;
-    if (mine) { bx += sz * 1.9; by += sz * 0.1; }
+    if (mine) { // la mía va justo arriba de mis cartas (a los costados se pisaba con ellas y con el vecino)
+      const hc = sc.el.querySelector('.pscards'), k = parseFloat(sc.el.style.getPropertyValue('--ps')) || 1;
+      bx = sx; by = sy + (hc.offsetTop - sc.el.offsetHeight / 2) * k - sz * 0.55;
+    } else { // nunca más cerca del asiento que el borde de su chapa (si no, la ficha tapa el nombre)
+      const a = sz * 1.85, b = sz * 1.1, clear = Math.min(a / (Math.abs(ux) || 1e-3), b / (Math.abs(uy) || 1e-3)), t = Math.min(Math.max(len * f, clear), len * 0.7);
+      bx = sx + ux * t; by = sy + uy * t;
+    }
     at(sc.bet, bx, by);
     sc.geo = { sx, sy, bx, by, ux, uy, j };
   });
@@ -417,9 +423,9 @@ function pkBuyHtml(sit) {
   const stepv = Math.max(1, d.cfg.sb), mid = Math.round((lo + hi) / 2);
   const q = (lbl, v, cls) => `<span class="pq"><button class="chip ${cls}" onclick="pkBuySet(${v})">${lbl}</button><small>${pkMoney(v)}</small></span>`;
   return `<div class="pkamt"><span>${sit ? 'Sentarte con' : 'Recomprar'}</span><b>🪙 <span id="pkbuyv">${pkMoney(pk.buy)}</span></b></div>
-    <div class="pkslide"><button class="sec sm" onclick="pkBuySet(pk.buy-${d.cfg.bb})">−</button><input type="range" id="pkbuyr" min="${lo}" max="${hi}" step="${stepv}" value="${pk.buy}" oninput="pkBuySet(+this.value)"><button class="sec sm" onclick="pkBuySet(pk.buy+${d.cfg.bb})">＋</button></div>
+    <div class="pkslide"><button class="sec sm" onclick="pkBuySet(pk.buy-${d.cfg.bb})">−</button><input type="range" id="pkbuyr" min="${lo}" max="${hi}" step="${stepv}" value="${pk.buy}" style="--f:${(hi > lo ? (pk.buy - lo) / (hi - lo) * 100 : 100).toFixed(1)}%" oninput="pkBuySet(+this.value)"><button class="sec sm" onclick="pkBuySet(pk.buy+${d.cfg.bb})">＋</button></div>
     <div class="pkq">${q('Mín', lo, 'v10')}${q('½', mid, 'v50')}${q('Máx', hi, 'v1000')}</div>
-    <div class="btns"><button class="ok" onclick="pkBuyGo(${sit})">${sit ? 'Sentarme' : 'Recomprar'}</button>${sit ? '' : '<button class="sec" onclick="pkMode(null)">Cancelar</button>'}</div>
+    <div class="btns pkbtns"><button class="ok" onclick="pkBuyGo(${sit})">${sit ? 'Sentarme' : 'Recomprar'}</button>${sit ? '' : '<button class="sec" onclick="pkMode(null)">Cancelar</button>'}</div>
     <div class="me">Rango de la mesa: 🪙 ${pkMoney(d.cfg.minBuy)} – ${pkMoney(d.cfg.maxBuy)}</div>`;
 }
 function pkBuySet(v) {

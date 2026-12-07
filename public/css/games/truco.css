@@ -22,9 +22,9 @@
 @keyframes trStick{0%{transform:scale(2.6);opacity:0}100%{transform:none;opacity:1}}
 .tr-mid{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:#f0cf6bcc}
 .tr-mid .bet{font-weight:800;color:var(--gold);font-size:12px}
-.tr-menu{padding:0;width:30px;height:24px;min-height:0;font-size:16px;line-height:1;border-radius:999px;background:#ffffff1f;color:#fff;box-shadow:none;border:1px solid #ffffff33}
+.tr-menu{padding:0;width:44px;height:30px;min-height:0;font-size:16px;line-height:1;border-radius:999px;background:#ffffff1f;color:#fff;box-shadow:none;border:1px solid #ffffff33}
 .tr-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(300px,92vw);display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:14px;background:#0b1b14f2;border:1px solid #f0cf6b66;box-shadow:0 14px 30px #000c;animation:pop .25s ease-out}
-.tr-pop .hist{font-size:12px;opacity:.85;text-align:left;line-height:1.5;max-height:150px;overflow:auto}
+.tr-pop .hist{display:block;min-height:0;font-size:12px;opacity:.85;text-align:left;line-height:1.5;max-height:150px;overflow:auto}
 .tr-pop .hist b{display:block;color:var(--gold);margin-bottom:2px}
 
 /* ---- escenario ---- */
@@ -46,8 +46,8 @@
 .tr-felt::after{content:"";position:absolute;inset:9%;border-radius:50%;border:1.5px solid #f0cf6b44;box-shadow:inset 0 0 0 4px #0000,0 0 0 4px #0000}
 
 /* ---- jugadores ---- */
-.tr-seats{position:absolute;inset:0;z-index:7;pointer-events:none}
-.tr-seat{position:absolute;transform:translate(-50%,-50%);width:68px;display:flex;flex-direction:column;align-items:center;gap:2px;transition:opacity .3s}
+.tr-seats{position:absolute;inset:0;z-index:5;pointer-events:none}
+.tr-seat{position:absolute;transform:translate(-50%,-50%);width:86px;display:flex;flex-direction:column;align-items:center;gap:2px;transition:opacity .3s}
 .tr-seat.off{opacity:.45}
 .tr-av{position:relative;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 15px var(--serif);border:2px solid #fff;box-shadow:0 3px 6px #000a,inset 0 -3px 5px #0004;color:#2a1c00;
   background:radial-gradient(circle at 35% 28%,#ffe9a0,#d9a830 70%,#9a6a10)}
@@ -55,14 +55,16 @@
 .tr-seat.turn .tr-av::after{content:"";position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 3px #f0cf6b,0 0 20px #f0cf6b;pointer-events:none;animation:trTurn 1.1s ease-in-out infinite alternate}
 @keyframes trTurn{from{opacity:.25}to{opacity:1}}
 .tr-mano{position:absolute;right:-8px;top:-7px;width:16px;height:16px;border-radius:50%;background:linear-gradient(180deg,#fff3c2,#e8b93a);border:1.5px solid #6b4206;color:#2a1c00;font:900 9px/13px var(--sans);font-style:normal;text-align:center;box-shadow:0 2px 3px #0009}
-.tr-nm{max-width:68px;padding:1px 7px;border-radius:999px;background:#000b;border:1px solid #ffffff22;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
+.tr-nm{max-width:86px;padding:1px 7px;border-radius:999px;background:#000b;border:1px solid #ffffff22;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
 .tr-seat.turn .tr-nm{border-color:var(--gold);color:var(--gold)}
 .tr-fan{position:relative;width:44px;height:22px;margin-top:1px}
 .tr-fan i{position:absolute;left:50%;top:0;margin-left:-7.5px;transform-origin:50% 160%;transform:translateX(calc(var(--o)*9px)) rotate(calc(var(--o)*10deg))}
 .tr-fan .ec{border-radius:2px;box-shadow:0 1px 3px #000a;border-width:.5px}
 .tr-fan.mine{width:auto;height:auto}
-.tr-seat.me{transform:translate(0,-50%);width:auto;display:grid;grid-template-columns:auto auto;grid-template-areas:"av nm" "av fan";column-gap:7px;row-gap:2px;align-items:center;justify-items:start}
+.tr-seat.me{transform:translate(0,-50%);width:auto;max-width:calc(100% - 16px);display:grid;grid-template-columns:auto auto;grid-template-areas:"av nm" "av fan";column-gap:7px;row-gap:2px;align-items:center;justify-items:start}
+.tr-seat.me .tr-nm{max-width:150px}
 .tr-seat.me .tr-av{grid-area:av}.tr-seat.me .tr-nm{grid-area:nm}.tr-seat.me .tr-fan{grid-area:fan;margin:0}
+.trs.n6 .tr-seat:not(.me) .tr-fan{transform:scale(.78);transform-origin:50% 0;margin-bottom:-5px}
 .tr-env{display:inline-flex;align-items:baseline;gap:3px;padding:1px 8px;border-radius:999px;background:#000b;border:1px solid #f0cf6b66;font:800 12px var(--sans);color:var(--gold)}
 .tr-env small{font-size:8px;font-weight:600;opacity:.8;text-transform:uppercase;letter-spacing:.06em}
 
@@ -78,20 +80,20 @@
 
 /* ficha del truco */
 .tr-plq{position:absolute;left:50%;top:50%;z-index:4;transform:translate(-50%,-50%);pointer-events:none}
-.tr-plq .coin{position:relative;width:56px;height:56px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+.tr-plq .tr-coin{position:relative;width:56px;height:56px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
   background:radial-gradient(circle at 35% 28%,#fff3b0,#e8b93a 55%,#8a5a08);border:2px solid #6b4206;box-shadow:0 5px 0 #4a2f04,0 9px 14px #000a,inset 0 0 0 3px #ffffff40;color:#2a1c00;transition:transform .3s}
-.tr-plq .coin::before{content:"";position:absolute;inset:4px;border-radius:50%;border:1.5px dashed #6b4206aa}
-.tr-plq .coin b{font:900 23px/1 var(--serif);font-variant-numeric:lining-nums}
-.tr-plq .coin small{font:800 7.5px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;margin-top:1px}
-.tr-plq.lv0 .coin{transform:scale(.72);opacity:.7;filter:saturate(.5)}
-.tr-plq.lv2 .coin{background:radial-gradient(circle at 35% 28%,#ffd9a0,#ee8a2a 55%,#8a3a08);border-color:#5a2204}
-.tr-plq.lv3 .coin{background:radial-gradient(circle at 35% 28%,#ffb3a8,#d6283c 55%,#6a0a18);border-color:#3a0408;color:#fff;box-shadow:0 5px 0 #3a0408,0 9px 14px #000a,0 0 26px #ff3a4c99,inset 0 0 0 3px #ffffff40}
-.tr-plq.pend .coin{animation:trPend .8s ease-in-out infinite alternate}
-.tr-plq.pend .coin::after{content:"";position:absolute;inset:-3px;border-radius:50%;box-shadow:0 0 26px 4px #f0cf6b;animation:trGlow .8s ease-in-out infinite alternate}
+.tr-plq .tr-coin::before{content:"";position:absolute;inset:4px;border-radius:50%;border:1.5px dashed #6b4206aa}
+.tr-plq .tr-coin b{font:900 23px/1 var(--serif);font-variant-numeric:lining-nums}
+.tr-plq .tr-coin small{font:800 7.5px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;margin-top:1px}
+.tr-plq.lv0 .tr-coin{transform:scale(.72);opacity:.7;filter:saturate(.5)}
+.tr-plq.lv2 .tr-coin{background:radial-gradient(circle at 35% 28%,#ffd9a0,#ee8a2a 55%,#8a3a08);border-color:#5a2204}
+.tr-plq.lv3 .tr-coin{background:radial-gradient(circle at 35% 28%,#ffb3a8,#d6283c 55%,#6a0a18);border-color:#3a0408;color:#fff;box-shadow:0 5px 0 #3a0408,0 9px 14px #000a,0 0 26px #ff3a4c99,inset 0 0 0 3px #ffffff40}
+.tr-plq.pend .tr-coin{animation:trPend .8s ease-in-out infinite alternate}
+.tr-plq.pend .tr-coin::after{content:"";position:absolute;inset:-3px;border-radius:50%;box-shadow:0 0 26px 4px #f0cf6b;animation:trGlow .8s ease-in-out infinite alternate}
 @keyframes trGlow{from{opacity:.15}to{opacity:1}}
-.tr-plq.dim .coin{opacity:.5}
+.tr-plq.dim .tr-coin{opacity:.5}
 @keyframes trPend{from{transform:scale(1)}to{transform:scale(1.14)}}
-.tr-plq.hit .coin{animation:trHit .6s cubic-bezier(.2,1.5,.4,1)}
+.tr-plq.hit .tr-coin{animation:trHit .6s cubic-bezier(.2,1.5,.4,1)}
 @keyframes trHit{0%{transform:scale(2.2) rotate(-14deg);filter:brightness(1.8)}60%{transform:scale(.9)}100%{transform:none}}
 
 /* ---- cantos ---- */
@@ -171,6 +173,7 @@
 .tr-hc .ec{box-shadow:0 1px 0 #d8ccaa,0 2px 0 #b9ac86,0 6px 10px #0009,0 14px 22px #0006,inset 0 0 0 1px #ffffffb0}
 .tr-hand.can .tr-hc .ec{box-shadow:0 1px 0 #d8ccaa,0 2px 0 #b9ac86,0 0 0 2px #f0cf6b,0 0 18px #f0cf6b88,0 12px 20px #0008}
 .tr-hand.over .tr-hc{filter:brightness(.6)}
+.tr-hand.dealing .tr-hc{pointer-events:none}
 @media (hover:hover){.tr-hand .tr-hc:hover{transform:translateX(calc(var(--o)*var(--hcw)*.78)) rotate(0deg) translateY(-12%) scale(1.04);z-index:9}}
 .tr-hand .tr-hc.lift{transform:translateX(calc(var(--o)*var(--hcw)*.78)) rotate(0deg) translateY(-24%) scale(1.08);z-index:12;--glare:1}
 .tr-hand .tr-hc.drag{transition:none;transform:translate(calc(var(--o)*var(--hcw)*.78 + var(--dx,0px)),var(--dy,0px)) scale(1.1) rotate(calc(var(--dx,0px)/18));z-index:30}
@@ -210,8 +213,8 @@
   .tr-btns{gap:5px;min-height:calc(32px*3 + 10px)}
   .tr-status{font-size:12px;min-height:15px}
   .trs{--hcw:clamp(50px,min(13vw,21dvh),96px)}
-  .tr-plq .coin{width:44px;height:44px}.tr-plq .coin b{font-size:18px}.tr-plq .coin small{font-size:6.5px}
-  .tr-seat{width:60px}.tr-av{width:26px;height:26px;font-size:13px}.tr-nm{font-size:9.5px}
+  .tr-plq .tr-coin{width:44px;height:44px}.tr-plq .tr-coin b{font-size:18px}.tr-plq .tr-coin small{font-size:6.5px}
+  .tr-seat{width:76px}.tr-av{width:26px;height:26px;font-size:13px}.tr-nm{font-size:9.5px}
   .tr-shout b{font-size:clamp(24px,6.5vw,42px)}
 }
 @media (orientation:portrait) and (max-height:700px){
@@ -227,6 +230,6 @@
 @media (min-width:700px){
   .tr-av{width:44px;height:44px;font-size:19px}.tr-mano{width:20px;height:20px;font:900 11px/17px var(--sans)}
   .tr-nm{font-size:13px;max-width:110px;padding:2px 10px}.tr-seat{width:100px}
-  .tr-plq .coin{width:72px;height:72px}.tr-plq .coin b{font-size:30px}.tr-plq .coin small{font-size:9px}
+  .tr-plq .tr-coin{width:72px;height:72px}.tr-plq .tr-coin b{font-size:30px}.tr-plq .tr-coin small{font-size:9px}
   .tr-env{font-size:14px}
 }

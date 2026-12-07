@@ -83,6 +83,7 @@
 .uscat .ucard.sc{--w:clamp(32px,9cqw,60px);position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%) rotate(var(--r))}
 .ustat{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:6;width:min(86%,340px);background:#000b;border:1px solid #f0cf6b44;border-radius:14px;padding:6px 12px 7px;text-align:center;font-weight:700;font-size:14px;box-shadow:0 6px 16px #0008;transition:border-color .25s,box-shadow .25s}
 .ustat.mine{border-color:var(--gold);box-shadow:0 0 0 2px #f0cf6b66,0 0 22px #f0cf6b77,0 6px 16px #0008}
+.ustat .sh{display:none}
 .ustat small{display:block;font-weight:400;opacity:.72;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .ustat .bar{margin-top:5px}
 .ustat .bar i{width:100%;transform-origin:0 50%;transform:scaleX(0);transition:transform .26s linear}
@@ -100,8 +101,8 @@
 .uopp.off{opacity:.5}
 .ufan{position:relative;width:100%;height:.6em;pointer-events:none}
 .ufan i{position:absolute;bottom:0;left:50%;width:.34em;height:.5em;margin-left:-.17em;border-radius:.05em;border:.022em solid #fff;background:radial-gradient(ellipse 50% 40% at 50% 50%,#e0391b 0 98%,#0000),linear-gradient(160deg,#2c2c35,#0f0f14);box-shadow:0 .02em .04em #000c;transform-origin:50% 130%;transform:translate(calc(var(--x,0)*1em),calc(var(--y,0)*1em)) rotate(var(--r,0deg));transition:transform .3s cubic-bezier(.3,1.2,.4,1)}
-.uplate{position:relative;display:flex;align-items:center;gap:.07em;max-width:140%;padding:.035em .08em .035em .12em;margin-top:-.04em;border-radius:999px;background:linear-gradient(180deg,#25252cf0,#0c0c10f5);border:1px solid #ffffff2a;box-shadow:0 .04em .1em #000a;transition:box-shadow .25s,border-color .25s}
-.uopp .un{max-width:.95em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 clamp(9px,.18em,12px)/1.3 var(--sans)}
+.uplate{position:relative;display:flex;align-items:center;gap:.07em;white-space:nowrap;padding:.035em .08em .035em .12em;margin-top:-.04em;border-radius:999px;background:linear-gradient(180deg,#25252cf0,#0c0c10f5);border:1px solid #ffffff2a;box-shadow:0 .04em .1em #000a;transition:box-shadow .25s,border-color .25s}
+.uopp .un{max-width:calc(var(--sw)*1.4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 clamp(9px,.18em,12px)/1.3 var(--sans)}
 .uopp .uc{min-width:1.45em;text-align:center;border-radius:999px;background:var(--gold);color:#201706;font:800 clamp(9px,.17em,11px)/1.4 var(--sans);padding:0 .3em;font-variant-numeric:tabular-nums}
 .uopp.turn{z-index:3}
 .uopp.turn .uplate{border-color:var(--gold);box-shadow:0 0 0 2px #f0cf6b88,0 0 .4em #f0cf6bcc}
@@ -212,7 +213,9 @@
   .ubtns button{padding:8px 10px;font-size:13px}
   .ubtns .uuno{font-size:20px;padding:5px 12px}
   .udock.mine{box-shadow:none}
-  .ustat{left:112px;right:auto;bottom:auto;top:8px;transform:none;width:min(34%,250px);font-size:13px;padding:4px 10px 5px}
+  .ustat{left:12px;right:auto;bottom:8px;top:auto;transform:none;width:136px;font-size:12px;padding:4px 8px 5px}
+  .udock{padding-left:158px}
+  .ustat .lg{display:none}.ustat .sh{display:inline}
   .ubtns{order:2}
   .ucoltag{left:12px;top:12px}
 }
@@ -222,13 +225,15 @@
   .utable{height:calc(100dvh - 52px);--scy:47%;--sry:36%}
   .upiles{--pw:clamp(40px,min(15cqw,22cqh),90px)}
   .ucoltag{font-size:10px;padding:2px 8px 2px 5px}
-  .ustat{font-size:12px;top:8px;width:min(28%,180px);padding:3px 8px 4px}
+  .ustat{bottom:6px;width:124px;padding:3px 8px 4px}
+  .udock{padding-left:146px}
   .upick{gap:8px}.uph{font-size:18px}.uwheel{width:min(64dvh,60vw)}.ucolb{padding:0!important;align-items:center!important;justify-content:center!important}
   .ustat small{display:none}
   .uno-logo{font-size:32px}
   .ufanl{display:none}
   .ubtns{width:112px}
 }
+@media (orientation:landscape) and (min-width:600px){.utable.dense .upiles{--pw:clamp(38px,min(12.5cqw,18cqh),84px)}} /* mesa llena: pilas más chicas para no pisar las etiquetas del anillo interior */
 @media (orientation:landscape) and (min-width:900px) and (min-height:700px){.uno{--cw:96px}.utable{height:calc(100dvh - 80px)}}
 @media (orientation:landscape) and (max-height:540px){.home .tile .uno-ic{transform:rotate(-14deg) scale(.8)}}
 @media (prefers-reduced-motion:reduce){.uaura,.uhalo,.udring,.udeck.can,.udeck.can::after,.upend.on,.ubtns .uuno,.ufxe.bang .rays{animation:none}.ufanl .lg{animation:none}}

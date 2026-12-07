@@ -94,11 +94,26 @@ function rlTapPoint(e) {
 function rlResolve(e, n) {
   const t = rlTapPoint(e);
   if (Math.min(t.ux, t.uy) * 0.3 < 9) return [n]; // celdas chicas (celular acostado): el borde se toca con la lupa
-  if (n === 0 || n === RLZ) return rlNearest(t, null) || [n]; // los ceros: cerca del borde de abajo van los caballos y tríos con el 1-2-3
+  if (n === 0 || n === RLZ) { // los ceros: el centro es pleno; el borde de abajo (caballos y tríos con el 1-2-3) y el borde entre los dos ceros, la apuesta más cercana
+    const edge = t.y > -0.3 || Math.abs(t.x - 1.5) < 0.3;
+    return (edge && rlNearest(t, null)) || [n];
+  }
   const c = (n - 1) % 3, r = Math.floor((n - 1) / 3), M = 0.3;
   const dx = Math.abs(t.x - (c + 0.5)), dy = Math.abs(t.y - (r + 0.5));
   if (0.5 - Math.max(dx, dy) >= M) return [n];
   return rlNearest(t, n) || [n];
+}
+// el borde interior de las docenas es el borde izquierdo de la mesa: ahí van la calle, la línea y la canasta (donde se dibuja su ficha)
+function rlResolveDozen(e) {
+  const t = rlTapPoint(e);
+  if (Math.min(t.ux, t.uy) * 0.3 < 9 || t.x < -Math.min(0.5, Math.max(0.22, 14 / t.ux))) return null;
+  let best = null, bd = 1e9;
+  for (const a of RL.ANCH) {
+    if (a.x !== 0 || !(a.type === 'calle' || a.type === 'linea' || a.type === 'canasta')) continue;
+    const d = Math.hypot((a.x - t.x) * t.ux, (a.y - t.y) * t.uy);
+    if (d < bd) { bd = d; best = a; }
+  }
+  return best ? best.nums : null;
 }
 function rlNearest(t, n) {
   let best = null, bd = 1e9;
@@ -147,7 +162,7 @@ function rlTableEvents(rt) {
     const c = e.target.closest('.rc'); cancel(); rl.swallow = false;
     if (!c || c.dataset.n === undefined) return;
     x0 = e.clientX; y0 = e.clientY;
-    rl.lpTimer = setTimeout(() => { if (RLV && RLV.phase === 'betting') { rl.swallow = true; Snd.vib(18); Snd.click(); rlLensOpen(+c.dataset.n); } }, 430);
+    rl.lpTimer = setTimeout(() => { if (RLV && RLV.phase === 'betting') { rl.swallow = true; Snd.vib(18); Snd.click(); rlLensOpen(+c.dataset.n, true); } }, 430);
   });
   rt.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 9) cancel(); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) rt.addEventListener(ev, cancel);
@@ -155,7 +170,7 @@ function rlTableEvents(rt) {
   rt.addEventListener('click', (e) => {
     if (rl.swallow) { rl.swallow = false; return; }
     const c = e.target.closest('.rc'); if (!c) return;
-    if (c.dataset.k) return rlBetKind(c.dataset.k);
+    if (c.dataset.k) { const e3 = c.dataset.k.startsWith('dozen') ? rlResolveDozen(e) : null; return e3 ? rlBet(e3) : rlBetKind(c.dataset.k); }
     const n = +c.dataset.n;
     if (rl.lensMode) { if (!RLV || RLV.phase !== 'betting') { Snd.click(); return toast('Apuestas cerradas'); } Snd.click(); return rlLensOpen(n); }
     rlBet(rlResolve(e, n));
@@ -220,9 +235,15 @@ function rlFlySchedule(d) {
 // Una ventana ampliada de tres filas alrededor del número: el centro (pleno), los 4 bordes (caballos), las 4 esquinas
 // (cuadros) y, mas afuera, la calle y las 2 líneas. En la fila de arriba aparecen los ceros, y la canasta.
 const RLL = { x0: -0.45, x1: 3.15, ry: 0.9 };
-function rlLensOpen(n) {
+// al abrir con el dedo todavía apretado, la lupa no recibe toques hasta soltar (si no, el toque de soltar caería sobre una posición o el botón que quedó bajo el dedo)
+function rlLensOpen(n, held) {
   rl.lens = n; rlLensRender(true);
+  if (held) { rl.held = true; const el = $('rlens'); if (el) el.classList.add('hold'); }
 }
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => {
+  if (!rl.held) return;
+  rl.held = false; setTimeout(() => { const el = $('rlens'); if (el) el.classList.remove('hold'); }, 450);
+}, true);
 function rlLensClose() {
   rl.lens = null; const el = $('rlens'); if (el) { el.classList.remove('on'); setTimeout(() => { if (rl.lens == null && el.parentNode) el.remove(); }, 260); }
 }
@@ -235,7 +256,9 @@ function rlLensGeom() {
   const U = Math.max(60, Math.floor(Math.min(avail / (RLL.x1 - RLL.x0), maxU)));
   return { zero, r, y0, U, Uy: U * RLL.ry, W: Math.round((RLL.x1 - RLL.x0) * U), H: Math.round(3 * U * RLL.ry) };
 }
-const rlNudge = (a) => (a.y === 0 && (a.nums.includes(0) || a.nums.includes(RLZ)) ? { 1: 16, 1.25: -15, 1.5: 16, 1.75: -15, 2: 16 }[a.x] || 0 : 0);
+// las apuestas de la fila de los ceros están a 0,25 casilleros una de otra: se escalonan en vertical para que los círculos no se pisen
+// (en la lupa de un número, hacia arriba, lejos de los círculos de ese número; en la de los ceros, alternadas arriba/abajo)
+const rlNudge = (a, zero) => (a.y === 0 && (a.nums.includes(0) || a.nums.includes(RLZ)) ? (zero ? { 1: 16, 1.25: -15, 1.5: 16, 1.75: -15, 2: 16 } : { 1: -34, 1.25: -9, 1.5: -34, 1.75: -9, 2: -34 })[a.x] || 0 : 0);
 function rlLensRender(open) {
   const n = rl.lens; if (n == null || !RLV) return;
   const g = rlLensGeom(), Ux = (x) => Math.round((x - RLL.x0) * g.U), Uy = (y) => Math.round((y - g.y0) * g.Uy);
@@ -250,7 +273,7 @@ function rlLensRender(open) {
   for (let m = 1; m <= 36; m++) { const c = (m - 1) % 3, r = Math.floor((m - 1) / 3); cells += cell(m, c, c + 1, r, r + 1, focus(m)); }
   const list = g.zero ? RL.zeros() : RL.corona(n);
   const spots = list.map((a) => {
-    const b = mine.get(a.key), cls = `hs t-${a.type} ${b ? 'has' : ''} ${a.type === 'pleno' ? 'big' : ''}`, dy = rlNudge(a);
+    const b = mine.get(a.key), cls = `hs t-${a.type} ${b ? 'has' : ''} ${a.type === 'pleno' ? 'big' : ''}`, dy = rlNudge(a, g.zero);
     return `<button class="${cls}" data-k="${a.key}" aria-label="${RL.name(a.nums)}" style="left:${Ux(a.x)}px;top:${Uy(a.y) + dy}px">${b ? rlMarkerHtml(b.amount) : a.type === 'pleno' ? '' : `<span class="plus">×${a.nums.length}</span>`}</button>`;
   }).join('');
   const inN = g.zero ? 0 : RLV.bets.filter((b) => b.nums.includes(n)).reduce((s, b) => s + b.amount, 0);

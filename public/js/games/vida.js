@@ -462,7 +462,11 @@ function vdModal(kind, arg) { vd.modal = { kind, arg }; if (vd.useGL) VG.select(
 function vdModalClose() { const m = $('vdmodal'); if (m) m.remove(); vd.modal = null; vd.tr = null; if (vd.useGL) VG.select(-1); }
 function vdShell(inner) {
   let m = $('vdmodal');
-  if (!m) { m = document.createElement('div'); m.id = 'vdmodal'; m.onclick = (e) => { if (e.target === m) vdModalClose(); }; document.body.appendChild(m); }
+  if (!m) {
+    m = document.createElement('div'); m.id = 'vdmodal'; m.onclick = (e) => { if (e.target === m) vdModalClose(); }; document.body.appendChild(m);
+    // el casillero 3D se abre en pointerup; en táctil el "click" posterior caía sobre esta ventana recién creada y la cerraba (o apretaba un botón de la ficha): se ignora un instante
+    m.style.pointerEvents = 'none'; setTimeout(() => { if (m.isConnected) m.style.pointerEvents = ''; }, 450);
+  }
   m.innerHTML = `<div class="vdsheet">${inner}</div>`;
 }
 function vdModalRender() {

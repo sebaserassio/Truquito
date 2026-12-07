@@ -167,7 +167,7 @@ function chInfo() {
   const key = [who, loose, me.score, CH.handNo, mineTurn, localStorage.getItem('chsort')].join('|');
   if (key === chv.infoKey) return; chv.infoKey = key;
   $('chinfo').innerHTML = `<div class="ch-turn ${mineTurn ? 'mine' : ''}"><span>${who}</span><b id="chtime"></b></div><div class="bar"><i id="chbar"></i></div>
-    <div class="ch-pills"><span class="pp">Mano ${CH.handNo}</span><span class="pp">Vos <b>${me.score}</b>/${CH.limit}</span>${loose != null ? `<span class="pp ${loose <= CH.closeMax ? 'ok' : ''}">${CH.drawn && mineTurn ? 'Si soltás la mejor' : 'Sueltas'}: <b>${loose}</b></span>` : ''}<button class="sec sm" onclick="chToggleSort()" title="Ordenar las sueltas">↕ ${localStorage.getItem('chsort') === 'num' ? 'Núm.' : 'Palo'}</button><button class="sec sm" onclick="chShowTable()" title="Puntajes">📊 Puntajes</button></div>`;
+    <div class="ch-pills"><span class="pp">Mano ${CH.handNo}</span><span class="pp">Vos <b>${me.score}</b>/${CH.limit}</span>${loose != null ? `<span class="pp ${loose <= CH.closeMax ? 'ok' : ''}">${CH.drawn && mineTurn ? 'Si soltás' : 'Sueltas'}: <b>${loose}</b></span>` : ''}<button class="sec sm" onclick="chToggleSort()" title="Ordenar las sueltas" aria-label="Ordenar las sueltas">↕<span class="tx"> ${localStorage.getItem('chsort') === 'num' ? 'Núm.' : 'Palo'}</span></button><button class="sec sm" onclick="chShowTable()" title="Puntajes" aria-label="Puntajes">📊<span class="tx"> Puntajes</span></button></div>`;
 }
 function chMsg() {
   const t = CH.log.length ? CH.log[CH.log.length - 1] : '';
@@ -210,7 +210,7 @@ function chFit() {
   const cs = getComputedStyle(hd), avail = hd.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const E = 14, GAP = 6;
   const land = window.innerWidth > window.innerHeight;
-  const cwMax = Math.max(40, Math.min(innerWidth >= 700 && !land ? 120 : 94, land ? (window.innerHeight - 270) / 1.5 : (window.innerHeight * 0.205) / 1.5));
+  const cwMax = Math.max(40, Math.min(innerWidth >= 700 && !land ? 120 : 94, land ? (window.innerHeight - 270) / 1.5 : (window.innerHeight * (window.innerHeight <= 700 ? 0.185 : 0.205)) / 1.5));
   let cw = 34, st = 14;
   for (let w = Math.floor(cwMax); w >= 34; w--) {
     const step = n > ng ? (avail - ng * E - (ng - 1) * GAP - ng * w) / (n - ng) : Infinity;
@@ -230,7 +230,7 @@ function chBindHand(hd) {
   hd.onpointermove = (e) => {
     const d = chv.drag; if (!d || d.pid !== e.pointerId) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
-    if (!d.moved && Math.hypot(dx, dy) > 9 && chCan()) { d.moved = true; d.el.classList.add('drag'); }
+    if (!d.moved && Math.hypot(dx, dy) > 14 && chCan()) { d.moved = true; d.el.classList.add('drag'); }
     if (d.moved) { d.el.style.transform = `translate(${dx}px,${dy}px) scale(1.12) rotate(${Math.max(-12, Math.min(12, dx / 14))}deg)`; $('chdisc').classList.toggle('drop', chOverDisc(e)); }
   };
   const end = (e, cancel) => {
@@ -313,7 +313,11 @@ function chFly(html, from, to, ms, done, lift = 26) {
   setTimeout(end, ms + 400);
 }
 function chAnimate(ev, prev, deckR, discR, srcR, prevTop) {
-  const seat = (i) => document.querySelector(`.ch-seat[data-i="${i}"] .av`);
+  const seat = (i) => { // el avatar (en pantallas angostas se oculta: se usa el centro del asiento)
+    const s = document.querySelector(`.ch-seat[data-i="${i}"]`), a = s && s.querySelector('.av'); if (!s) return null;
+    if (a && a.offsetWidth) return a;
+    return { classList: { add() {}, remove() {} }, getBoundingClientRect: () => { const r = s.getBoundingClientRect(); return { left: r.left + r.width / 2 - 14, top: r.top + r.height / 2 - 20, width: 28, height: 40 }; } };
+  };
   const me = ev.who === CH.you;
   const faceBack = chBack('fly');
   if (ev.a === 'draw' || ev.a === 'take') {

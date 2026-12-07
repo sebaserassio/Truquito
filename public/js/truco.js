@@ -61,7 +61,7 @@ SCREENS.truco = (app) => {
 function trBuild(app) {
   trv.mode = 'game'; trv.gen++; trv.els = new Map(); trv.sig = {}; trv.over = ''; trv.sayN = S.say.length ? S.say[S.say.length - 1].n : 0; trv.handIds = ''; trv.hn = 0; trv.disp = S.scores.slice();
   if (window.DeckES) DeckES.ensure();
-  app.innerHTML = `<div id="tr" class="split trs"><div id="trhdr" style="order:-1;grid-column:1/-1"></div>
+  app.innerHTML = `<div id="tr" class="split trs n${S.n}"><div id="trhdr" style="order:-1;grid-column:1/-1"></div>
     <div class="sa">
       <div class="tr-top o1" id="trtop"></div>
       <div class="tr-stage o2" id="trstage">
@@ -185,7 +185,7 @@ function trSeats() {
   const g = trv.geo, N = S.n;
   const sig = JSON.stringify([g.key, S.players.map((p) => [p.name, p.cards, p.online, p.bot]), S.turn, S.mano, S.you, S.phase === 'playing' && !S.handOver, trv.env]);
   if (sig === trv.sig.seats) return; trv.sig.seats = sig;
-  const pw = 68, ph = 74;
+  const pw = 86, ph = 74;
   $('trseats').innerHTML = S.players.map((p) => {
     const r = trRel(p.seat), pos = TR_POS[N][r], q = trProj(g, pos[0] * g.PW / 2 * 1.02, pos[1] * g.PH / 2 * 1.06);
     let x = Math.max(-(g.W / 2 - pw / 2), Math.min(g.W / 2 - pw / 2, q.x)), y = Math.max(-(g.H / 2 - ph / 2), Math.min(g.H / 2 - ph / 2, q.y));
@@ -211,7 +211,7 @@ function trPlaque(prev) {
   const NAMES = ['', 'Truco', 'Retruco', 'Vale 4'];
   const el = $('trplq'); const changed = prev && (prev.trucoLevel !== S.trucoLevel || trPending() !== 0);
   el.className = `tr-plq lv${lv} ${pend ? 'pend' : ''} ${S.handOver ? 'dim' : ''}`;
-  el.innerHTML = `<div class="coin"><b>${pts}</b><small>${lv ? NAMES[lv] : 'punto'}</small></div>`;
+  el.innerHTML = `<div class="tr-coin"><b>${pts}</b><small>${lv ? NAMES[lv] : 'punto'}</small></div>`;
   if (changed && lv && !trRM()) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
 }
 
@@ -323,7 +323,7 @@ function trShout(seat, text) {
 function trRibbon(html, cls) {
   if (trRM()) { return; }
   const fx = $('trfx'); if (!fx) return;
-  const el = document.createElement('div'); el.className = 'tr-ribbon ' + cls; el.innerHTML = html; fx.appendChild(el); setTimeout(() => el.remove(), 2600);
+  const el = document.createElement('div'); el.className = 'tr-ribbon ' + cls; el.innerHTML = html; el.style.top = `calc(9% + ${fx.querySelectorAll('.tr-ribbon').length * 42}px)`; fx.appendChild(el); setTimeout(() => el.remove(), 2600);
 }
 function trEnvidoResult(pts, w, gain) {
   const fx = $('trfx'); if (!fx) return; const myT = S.you % 2, names = S.teamNames;
@@ -374,6 +374,7 @@ function trHand(newHand, prev) {
   el.classList.toggle('over', S.handOver || S.phase !== 'playing');
 }
 function trDealAnim(el) {
+  el.classList.add('dealing'); setTimeout(() => el.classList.remove('dealing'), 820); // las cartas vuelan sobre los botones: que no se lleven los toques
   const hr = el.getBoundingClientRect(), st = $('trstage').getBoundingClientRect();
   const cx = st.left + st.width / 2, cy = st.top + st.height / 2;
   el.querySelectorAll('.tr-hc').forEach((c, i) => {
@@ -399,13 +400,13 @@ function trBindHand(hd) {
   hd.onpointermove = (e) => {
     const d = trv.drag; if (!d || d.pid !== e.pointerId) return;
     d.dx = e.clientX - d.x; d.dy = e.clientY - d.y;
-    if (Math.hypot(d.dx, d.dy) > 8) { d.el.classList.add('drag'); d.el.style.setProperty('--dx', d.dx + 'px'); d.el.style.setProperty('--dy', d.dy + 'px'); }
+    if (Math.hypot(d.dx, d.dy) > 14) { d.el.classList.add('drag'); d.el.style.setProperty('--dx', d.dx + 'px'); d.el.style.setProperty('--dy', d.dy + 'px'); }
   };
   const end = (e, cancel) => {
     const d = trv.drag; if (!d || d.pid !== e.pointerId) return; trv.drag = null;
     d.el.classList.remove('lift', 'drag'); d.el.style.removeProperty('--dx'); d.el.style.removeProperty('--dy');
     if (cancel || !S.opts.includes('play')) return;
-    const moved = Math.hypot(d.dx, d.dy) > 8;
+    const moved = Math.hypot(d.dx, d.dy) > 14;
     if (!moved || d.dy < -36) { if (performance.now() < trv.busy) return; trv.busy = performance.now() + 700; act('play', { card: d.id }); }
   };
   hd.onpointerup = (e) => end(e, false); hd.onpointercancel = (e) => end(e, true);
