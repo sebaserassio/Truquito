@@ -428,7 +428,8 @@ function bjProcess(d, prev) {
       sc.capt.textContent = ''; sc.capt.className = 'bjcap';
     });
     bjSetBal(d.balance, false);
-    bjVoice(now, d.say); bjDock();
+    if (first) Voice.feed('bj', d.say); else bjVoice(now, d.say);
+    bjDock();
     return;
   }
   // ---- ronda en juego o terminada: cartas nuevas, giro de la tapada, estados y resultado, uno tras otro ----
@@ -456,7 +457,7 @@ function bjProcess(d, prev) {
   let t = t0, tVis = t0, tPl = t0; const land = {};
   for (const e of order) {
     if (e.flip) {
-      const tf = t; go(tf, (f) => bjFlipHole(dl, f));
+      const tf = animate ? Math.max(t, tVis + 260) : t; go(tf, (f) => bjFlipHole(dl, f));
       tVis = Math.max(tVis, tf + (animate ? BJ_FLIP : 0)); t = tf + (animate ? BJ_FLIP + 180 : 0);
       continue;
     }

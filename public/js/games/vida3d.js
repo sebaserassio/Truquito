@@ -643,8 +643,9 @@ const VG = (() => {
       R.pl[k] = Object.assign(R.pl[k] || {}, { col: p.col, alive: p.alive, jail: p.jail, sq: had ? R.pl[k].sq : p.pos });
       if (!had) { R.pawns[k] = makePawn(k); R.pl[k].sq = p.pos; }
     });
-    for (let k = 0; k < R.pawns.length; k++) { const P = R.pawns[k]; P.vis = R.pl[k].alive ? 1 : 0; P.g.visible = !!P.vis; }
-    reslot(); want();
+    let ch = false;
+    for (let k = 0; k < R.pawns.length; k++) { const P = R.pawns[k], v = R.pl[k].alive ? 1 : 0; if (P.vis !== v) { P.vis = v; P.g.visible = !!v; ch = true; } }
+    reslot(); if (ch) want();
   }
   function reslot(skip = -1) { // los peones quietos se acomodan (deslizan) si cambió quién comparte casillero
     R.pawns.forEach((P, k) => {
@@ -658,8 +659,10 @@ const VG = (() => {
   }
   function place(P, x, z, s, y = 0) { P.x = x; P.z = z; P.s = s; P.g.position.set(x, YT + y, z); P.body.scale.setScalar(s); P.sp.position.y = 0.95 + 0.3 * s; P.sp.scale.setScalar(0.34 + 0.16 * s); }
   function setTurn(k, on) { // anillo dorado bajo el peón que juega
-    if (!R) return; R.turn = k; R.ring.visible = !!on && !!R.pawns[k] && R.pl[k].alive;
-    if (R.ring.visible) R.ring.position.set(R.pawns[k].g.position.x, YT + 0.02, R.pawns[k].g.position.z); want();
+    if (!R) return; const vis = !!on && !!R.pawns[k] && R.pl[k].alive;
+    if (R.turn === k && R.ring.visible === vis) return;
+    R.turn = k; R.ring.visible = vis;
+    if (vis) R.ring.position.set(R.pawns[k].g.position.x, YT + 0.02, R.pawns[k].g.position.z); want();
   }
   // salta al casillero sq (un paso, o vuelo si jump). onTouch(): al apoyar. ms = duración del salto.
   function pawnTo(k, sq, jump, ms, jail, last, onDone) {
