@@ -31,7 +31,11 @@ Las voces usan `speechSynthesis` del navegador o del celular. No requieren inter
 
 **Elegir a mano** (panel 🔊 → Voz): lista las voces en español del celular ordenadas por puntaje, con "Automática" arriba (`localStorage.voicepick` = `voiceURI`; vacío = automática). También hay un deslizador de **velocidad** (70–140 %, `localStorage.voicerate`, por defecto 105 %). Si la mejor voz disponible es de baja calidad, el panel muestra cómo instalar voces mejores en Android (Texto a voz → Servicios de voz de Google → Instalar datos de voz → Español). Cada jugador oye con la voz de su propio celular.
 
-**Por qué no hay voces neuronales propias:** se evaluaron (Piper, Kokoro y similares). Sus modelos se bajan de Hugging Face (bloqueado desde el entorno de desarrollo) y correrlos en el navegador pesa decenas de MB y mucha CPU para un celular; pregrabar solo los cantos fijos dejaría mezcladas dos voces, porque nombres y montos son dinámicos. La voz del celular es gratis, liviana, sin internet y consistente; ver [decisiones](decisiones.md).
+**Clips pregrabados con voz neuronal** (`public/audio/voz/<voz>/<slug>.mp3`, índice `public/audio/voz/index.json`). Para las **frases fijas** (cantos del Truco, `¡Salto!`/`¡UNO!` del Uno, `No va más` y `Sale el N, color` de la ruleta, `Flop/Turn/River`, tiradas de dados de La Vida: 116 frases en `tools/voz/frases.js`) hay audios generados una sola vez con Piper (gratis, offline) en dos voces: **Daniela** (Argentina, por defecto) y **Claude** (México). `Voice.say` busca la frase (en minúsculas, ya limpia) en el índice; si hay clip lo reproduce (`Voice.playClip`, mismo volumen "Voces", misma cola: nunca se pisan) y si no, o si el clip falla, la dice la voz del celular. Las frases con **nombres o montos** ("Ana se retira", "Gana Beto 360") siguen con la voz del celular. Se elige en el panel 🔊 → "Voz de los cantos" (`localStorage.voiceclip` = `ar` | `mx` | `off`). El cliente baja los clips de la voz elegida en segundo plano (`Voice.warm`, ~1 MB, queda en el caché; no lo hace con "ahorro de datos"). Licencias: ver `public/vendor/LICENSES.md` (los de `ar` son CC BY-SA 4.0).
+- **Agregar una frase fija nueva:** sumarla en `tools/voz/frases.js`, `node tools/voz/frases.js > tools/voz/frases.json`, y regenerar con `tools/voz/generar.py` (requiere `pip install piper-tts`, ffmpeg y los modelos `es_AR-daniela-high` y `es_MX-claude-high` de `huggingface.co/rhasspy/piper-voices`; instrucciones en el encabezado del script). `test/voz-clips.test.js` falla si `frases.json` quedó desactualizado o falta un clip.
+- La clave del índice es el texto que dice el server tal cual lo limpia `Voice.say` (minúsculas, `+2` → "más 2"); si cambia esa limpieza hay que cambiarla también en `tools/voz/frases.js`.
+
+**Por qué no hay voz neuronal para todo:** los nombres y montos son dinámicos (no se pueden pregrabar) y correr un modelo neuronal dentro del navegador pesa decenas de MB y mucha CPU para un celular. Por eso la voz neuronal se usa solo para las frases fijas, pregrabada, y lo demás queda con la voz del celular (gratis, liviana, sin internet). Quedan mezcladas dos voces solo en los juegos con nombres (Póker, Blackjack, Chinchón, Vida, Dibuja); el Truco, la ruleta y los cantos del Uno salen completos con la voz grabada. Ver [decisiones](decisiones.md).
 
 **Qué dice** (`Voice.say(texto, asiento, importante)`):
 
@@ -121,6 +125,9 @@ Es un chat global, de una sola sala para todos los juegos. El audio viaja direct
 - **Una sola sala.** No hay chat por mesa: quien está en el chat de voz oye a todos, jueguen a lo que jueguen.
 
 Tests: `test/voice-rules.test.js` (7 tests): entrar y salir, señales al destinatario, tope de personas, baja por inactividad, configuración de ICE y las rutas HTTP.
+
+## Gráficos (`Gfx` en `public/js/audio.js`)
+Selector en el panel 🔊: **Automática** (por defecto), **Alta**, **Liviana** o **Sin 3D (2D)**; `localStorage.gfx`. Lo usan los juegos con 3D real (ruleta y La Vida): `Gfx.use3d` (false = no cargar three.js y usar la versión 2D/CSS), `Gfx.low` (true = `setPixelRatio(1)`, sin sombras, texturas más chicas, menos segmentos, tope de 30 fps), `Gfx.report(msPorCuadro)` (en Automática, si el promedio de 40 cuadros seguidos pasa de 38 ms se pasa a liviana, se avisa con un toast y se recuerda en `localStorage.gfxauto`) y `Gfx.onChange(fn)` (el juego reconstruye lo suyo al cambiar el modo sin perder el estado de la partida).
 
 ## Ver también
 

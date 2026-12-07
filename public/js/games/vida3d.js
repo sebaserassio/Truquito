@@ -430,7 +430,7 @@ const VG = (() => {
     canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     canvas.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10 && performance.now() - down.t < 600) { const sq = pick(e.clientX, e.clientY); if (sq >= 0 && o.onTap) o.onTap(sq); } down = null; });
     canvas.addEventListener('pointercancel', () => { down = null; });
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (o.onLost) o.onLost(); });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (R && R.canvas === canvas && o.onLost) o.onLost(); }); // un tablero ya desechado (dispose → forceContextLoss) no tumba al nuevo
     resize(true);
     return true;
   }
