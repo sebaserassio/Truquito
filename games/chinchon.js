@@ -184,6 +184,11 @@ module.exports = function (db) {
   const alive = () => G.players.filter((p) => !p.out);
   const unref = (t) => { if (t && t.unref) t.unref(); return t; };
   const say = (t) => { G.log.push(t); if (G.log.length > 8) G.log.shift(); };
+  // Voz del cliente (frases cortas y públicas). Solo se narra lo que aporta: robos del DESCARTE (del mazo no se dice nada: es lo más
+  // frecuente y no hay nada público que contar), cierre, resultado de la mano, eliminaciones, fin de la partida, tiempo agotado y mano nueva.
+  // Los resultados van `hi` (no se descartan por viejos). Nunca se nombra una carta.
+  const feed = require('../sayfeed')();
+  const talk = (p, t, hi = false) => feed.say(G.players.indexOf(p), t, hi);
   const clearTimers = () => { clearTimeout(turnT); clearTimeout(botT); clearTimeout(revealT); turnT = botT = revealT = null; G.endsAt = 0; G.durMs = 0; };
   const ev = (a, p, card) => { G.seq++; G.last = { seq: G.seq, who: G.players.indexOf(p), a, card: card || null }; };
 
@@ -222,6 +227,7 @@ module.exports = function (db) {
     G.discard = [G.deck.pop()];
     G.phase = 'play';
     say(`Mano ${G.handNo}: reparte ${G.players[G.dealer].name}`);
+    talk(G.players[G.dealer], `Mano ${G.handNo}, reparte ${G.players[G.dealer].name}`);
     G.turn = first;
     startTurn();
   }
@@ -239,6 +245,7 @@ module.exports = function (db) {
     const top = G.discard.pop();
     G.deck = shuffle(G.discard); G.discard = [top];
     say('Se mezcló el descarte');
+    talk(G.players[G.turn], 'Se mezcló el descarte');
   }
   function draw(p, from) {
     let c;
@@ -247,7 +254,7 @@ module.exports = function (db) {
       if (!G.deck.length) return 'No quedan cartas en el mazo';
       c = G.deck.pop(); ev('draw', p); say(`${p.name} robó del mazo`);
     } else {
-      c = G.discard.pop(); G.lastTaken = c.id; ev('take', p, c); say(`${p.name} tomó el ${label(c)}`);
+      c = G.discard.pop(); G.lastTaken = c.id; ev('take', p, c); say(`${p.name} tomó el ${label(c)}`); talk(p, `${p.name} roba del descarte`);
     }
     p.hand.push(c); G.drawn = true;
     return null;
@@ -278,10 +285,15 @@ module.exports = function (db) {
     G.result = { closer: idx, chin, rows };
     G.hands.push({ n: G.handNo, closer: idx, chin, d: delta });
     say(chin ? `¡${p.name} cerró con CHINCHÓN!` : `${p.name} cerró${delta[idx] === CLOSE_BONUS ? ' con todo combinado (−10)' : ''}`);
+    talk(p, chin ? `¡Chinchón de ${p.name}!` : delta[idx] === CLOSE_BONUS ? `${p.name} cierra con todo` : `${p.name} cierra`, true);
     if (chin) return finish([p], 'chinchon');
-    G.players.forEach((q, i) => { if (delta[i] !== null) { q.score += delta[i]; if (eliminated(q.score)) q.out = true; } });
+    const newlyOut = [];
+    G.players.forEach((q, i) => { if (delta[i] !== null) { q.score += delta[i]; if (eliminated(q.score)) { q.out = true; newlyOut.push(q); } } });
     const end = outcome(G.players);
     if (end) return finish(end.idx.map((i) => G.players[i]), end.reason);
+    const low = Math.min(...delta.filter((d) => d !== null)), best = G.players.filter((_, i) => delta[i] === low);
+    talk(best[0], best.length === 1 ? `Gana ${best[0].name} la mano` : 'Empate en la mano', true);
+    if (newlyOut.length) talk(newlyOut[0], `Fuera ${newlyOut.map((q) => q.name).join(' y ')}`, true);
     G.phase = 'reveal';
     G.players.forEach((q) => { q.ready = q.bot || q.out; });
     G.durMs = REVEAL_MS; G.endsAt = Date.now() + REVEAL_MS;
@@ -301,6 +313,7 @@ module.exports = function (db) {
       G.escrow = false;
     }
     G.final = { winners: winners.map((w) => w.name), idx: winners.map((w) => G.players.indexOf(w)), reason, payout, pot: G.bet ? pot : 0 };
+    talk(winners[0], winners.length === 1 ? `Gana ${winners[0].name} la partida` : `Ganan ${winners.map((w) => w.name).join(' y ')}`, true);
     return null;
   }
   function backToLobby(refund) {
@@ -343,6 +356,7 @@ module.exports = function (db) {
     if (G.phase !== 'play' || !p || p.bot) return;
     if (!G.drawn && draw(p, 'deck')) draw(p, 'discard');
     say(`${p.name} se quedó sin tiempo`);
+    talk(p, `${p.name} se quedó sin tiempo`);
     discard(p, bestDiscard(p.hand, G.lastTaken));
   }
 
@@ -436,7 +450,7 @@ module.exports = function (db) {
       left: G.endsAt ? Math.max(0, G.endsAt - Date.now()) : null, durMs: G.durMs,
       deck: G.deck.length, pile: G.discard.length, top: G.discard.length ? pub(G.discard[G.discard.length - 1]) : null,
       last: G.last, log: G.log.slice(-6), hands: G.hands, pot: G.bet * (G.players.length || 0),
-      result: G.phase === 'reveal' || G.phase === 'over' ? G.result : null, final: G.final,
+      result: G.phase === 'reveal' || G.phase === 'over' ? G.result : null, final: G.final, say: feed.list(),
     };
     if (me && G.phase === 'play') {
       const r = bestMelds(me.hand);

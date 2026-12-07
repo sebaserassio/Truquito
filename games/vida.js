@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const sayFeed = require('../sayfeed');
 
 const num = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' && Number.isFinite(+process.env[k]) ? +process.env[k] : d);
 const TURN_MS = num('VIDA_TURN_MS', 60000);            // tiempo de un humano para cada decisión
@@ -19,6 +20,8 @@ const MAX_PLAYERS = 8, START_CASH = 1500, SALARY = 200, JAIL_FEE = 50, JAIL = 10
 const CASH_OPTS = [1000, 1500, 2500];
 const BOT_NAMES = ['Tano', 'Beto', 'Chiqui', 'Pipo', 'Nacho', 'Lola', 'Cacho', 'Mica'];
 const STABLE = ['roll', 'buy', 'post', 'debt'];
+const SAY_MAX = 45; // largo máximo de una frase de voz (caracteres)
+const SAY_BASE_MS = num('VIDA_SAY_BASE_MS', 350 * num('BOT_SPEED', 1)), SAY_CHAR_MS = num('VIDA_SAY_CHAR_MS', 65 * num('BOT_SPEED', 1)); // lo que tarda en decirse una frase (estimado)
 
 // ---------- datos del tablero ----------
 const GROUPS = {
@@ -298,6 +301,19 @@ module.exports = function (db) {
   const bank = () => T.players.filter((p) => p.alive);
   const t0 = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); return t; };
 
+  // ---------- voces ----------
+  // Frases CORTAS y públicas para la voz del cliente (sin "$": la voz lo descarta; el asiento es el color del peón).
+  // En el turno de alguien se omite el sujeto después de "X tira los dados" (el tono de voz ya es el suyo).
+  // `fit` elige la primera variante que entra en SAY_MAX (nombres largos).
+  const feed = sayFeed();
+  const fit = (...v) => v.find((x) => x.length <= SAY_MAX) || v[v.length - 1].slice(0, SAY_MAX);
+  // Los bots esperan a que la voz alcance lo ya narrado (hasta 3 s) para que la voz no quede atrasada respecto de la pantalla.
+  let speechEnd = 0;
+  const say = (p, t, hi = false) => { feed.say(p.col, t, hi); speechEnd = Math.max(Date.now(), speechEnd) + SAY_BASE_MS + t.length * SAY_CHAR_MS; };
+  const speechLag = () => Math.min(3000 * num('BOT_SPEED', 1), Math.max(0, speechEnd - Date.now()));
+  const SAY_MANAGE = { build: 'construye en', sell: 'vende en', mortgage: 'hipoteca', unmortgage: 'levanta la hipoteca de' };
+  const sayManage = (p, kind, sq) => say(p, fit(`${p.name} ${SAY_MANAGE[kind]} ${BOARD[sq].n}`, `${p.name} ${SAY_MANAGE[kind].split(' ')[0]} ${BOARD[sq].n}`, `${SAY_MANAGE[kind].split(' ')[0]} ${BOARD[sq].n}`));
+
   // ---------- persistencia ----------
   function persist() {
     clearTimeout(saveT); saveT = setTimeout(save, 250); if (saveT.unref) saveT.unref();
@@ -332,7 +348,7 @@ module.exports = function (db) {
       case 'moving': return go(step, STEP_MS);
       case 'card': return go(applyCard, CARD_MS);
       default:
-        if (isBot(p)) return go(botStep, BOT_MS);
+        if (isBot(p)) return go(botStep, Math.max(BOT_MS, speechLag()));
         T.dl = Date.now() + TURN_MS; go(autoStep, TURN_MS);
     }
   }
@@ -348,6 +364,7 @@ module.exports = function (db) {
     T.cur = rnd(n); T.round = 1; T.trades = []; T.log = []; T.final = null; T.rid = 0; T.dice = null;
     T.phase = 'playing';
     log(`¡Empieza La Vida! Arranca ${cur().name}.`);
+    say(cur(), fit(`¡Empieza La Vida! Arranca ${cur().name}`, `Arranca ${cur().name}`));
     startTurn();
   }
   function startTurn() {
@@ -369,24 +386,26 @@ module.exports = function (db) {
 
   function doRoll() {
     const p = cur();
+    say(p, p.jail ? `${p.name} tira para salir` : T.dbls > 0 ? `${p.name} tira de nuevo` : `${p.name} tira los dados`);
     const d1 = rnd(6) + 1, d2 = rnd(6) + 1, dbl = d1 === d2, sum = d1 + d2;
     T.dice = [d1, d2]; T.rid++; T.again = false; T.tp = 'rolling';
     log(`${p.name} sacó ${d1} y ${d2}${dbl ? ' (dobles)' : ''}.`, 'r', T.cur);
     if (p.jail) {
-      if (dbl) { p.jail = false; p.jt = 0; log(`${p.name} sacó dobles y sale de la comisaría.`, 'j', T.cur); T.next = { k: 'move', steps: sum }; }
+      if (dbl) { p.jail = false; p.jt = 0; log(`${p.name} sacó dobles y sale de la comisaría.`, 'j', T.cur); T.next = { k: 'move', steps: sum, say: 'Sacó dobles, sale de la comisaría' }; }
       else {
         p.jt++;
-        if (p.jt >= 3) { log(`${p.name} falló el tercer intento: paga $${JAIL_FEE} de fianza y sale.`, 'j', T.cur); T.next = { k: 'fine', steps: sum }; }
-        else { log(`${p.name} no sacó dobles (intento ${p.jt}/3).`, 'j', T.cur); T.next = { k: 'stay' }; }
+        if (p.jt >= 3) { log(`${p.name} falló el tercer intento: paga $${JAIL_FEE} de fianza y sale.`, 'j', T.cur); T.next = { k: 'fine', steps: sum, say: `Sacó ${sum}, paga ${JAIL_FEE} de fianza y sale` }; }
+        else { log(`${p.name} no sacó dobles (intento ${p.jt}/3).`, 'j', T.cur); T.next = { k: 'stay', say: `Sacó ${sum}, sigue preso` }; }
       }
     } else if (dbl) {
       T.dbls++;
-      if (T.dbls >= 3) T.next = { k: 'jail3' };
-      else { T.again = true; T.next = { k: 'move', steps: sum }; }
-    } else T.next = { k: 'move', steps: sum };
+      if (T.dbls >= 3) T.next = { k: 'jail3', say: 'Tres dobles seguidos, ¡preso!' };
+      else { T.again = true; T.next = { k: 'move', steps: sum, say: `Sacó ${sum}, dobles` }; }
+    } else T.next = { k: 'move', steps: sum, say: `Sacó ${sum}` };
   }
   function afterRoll() {
     const n = T.next, p = cur(); T.next = null;
+    if (n.say) say(p, n.say); // el resultado se dice recién al terminar el giro de los dados
     if (n.k === 'move') return startMove(n.steps, 1, {});
     if (n.k === 'stay') { T.tp = 'post'; return; }
     if (n.k === 'jail3') { log(`${p.name} sacó dobles tres veces seguidas: ¡preso!`, 'j', T.cur); sendToJail(T, T.cur); T.again = false; T.tp = 'post'; return; }
@@ -399,7 +418,7 @@ module.exports = function (db) {
   }
   function step() {
     const p = cur();
-    if (moveStep(T, T.cur, T.mv.dir)) { p.cash += SALARY; log(`${p.name} cobra el sueldo: $${SALARY}.`, 'g', T.cur, SALARY); }
+    if (moveStep(T, T.cur, T.mv.dir)) { p.cash += SALARY; log(`${p.name} cobra el sueldo: $${SALARY}.`, 'g', T.cur, SALARY); say(p, `Cobra ${SALARY} de sueldo`); }
     if (--T.mv.left <= 0) land();
   }
   function land() {
@@ -411,19 +430,24 @@ module.exports = function (db) {
         if (o === T.cur || T.mort[p.pos]) return afterLand();
         const amt = rent(T, p.pos, T.dice ? T.dice[0] + T.dice[1] : 7, mv);
         log(`${p.name} paga $${amt} de alquiler a ${T.players[o].name} por ${sq.n}.`, 'p', T.cur, -amt);
-        return proceed(charge(T.cur, amt, o, 'alquiler en ' + sq.n, { k: 'land' }), { k: 'land' });
+        const st = charge(T.cur, amt, o, 'alquiler en ' + sq.n, { k: 'land' });
+        if (st === 'paid') say(p, fit(`Paga ${amt} a ${T.players[o].name} por ${sq.n}`, `Paga ${amt} a ${T.players[o].name}`));
+        return proceed(st, { k: 'land' });
       }
       case 'tax':
         log(`${p.name} paga $${sq.amt} de ${sq.n}.`, 'p', T.cur, -sq.amt);
-        return proceed(charge(T.cur, sq.amt, -1, sq.n, { k: 'land' }), { k: 'land' });
+        const st = charge(T.cur, sq.amt, -1, sq.n, { k: 'land' });
+        if (st === 'paid') say(p, `Paga ${sq.amt} de ${sq.n}`);
+        return proceed(st, { k: 'land' });
       case 'suerte': case 'imprevisto': {
         const id = drawCard(T, sq.t);
         T.card = { deck: sq.t, id }; T.tp = 'card';
         log(`${p.name} saca una carta de ${sq.t === 'suerte' ? 'Suerte' : 'Imprevisto'}.`, 'c', T.cur);
+        say(p, `Carta de ${sq.t === 'suerte' ? 'Suerte' : 'Imprevisto'}`);
         return;
       }
       case 'gojail':
-        log(`${p.name} va preso.`, 'j', T.cur); sendToJail(T, T.cur); T.again = false;
+        log(`${p.name} va preso.`, 'j', T.cur); say(p, 'Operativo, va preso'); sendToJail(T, T.cur); T.again = false;
         return afterLand();
       default: return afterLand();
     }
@@ -431,14 +455,19 @@ module.exports = function (db) {
   function applyCard() {
     const { deck, id } = T.card, c = CARDS[deck][id], p = cur(); T.card = null;
     const plan = cardPlan(T, T.cur, c);
-    if (plan.gain) { p.cash += plan.gain; log(`${p.name} cobra $${plan.gain}.`, 'g', T.cur, plan.gain); return afterLand(); }
+    if (plan.gain) { p.cash += plan.gain; log(`${p.name} cobra $${plan.gain}.`, 'g', T.cur, plan.gain); say(p, `Cobra ${plan.gain}`); return afterLand(); }
     if (plan.pay !== undefined) {
       if (plan.pay > 0) log(`${p.name} paga $${plan.pay}.`, 'p', T.cur, -plan.pay);
-      return proceed(charge(T.cur, plan.pay, -1, 'carta', { k: 'land' }), { k: 'land' });
+      const st = charge(T.cur, plan.pay, -1, 'carta', { k: 'land' });
+      if (st === 'paid' && plan.pay > 0) say(p, `Paga ${plan.pay}`);
+      return proceed(st, { k: 'land' });
     }
-    if (plan.move) return startMove(plan.move.left, plan.move.dir, plan.move.flags);
-    if (plan.jail) { log(`${p.name} va preso.`, 'j', T.cur); sendToJail(T, T.cur); T.again = false; return afterLand(); }
-    p.jc.push(deck); log(`${p.name} guarda una carta de salir libre.`, 'j', T.cur);
+    if (plan.move) {
+      say(p, c.k === 'back' ? `Retrocede ${c.n} lugares` : c.k === 'nearest' ? `Va al próximo ${c.type === 'trans' ? 'transporte' : 'servicio'}` : `Avanza hasta ${BOARD[c.sq].n}`);
+      return startMove(plan.move.left, plan.move.dir, plan.move.flags);
+    }
+    if (plan.jail) { log(`${p.name} va preso.`, 'j', T.cur); say(p, 'Va preso'); sendToJail(T, T.cur); T.again = false; return afterLand(); }
+    p.jc.push(deck); log(`${p.name} guarda una carta de salir libre.`, 'j', T.cur); say(p, 'Guarda la carta de salir libre');
     afterLand();
   }
   function afterLand() {
@@ -455,6 +484,7 @@ module.exports = function (db) {
     if (p.cash + raisable(T, i) < amt) { goBankrupt(i, to); return 'bankrupt'; }
     T.debt = { to, amt, why, then: then || { k: 'land' } }; T.tp = 'debt'; touch();
     log(`${p.name} debe $${amt}${to >= 0 ? ' a ' + T.players[to].name : ''} y tiene que juntar plata.`, 'd', i);
+    say(p, to >= 0 ? fit(`${p.name} debe ${amt} a ${T.players[to].name}`, `Debe ${amt} a ${T.players[to].name}`, `Debe ${amt}`) : fit(`${p.name} debe ${amt} al banco`, `Debe ${amt}`));
     return 'debt';
   }
   function proceed(st, then) { if (st === 'paid') runThen(then); }
@@ -468,12 +498,13 @@ module.exports = function (db) {
     const p = cur(), d = T.debt;
     if (p.cash < d.amt) return;
     p.cash -= d.amt; if (d.to >= 0) T.players[d.to].cash += d.amt;
-    log(`${p.name} pagó su deuda de $${d.amt}.`, 'd', T.cur);
+    log(`${p.name} pagó su deuda de $${d.amt}.`, 'd', T.cur); say(p, `Pagó la deuda de ${d.amt}`);
     const then = d.then; T.debt = null; runThen(then);
   }
   function goBankrupt(i, to) {
     const p = T.players[i];
     log(to >= 0 ? `💥 ${p.name} quiebra: sus bienes pasan a ${T.players[to].name}.` : `💥 ${p.name} quiebra: sus propiedades vuelven al banco.`, 'b', i);
+    say(p, to >= 0 ? fit(`${p.name} quiebra: todo pasa a ${T.players[to].name}`, `${p.name} quiebra`) : `${p.name} quiebra`, true);
     bankrupt(T, i, to);
     T.debt = null; T.card = null; T.mv = null; T.next = null;
     for (const t of T.trades.filter((t) => t.from === i || t.to === i)) cancelTradeTimer(t.id);
@@ -497,11 +528,13 @@ module.exports = function (db) {
       ranking: T.players.map((p, k) => ({ name: p.name, net: p.alive ? netWorth(T, k) : 0, alive: p.alive, bot: p.bot })).sort((a, b) => b.alive - a.alive || b.net - a.net),
     };
     log(`🏆 Ganó ${T.final.winners.join(' y ')}.`, 'w');
+    const wn = T.final.winners;
+    say(T.players[winners[0]], wn.length === 1 ? fit(`¡Ganó ${wn[0]}!`) : wn.length === 2 ? fit(`¡Ganaron ${wn[0]} y ${wn[1]}!`, '¡Empate entre dos!') : `¡Empate entre ${wn.length}!`, true);
   }
 
   // vende construcciones y después hipoteca, hasta juntar `need` (para timeouts y bots)
   function autoLiquidate(i, need) {
-    const p = T.players[i];
+    const p = T.players[i], cash0 = p.cash;
     for (let guard = 0; guard < 400 && p.cash < need; guard++) {
       const sellable = ownedBy(T, i).filter((sq) => T.lvl[sq] > 0 && !canSell(T, i, sq));
       if (sellable.length) { const sq = sellable.sort((a, b) => T.lvl[b] - T.lvl[a])[0]; sell(T, i, sq); log(`${p.name} vende una construcción en ${BOARD[sq].n}.`, 's', i, houseCost(sq) / 2); continue; }
@@ -510,6 +543,7 @@ module.exports = function (db) {
       const sq = mortable.sort((a, b) => mortValue(b) - mortValue(a))[0];
       mortgage(T, i, sq); log(`${p.name} hipoteca ${BOARD[sq].n}.`, 's', i, mortValue(sq));
     }
+    if (p.cash > cash0) say(p, `${p.name} junta plata para pagar`); // una sola frase aunque venda o hipoteque varias veces
   }
 
   // ---------- timeouts (humano que no juega) y bots ----------
@@ -528,9 +562,9 @@ module.exports = function (db) {
   const hasGroupPart = (i, sq) => BOARD[sq].t === 'prop' && GSQ[BOARD[sq].g].some((x) => T.own[x] === i);
   function botManage(i) {
     const p = T.players[i], reserve = 250;
-    for (const sq of ownedBy(T, i).filter((s) => T.mort[s])) if (p.cash - unmortCost(sq) >= reserve && !unmortgage(T, i, sq)) { log(`${p.name} levanta la hipoteca de ${BOARD[sq].n}.`, 's', i); return true; }
+    for (const sq of ownedBy(T, i).filter((s) => T.mort[s])) if (p.cash - unmortCost(sq) >= reserve && !unmortgage(T, i, sq)) { log(`${p.name} levanta la hipoteca de ${BOARD[sq].n}.`, 's', i); sayManage(p, 'unmortgage', sq); return true; }
     const cands = ownedBy(T, i).filter((sq) => BOARD[sq].t === 'prop' && p.cash - houseCost(sq) >= reserve).sort((a, b) => BOARD[b].p - BOARD[a].p);
-    for (const sq of cands) if (!build(T, i, sq)) { log(`${p.name} construye en ${BOARD[sq].n}.`, 'k', i, -houseCost(sq)); return true; }
+    for (const sq of cands) if (!build(T, i, sq)) { log(`${p.name} construye en ${BOARD[sq].n}.`, 'k', i, -houseCost(sq)); sayManage(p, 'build', sq); return true; }
     return false;
   }
   // los bots negocian poco: de vez en cuando ofrecen plata por la propiedad que les falta para completar un barrio
@@ -580,6 +614,7 @@ module.exports = function (db) {
     if (p.cash < s.p) return 'No te alcanza el dinero';
     p.cash -= s.p; T.own[sq] = i;
     log(`${p.name} compra ${s.n} por $${s.p}.`, 'b', i, -s.p);
+    say(p, `Compra ${s.n}`);
     afterLand(); return null;
   }
   function payFine(i) {
@@ -587,12 +622,14 @@ module.exports = function (db) {
     if (p.cash < JAIL_FEE) return 'No te alcanza para la fianza';
     p.cash -= JAIL_FEE; p.jail = false; p.jt = 0; touch();
     log(`${p.name} paga $${JAIL_FEE} y sale de la comisaría.`, 'j', i, -JAIL_FEE);
+    say(p, fit(`${p.name} paga ${JAIL_FEE} y sale`, `Paga ${JAIL_FEE} y sale`));
     return null;
   }
   function useJailCard(i) {
     const p = T.players[i], d = p.jc.shift();
     T.dk[d].push(JCARD[d]); p.jail = false; p.jt = 0; touch();
     log(`${p.name} usa su carta y sale de la comisaría.`, 'j', i);
+    say(p, fit(`${p.name} usa su carta y sale`, 'Usa su carta y sale'));
     return null;
   }
 
@@ -604,6 +641,7 @@ module.exports = function (db) {
     tradeExec(T, t);
     const A = T.players[t.from], B = T.players[t.to];
     log(`🤝 ${A.name} y ${B.name} cerraron un intercambio.`, 'x', t.to);
+    say(B, fit(`${A.name} y ${B.name} cerraron un trato`, 'Trato cerrado'));
     dropTrade(t.id);
     for (const o of T.trades.slice()) if (tradeCheck(T, o)) dropTrade(o.id); // las ofertas que quedaron inválidas
     checkDebt();
@@ -751,6 +789,7 @@ module.exports = function (db) {
         if (err) return err;
         const d = me.cash - cash;
         log(`${me.name} ${{ build: 'construye en', sell: 'vende una construcción en', mortgage: 'hipoteca', unmortgage: 'levanta la hipoteca de' }[m.a]} ${BOARD[sq].n}.`, 'k', i, d);
+        sayManage(me, m.a, sq);
         return null;
       }
       // --- intercambios ---
@@ -798,7 +837,7 @@ module.exports = function (db) {
       card: T.card ? { deck: T.card.deck, t: CARDS[T.card.deck][T.card.id].t } : null,
       debt: T.debt ? { to: T.debt.to, amt: T.debt.amt, why: T.debt.why } : null,
       left: T.dl ? Math.max(0, T.dl - Date.now()) : null, durMs: TURN_MS,
-      log: T.log.slice(-40), seq: T.seq, final: T.final,
+      log: T.log.slice(-40), seq: T.seq, final: T.final, say: feed.list(),
       trades: T.trades.filter((t) => t.from === me || t.to === me).map((t) => ({ id: t.id, from: t.from, to: t.to, give: t.give, get: t.get })),
       can: null,
     };

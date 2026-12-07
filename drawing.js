@@ -2,6 +2,7 @@
 // Por turno: el que dibuja elige 1 de 3 palabras, dibuja y los demas adivinan escribiendo.
 // El server es quien conoce la palabra; los trazos se retransmiten tal cual.
 const crypto = require('crypto');
+const feed = require('./sayfeed')(); // frases para la voz del cliente: la palabra SOLO se dice cuando el turno ya terminó
 
 const TURN_MS = +process.env.DR_TURN_MS || 75000;
 const PICK_MS = +process.env.DR_PICK_MS || 15000;
@@ -64,6 +65,7 @@ module.exports = function (db) {
     T.options = pick(WORDS, 3);
     T.phase = 'choosing';
     sys(`✏️ Le toca dibujar a ${T.players[T.drawer].name}`);
+    feed.say(T.drawer, `Dibuja ${T.players[T.drawer].name}`);
     setTimer(PICK_MS, () => choose(T.options[0]));
     broadcast(); sendEvent('clear', {});
   }
@@ -83,12 +85,13 @@ module.exports = function (db) {
     broadcast();
   }
   function clearTimers() { clearTimeout(timer); hintT.forEach(clearTimeout); hintT = []; }
-  function endTurn() {
+  function endTurn(all = false) { // all: terminó porque todos acertaron (si no, se acabó el tiempo; el timer lo llama sin argumentos)
     if (T.phase !== 'drawing') return;
     clearTimers();
     const d = T.players[T.drawer], n = T.players.filter((p) => p.guessed).length;
     T.recap = { word: T.word, gains: T.players.filter((p) => p.gain > 0).map((p) => ({ name: p.name, pts: p.gain })), nobody: n === 0 };
     sys(n ? `La palabra era “${T.word}”` : `Nadie adivinó. Era “${T.word}”`);
+    feed.say(T.drawer, `${all === true ? 'Todos acertaron' : 'Se acabó el tiempo'}, era ${T.word}`, true);
     if (!n) d.gain = 0;
     T.phase = 'reveal';
     setTimer(REVEAL_MS, nextTurn);
@@ -105,6 +108,7 @@ module.exports = function (db) {
       winners.forEach((w, i) => db.credit(user(w.id), payout + (i === 0 ? pot - payout * winners.length : 0), 'Dibujo: premio'));
       T.escrow = false;
     }
+    feed.say(T.players.indexOf(winners[0]), winners.length === 1 ? `Ganó ${winners[0].name}` : winners.length === 2 ? `Empate entre ${winners[0].name} y ${winners[1].name}` : `Empate entre ${winners.length} jugadores`, true);
     T.final = { winners: winners.map((w) => w.name), payout, ranking: T.players.slice().sort((a, b) => b.score - a.score).map((p) => ({ name: p.name, score: p.score })) };
     broadcast();
   }
@@ -174,7 +178,8 @@ module.exports = function (db) {
           me.guessed = true; me.gain = 100 + Math.round(150 * frac) + (first ? 25 : 0); me.score += me.gain;
           const d = T.players[T.drawer]; const dg = 40 + Math.round(30 * frac); d.gain += dg; d.score += dg;
           sys(`✅ ${me.name} adivinó (+${me.gain})`);
-          if (T.players.every((p) => p === d || p.guessed)) endTurn();
+          feed.say(T.players.indexOf(me), `¡${me.name} acertó!`);
+          if (T.players.every((p) => p === d || p.guessed)) endTurn(true);
           return null;
         }
         const close = w.length >= 5 && lev(g, w) <= 1;
@@ -214,7 +219,7 @@ module.exports = function (db) {
     const isDrawer = idx >= 0 && idx === T.drawer;
     const showWord = isDrawer || T.phase === 'reveal' || T.phase === 'over';
     return {
-      phase: T.phase, host: id === T.hostId, joined: !!me, you: idx, drawer: T.drawer, isDrawer,
+      phase: T.phase, say: feed.list(), host: id === T.hostId, joined: !!me, you: idx, drawer: T.drawer, isDrawer,
       balance: u ? u.balance : 0, bet: T.bet, rounds: T.rounds, turn: T.turn + 1, total: T.total,
       left: T.endsAt ? Math.max(0, T.endsAt - Date.now()) : null, durMs: T.durMs,
       word: showWord && T.word ? T.word : null, mask: T.phase === 'drawing' && !isDrawer ? maskOf() : null,

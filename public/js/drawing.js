@@ -6,7 +6,7 @@ const SIZES = [6, 14, 30];
 const dw = { ctx: null, chunks: [], last: new Map(), color: COLORS[0], size: SIZES[0], eraser: false, buf: [], sid: 0, flushT: 0, q: Promise.resolve(), ver: 0, mode: '', deadline: 0, lastMsg: 0, drawing: false, key: '', chatN: 0, tickS: -1, timer: 0 };
 
 function enterDr() {
-  D = null; joinTried = false; dw.mode = ''; dw.chunks = []; dw.key = ''; dw.chatN = 0;
+  D = null; joinTried = false; dw.mode = ''; dw.chunks = []; dw.key = ''; dw.chatN = 0; Voice.reset('dr');
   screen = 'dr'; render();
   openStream('dr', '/dr/events?id=' + id, drApply, { sync: drSync, stroke: drStroke, clear: () => { dw.chunks = []; dw.ver++; drRedraw(); } });
   clearInterval(dw.timer); dw.timer = setInterval(drTick, 250);
@@ -15,6 +15,7 @@ function enterDr() {
 function drApply(d) {
   dw.lastMsg = performance.now();
   const prev = D; D = d;
+  Voice.feed('dr', d.say);
   dw.deadline = d.left != null ? performance.now() + d.left : 0;
   if (!d.joined && d.phase === 'lobby' && !joinTried) { joinTried = true; api('/dr/act', { a: 'join' }); }
   if (prev) {

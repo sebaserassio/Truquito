@@ -20,6 +20,7 @@ const vdXY = (sq) => { const [r, c] = vdPos(sq); return [vdAxis(c), vdAxis(r)]; 
 // ---------- entrada ----------
 async function enterVida() {
   VD = null; vd.mode = ''; vd.joinTried = false; vd.seq = -1; vd.rid = -1; vd.shown = []; vd.queue = []; vd.walking = []; vd.cash = []; vd.keys = {}; vd.modal = null; vd.tr = null; vd.trades = new Set(); vd.over = false; vd.cardKey = '';
+  Voice.reset('vida');
   screen = 'vida'; render();
   if (!vd.board) {
     try { const b = await (await fetch(`/g/vida/state?id=${id}&board=1`, { cache: 'no-store' })).json(); vd.board = b.board; vd.groups = b.groups; vd.unmort = b.unmort; } catch (e) { return toast('Sin conexión con el host'); }
@@ -37,6 +38,7 @@ async function vdPoll() {
 function vdApply(d) {
   vd.lastMsg = performance.now();
   const prev = VD; VD = d;
+  Voice.feed('vida', d.say);
   vd.dl = d.left != null ? performance.now() + d.left : 0;
   if (!d.joined && d.phase === 'lobby' && !vd.joinTried) { vd.joinTried = true; vdAct('join'); }
   if (prev && d.phase === 'playing' && vd.mode === 'game') vdEffects(prev, d);
@@ -473,6 +475,8 @@ registerGame({
       { h: 'Tiempos', p: [
         'Tenés 60 segundos para cada decisión (tirar, comprar, terminar el turno, juntar plata). Si no jugás: tira los dados, no compra, paga lo que debe (vendiendo e hipotecando si hace falta) y termina el turno. Tras 3 tiempos agotados seguidos, un bot juega por vos hasta que toques “Volver a jugar”.',
         'La partida se guarda en el server: si se reinicia, sigue donde estaba.'] },
+      { h: 'Voces', p: [
+        'Una voz va contando lo importante: quién tira los dados, qué sacó, compras, alquileres e impuestos (con monto y a quién), cárcel, sueldo, cartas, construcciones, hipotecas, intercambios, quiebras y el ganador. Las podés bajar o apagar desde 🔊 (arriba): “Voces” regula solo la voz; los efectos son aparte.'] },
       { h: 'Se puede', ok: [
         'Tocar cualquier casillero para ver su ficha, y desde ahí construir, vender o hipotecar lo tuyo.',
         'Construir, vender, hipotecar y negociar también en el turno de otro (menos mientras se mueven los peones).',

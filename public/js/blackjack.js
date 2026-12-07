@@ -4,12 +4,13 @@ const bjCall = (a, extra = {}) => api('/bj/act', { a, ...extra });
 
 function enterBj() {
   bjPreload();
-  B = null; joinTried = false; bjSeen = new Set(); screen = 'bj'; render();
+  B = null; joinTried = false; bjSeen = new Set(); screen = 'bj'; Voice.reset('bj'); render();
   openStream('bj', '/bj/events?id=' + id, bjApply);
 }
 function bjApply(d) {
   window._lb = JSON.stringify(d); // el polling de respaldo no repinta lo que ya llegó por SSE
   const prev = B; B = d;
+  Voice.feed('bj', d.say);
   if (B.me < 0 && !joinTried) { joinTried = true; bjCall('join'); }
   if (prev && prev.phase !== 'betting' && B.phase === 'betting') bjSeen = new Set();
   const count = (x) => x.dealer.cards.length + x.seats.reduce((a, s) => a + s.hand.length, 0);

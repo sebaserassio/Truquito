@@ -430,6 +430,93 @@ test('ruleta: la ronda muestra cuánto ganó o perdió cada uno y el historial g
   assert.equal(V(a).history.at(-1), 11);
 });
 
+// ---------------------------------------------------------------- voces (frases para el cliente)
+// Las frases son { n, s, t, h? } con n creciente. El número recién se dice al resolver (cuando la UI lo muestra), nunca antes.
+const hablado = (desde) => ruleta.view('x').say.filter((x) => x.n > desde);
+const marcaV = () => (ruleta.view('x').say.at(-1) || { n: 0 }).n;
+const nombre = (u) => u.name;
+
+test('ruleta voz: "No va más" al cerrar, "Sale el 17, negro" y los pagos al resolver, "Hagan sus juegos" al abrir la ronda', async () => {
+  await aBetting();
+  const a = sentar(user()), b = sentar(user());
+  const m = marcaV();
+  bet(a, { nums: [17] }); bet(b, { kind: 'red' });
+  assert.deepEqual(hablado(m), [], 'mientras se apuesta no se dice nada');
+  rnd.queue.push(17);
+  await until(() => V(a).phase === 'spinning', 'giro', 2000);
+  assert.deepEqual(hablado(m).map((x) => x.t), ['No va más'], 'durante el giro solo "No va más": el número todavía no se dice');
+  assert.ok(!JSON.stringify(V(b).say).includes('17'), 'el número no viaja en las frases antes de resolver');
+  await aResultado(a);
+  assert.deepEqual(hablado(m).map((x) => x.t), ['No va más', 'Sale el 17, negro', `Gana ${nombre(a)} 350`]);
+  assert.deepEqual(hablado(m).map((x) => !!x.h), [true, true, true], 'son todas importantes');
+  await aBetting();
+  assert.deepEqual(hablado(m).map((x) => x.t).at(-1), 'Hagan sus juegos');
+  assert.ok(!hablado(m).at(-1).h);
+});
+
+test('ruleta voz: el 0 se dice "cero" y si nadie gana "Gana la banca"; el rojo se dice rojo', async () => {
+  await aBetting();
+  const a = sentar(user());
+  let m = marcaV();
+  bet(a, { kind: 'red' });
+  rnd.queue.push(0);
+  await aResultado(a);
+  assert.deepEqual(hablado(m).map((x) => x.t), ['No va más', 'Sale el cero', 'Gana la banca']);
+  await aBetting();
+  m = marcaV();
+  bet(a, { kind: 'black' });
+  rnd.queue.push(1);
+  await aResultado(a);
+  assert.deepEqual(hablado(m).map((x) => x.t), ['No va más', 'Sale el 1, rojo', 'Gana la banca']);
+  await aBetting();
+});
+
+test('ruleta voz: con 2 ganadores se nombran y con 3 o más se condensa; el que recupera lo apostado no cuenta', async () => {
+  await aBetting();
+  const a = sentar(user()), b = sentar(user()), c = sentar(user());
+  let m = marcaV();
+  bet(a, { nums: [5] }); bet(b, { nums: [5] }); bet(c, { kind: 'high' });
+  rnd.queue.push(5);
+  await aResultado(a);
+  assert.deepEqual(hablado(m).map((x) => x.t).slice(1), ['Sale el 5, rojo', `Ganan ${nombre(a)} y ${nombre(b)}`]);
+  await aBetting();
+  m = marcaV();
+  bet(a, { nums: [5] }); bet(b, { nums: [5] }); bet(c, { kind: 'red' });
+  rnd.queue.push(5);
+  await aResultado(a);
+  assert.deepEqual(hablado(m).map((x) => x.t).slice(1), ['Sale el 5, rojo', 'Ganan 3 jugadores']);
+  await aBetting();
+  m = marcaV();
+  bet(a, { nums: [0] }); bet(a, { nums: [1] }, 10); // 20 apostado, el 1 devuelve 360: gana
+  rnd.queue.push(1);
+  await aResultado(a);
+  assert.deepEqual(hablado(m).map((x) => x.t).slice(1), ['Sale el 1, rojo', `Gana ${nombre(a)} 340`]);
+  await aBetting();
+});
+
+test('ruleta voz: si todos retiran sus apuestas no se gira ni se dice nada; todas las frases son cortas y con n creciente', async () => {
+  await aBetting();
+  const a = sentar(user());
+  const m = marcaV();
+  bet(a, { kind: 'red' });
+  act(a, 'clear');
+  await sleep(200);
+  assert.deepEqual(hablado(m), []);
+  const nums = [3, 14, 0, 36, 22];
+  const antes = marcaV();
+  for (const n of nums) {
+    await aBetting();
+    bet(a, { nums: [n] }); rnd.queue.push(n);
+    await aResultado(a);
+  }
+  await aBetting();
+  const todas = ruleta.view('x').say;
+  assert.ok(todas.length > 0 && todas.length <= 8, 'el feed guarda las últimas 8');
+  for (const x of todas) { assert.ok(x.t.length <= 45 && x.t.split(' ').length <= 8, x.t); }
+  assert.deepEqual(todas.map((x) => x.n), todas.map((_, i) => todas[0].n + i));
+  assert.ok(marcaV() - antes >= nums.length * 3, 'cada ronda dice varias frases');
+});
+
 // ================================================================ Parte 3: una ronda real por HTTP
 test('ruleta (HTTP): ronda completa con tiempos del server y pagos según el número que salió', async (t) => {
   const srv = await startServer('rl', { RL_BET_MS: '500', RL_SPIN_MS: '300', RL_RESULT_MS: '400', START_BALANCE: '1000' });

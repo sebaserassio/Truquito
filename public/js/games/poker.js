@@ -14,12 +14,14 @@ function enterPoker() {
     new Image().src = '/img/cards/back.svg';
   }
   PK = null; pk.built = false; pk.prev = null; pk.mode = null; pk.lkey = ''; pk.dockKey = ''; pk.panelKey = ''; pk.leaving = false;
+  Voice.reset('poker');
   screen = 'poker'; render();
   openStream('poker', '/g/poker/events?id=' + id, pkApply);
 }
 function pkApply(d) {
   pk.lastMsg = performance.now();
   PK = d;
+  Voice.feed('poker', d.say);
   pk.deadline = d.left != null ? performance.now() + d.left : 0;
   pk.dur = d.durMs || 30000;
   window._lbpk = JSON.stringify(d);
@@ -495,6 +497,9 @@ registerGame({
         'La plata de la mesa nunca se crea ni se destruye: lo que uno gana, otro lo pierde. Los bots son "la casa": juegan con fichas propias y no tocan el saldo de nadie.'] },
       { h: 'Bots', p: [
         'El host puede agregar o sacar bots (hasta completar 10 jugadores en total) en el lobby y entre manos. Los bots calculan sus chances según su mano y el tablero, apuestan, suben y se retiran con criterio, y tienen "personalidad" distinta (más agresivos o más prudentes).'] },
+      { h: 'Voces', p: [
+        'La mesa cuenta lo que pasa con frases cortas: quién se retira, pasa, iguala, apuesta o va con todo, cada calle (flop, turn, river) y quién gana con qué mano. Nunca dice cartas tapadas.',
+        'Se bajan o se apagan desde el botón 🔊 de arriba (deslizador "Voces"), sin afectar los demás sonidos.'] },
       { h: 'Tiempos', p: [
         'Cada jugada tiene 30 segundos (la barra gira alrededor de tu avatar). Si se vence, pasás si se puede y, si no, te retirás.',
         'Con 2 vencimientos seguidos quedás "sentado afuera": no recibís cartas hasta que toques "Volver a jugar". Si seguís sentado afuera y desconectado más de 10 minutos, al terminar la mano se te devuelven las fichas al saldo y te sacan de la mesa.',

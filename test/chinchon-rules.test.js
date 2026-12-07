@@ -702,6 +702,207 @@ test('bots: toman el descarte si les arma una combinación y juegan solos hasta 
   for (const h of V(b).hands) assert.equal(h.d.length, 2);
 });
 
+// ================================================================ voces (frases para la voz del cliente)
+const mark = (u) => { const s = V(u).say; return s.length ? s[s.length - 1].n : 0; };
+const dichas = (u, n) => V(u).say.filter((x) => x.n > n);
+const textos = (u, n) => dichas(u, n).map((x) => x.t);
+const nom = (u, i) => V(u).players[i].name;
+const CARTA = /\b(1|2|3|4|5|6|7|10|11|12)\s?(de\s)?(espada|basto|oro|copa|e|b|o|c)\b|espada|basto|\boro\b|\bcopa\b/i;
+// Reglas de toda frase: cortas (≤ 8 palabras / ≤ 45 caracteres), con asiento válido, y nunca nombran una carta.
+function frasesOk(list, seats = 4) {
+  for (const x of list) {
+    assert.ok(x.t.length <= 45, `muy larga (${x.t.length}): ${x.t}`);
+    assert.ok(x.t.trim().split(/\s+/).length <= 8, `más de 8 palabras: ${x.t}`);
+    assert.ok(Number.isInteger(x.s) && x.s >= 0 && x.s < seats, 'asiento válido: ' + x.t);
+    assert.ok(!CARTA.test(x.t.replace(/^Mano \d+, /, '')), 'no nombra cartas: ' + x.t);
+  }
+  list.forEach((x, i) => { if (i) assert.ok(x.n > list[i - 1].n, 'numeración creciente'); });
+}
+
+test('voz: robar del descarte se narra; robar del mazo y descartar no (y nunca se dice qué carta)', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE5, HAND_SUELTO], top: '2o', draws: ['12c', '3b'] });
+  const n0 = mark(a);
+  act(a, 'start');
+  const ini = dichas(a, n0);
+  assert.deepEqual(ini.map((x) => x.t), [`Mano 1, reparte ${nom(a, 1)}`], 'al empezar dice quién reparte');
+  assert.equal(ini[0].h, undefined, 'no es importante: si llega tarde se descarta');
+  const n1 = mark(a);
+  act(a, 'draw', { from: 'deck' });
+  assert.deepEqual(dichas(a, n1), [], 'del mazo no se dice nada (ni qué carta)');
+  act(a, 'discard', { card: '12c' });
+  assert.deepEqual(dichas(a, n1), [], 'descartar no se narra');
+  act(b, 'draw', { from: 'discard' });
+  assert.deepEqual(dichas(a, n1), [{ n: n1 + 1, s: 1, t: `${nom(a, 1)} roba del descarte` }]);
+  assert.deepEqual(V(a).say, V(b).say, 'las frases son públicas: iguales para todos');
+  frasesOk(V(a).say, 2);
+});
+
+test('voz: cerrar → "X cierra" y "Gana Y la mano", ambas importantes y en ese orden (cuando el server revela las cartas)', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE5, HAND_SUELTO], top: '2o', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  const n0 = mark(a);
+  act(a, 'close', { card: '12c' });
+  const d = dichas(a, n0);
+  assert.deepEqual(d.map((x) => x.t), [`${nom(a, 0)} cierra`, `Gana ${nom(a, 0)} la mano`]);
+  assert.ok(d.every((x) => x.h === 1), 'resultados importantes');
+  assert.deepEqual(d.map((x) => x.s), [0, 0]);
+  assert.deepEqual(d.map((x) => x.n), [n0 + 1, n0 + 2]);
+  frasesOk(V(b).say, 2);
+});
+
+test('voz: cerrar con todo combinado (−10) lo cuenta; la mano la puede ganar un rival (el que suma menos)', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_TODO, HAND_SUELTO], top: '2o', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  const n0 = mark(a);
+  act(a, 'close', { card: '12c' });
+  assert.deepEqual(textos(a, n0), [`${nom(a, 0)} cierra con todo`, `Gana ${nom(a, 0)} la mano`]);
+  limpiar();
+  // el que cierra suma 5 y el rival 0 (pega todo): gana la mano el rival
+  const [c, d] = mesa(2);
+  rig({ hands: [H('3o 4o 5o 7c 7b 7e 1e'), H('2o 6o 12e 10c 11b 12b 1b')], top: '2e', draws: ['12c'] });
+  act(c, 'start'); act(c, 'draw', { from: 'deck' });
+  const n1 = mark(c);
+  act(c, 'close', { card: '12c' });
+  const r = V(c).result.rows;
+  const lo = Math.min(...r.map((x) => x.delta)), quien = r.filter((x) => x.delta === lo);
+  assert.deepEqual(textos(c, n1), [`${nom(c, 0)} cierra`, quien.length === 1 ? `Gana ${nom(c, quien[0].i)} la mano` : 'Empate en la mano']);
+});
+
+test('voz: empate de puntos en la mano', () => {
+  const [a, b] = mesa(2);
+  // a cierra con 5 sueltos y b también queda con 5 (sin nada para pegar): empate
+  rig({ hands: [HAND_CIERRE5, H('1o 2o 3o 6b 7b 10b 5c')], top: '2c', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  const n0 = mark(a);
+  act(a, 'close', { card: '12c' });
+  assert.deepEqual(V(a).result.rows.map((x) => x.delta), [5, 5]);
+  assert.deepEqual(textos(a, n0), [`${nom(a, 0)} cierra`, 'Empate en la mano']);
+});
+
+test('voz: chinchón → "¡Chinchón de X!" y "Gana X la partida", importantes', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CHIN, HAND_SUELTO], top: '2e', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  const n0 = mark(a);
+  act(a, 'close', { card: '12c' });
+  const d = dichas(a, n0);
+  assert.deepEqual(d.map((x) => x.t), [`¡Chinchón de ${nom(a, 0)}!`, `Gana ${nom(a, 0)} la partida`]);
+  assert.ok(d.every((x) => x.h === 1));
+});
+
+test('voz: eliminación ("Fuera X") cuando la partida sigue; al terminar solo "Gana X la partida"', () => {
+  const [a, b, c] = mesa(3);
+  rig({ hands: [HAND_CIERRE5, HAND_SUELTO, HAND_TERCERA], top: '2o', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' });
+  let n0 = mark(a);
+  act(a, 'close', { card: '12c' });
+  assert.deepEqual(textos(a, n0), [`${nom(a, 0)} cierra`, `Gana ${nom(a, 0)} la mano`], 'nadie pasó de 100 todavía');
+  // mano 2: b (66+66) queda afuera; c gana la mano con 1 suelto, a cierra con 5
+  rig({ hands: [H('1e 2e 3e 4o 4c 4b 5o'), H('10e 11b 12o 10b 11o 12e 6c'), H('1b 2b 3b 5b 6b 7b 2c')], top: '6e', draws: ['3c', '1o', '12c'], first: 1 });
+  act(a, 'ready'); act(b, 'ready'); act(c, 'ready');
+  assert.equal(V(a).handNo, 2);
+  assert.equal(V(a).turn, 1);
+  act(b, 'draw', { from: 'deck' }); act(b, 'discard', { card: '3c' });
+  act(c, 'draw', { from: 'deck' }); act(c, 'discard', { card: '2c' });
+  act(a, 'draw', { from: 'deck' });
+  n0 = mark(a);
+  act(a, 'close', { card: '12c' });
+  assert.equal(V(a).phase, 'reveal', 'la partida sigue con dos');
+  assert.equal(V(a).players[1].out, true);
+  assert.deepEqual(textos(a, n0), [`${nom(a, 0)} cierra`, `Gana ${nom(a, 2)} la mano`, `Fuera ${nom(a, 1)}`]);
+  assert.ok(dichas(a, n0).every((x) => x.h === 1));
+  assert.deepEqual(dichas(a, n0).map((x) => x.s), [0, 2, 1]);
+  frasesOk(V(a).say, 3);
+});
+
+test('voz: fin de la partida por último en pie', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE5, HAND_SUELTO], top: '2o', draws: ['12c'] });
+  act(a, 'start'); act(a, 'draw', { from: 'deck' }); act(a, 'close', { card: '12c' });
+  rig({ hands: [H('1b 2b 3b 5o 5c 5e 2o'), HAND_SUELTO], top: '6e', draws: ['6b', '7e'], first: 1 });
+  act(a, 'ready'); act(b, 'ready');
+  act(b, 'draw', { from: 'deck' }); act(b, 'discard', { card: '6b' }); act(a, 'draw', { from: 'deck' });
+  const n0 = mark(a);
+  act(a, 'close', { card: '7e' });
+  assert.equal(V(a).phase, 'over');
+  assert.deepEqual(textos(a, n0), [`${nom(a, 0)} cierra`, `Gana ${nom(a, 0)} la partida`]);
+  assert.ok(dichas(a, n0).every((x) => x.h === 1));
+});
+
+test('voz: tiempo agotado se narra con el nombre de quien no jugó', async () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [H('3e 4e 5e 6e 7o 7c 12c'), HAND_SUELTO], top: '2o', draws: ['7b', '1b', '1c'] });
+  const n0 = mark(a);
+  act(a, 'start');
+  await until(() => V(a).turn === 1, 'timeout del primero');
+  assert.ok(textos(a, n0).includes(`${nom(a, 0)} se quedó sin tiempo`), textos(a, n0).join(' | '));
+  assert.ok(!textos(a, n0).some((t) => /12c|7b|siete|doce/.test(t)), 'no dice qué robó ni qué soltó');
+});
+
+test('voz: se mezcla el descarte cuando se acaba el mazo', () => {
+  const [a, b] = mesa(2);
+  rig({ hands: [HAND_CIERRE6, HAND_SUELTO], top: '2o' });
+  act(a, 'start');
+  // vaciamos el mazo con jugadas legales hasta que haya que mezclar
+  const n0 = mark(a);
+  let guard = 0;
+  while (V(a).deck > 0 && guard++ < 100) {
+    const u = V(a).turn === 0 ? a : b;
+    act(u, 'draw', { from: 'deck' });
+    const h = V(u).hand.find((c) => c.id !== V(u).lastTaken);
+    act(u, 'discard', { card: h.id });
+  }
+  const u = V(a).turn === 0 ? a : b;
+  act(u, 'draw', { from: 'deck' });
+  assert.ok(textos(a, n0).includes('Se mezcló el descarte'));
+  assert.equal(dichas(a, n0).filter((x) => x.t === 'Se mezcló el descarte').length, 1);
+});
+
+test('voz: nombres largos (12 letras) siguen entrando en 45 caracteres y 8 palabras', () => {
+  const x = db.login('Maximiliano1', '1234').user, y = db.login('Bartolomeo22', '1234').user;
+  db.credit(x, 1000 - x.balance, 'test'); db.credit(y, 1000 - y.balance, 'test'); usuarios.push(x, y);
+  act(x, 'join'); act(y, 'join');
+  rig({ hands: [HAND_TODO, HAND_SUELTO], top: '2o', draws: ['12c'] });
+  act(x, 'start'); act(x, 'draw', { from: 'deck' }); act(x, 'close', { card: '12c' });
+  const s = V(x).say;
+  assert.ok(s.some((f) => f.t === 'Maximiliano1 cierra con todo'));
+  frasesOk(s, 2);
+  // las peores frases posibles con dos nombres de 12 letras
+  const peor = ['Ganan Maximiliano1 y Bartolomeo22', 'Gana Maximiliano1 la partida', 'Maximiliano1 roba del descarte', 'Maximiliano1 se quedó sin tiempo', 'Fuera Maximiliano1 y Bartolomeo22', 'Mano 12, reparte Maximiliano1'];
+  for (const t of peor) assert.ok(t.length <= 45 && t.split(' ').length <= 8, t);
+});
+
+test('voz: una partida entera con bots → frases cortas, numeración creciente, sin cartas y sin robos del mazo', async () => {
+  const [a] = mesa(1, { bots: 2 });
+  const visto = new Map();
+  const n0 = mark(a);
+  act(a, 'start');
+  await until(() => {
+    for (const x of V(a).say) if (x.n > n0) visto.set(x.n, x);
+    const w = V(a);
+    if (w.phase === 'play' && w.turn === 0 && !w.drawn) act(a, 'draw', { from: 'deck' });
+    const q = V(a);
+    if (q.phase === 'play' && q.turn === 0 && q.drawn) act(a, 'discard', { card: q.hand.find((c) => c.id !== q.lastTaken).id });
+    if (q.phase === 'reveal') act(a, 'ready');
+    return V(a).phase === 'over';
+  }, 'fin de la partida', 40000);
+  for (const x of V(a).say) if (x.n > n0) visto.set(x.n, x);
+  const list = [...visto.values()].sort((p, q) => p.n - q.n);
+  frasesOk(list, 3);
+  assert.ok(list.some((x) => /^Gana .+ la partida$|^¡Chinchón de |^Ganan /.test(x.t)), 'dice quién ganó: ' + list.map((x) => x.t).join(' | '));
+  assert.ok(list.some((x) => /^Mano 1, reparte /.test(x.t)));
+  for (const x of list) {
+    const ok = /^Mano \d+, reparte |roba del descarte$|cierra( con todo)?$|^Gana .+ la (mano|partida)$|^Fuera |^Ganan |^Empate en la mano$|^¡Chinchón de .+!$|se quedó sin tiempo$|^Se mezcló el descarte$/.test(x.t);
+    assert.ok(ok, 'frase inesperada: ' + x.t);
+    if (/cierra|Gana|Fuera|Chinchón|Empate/.test(x.t)) assert.equal(x.h, 1, 'los resultados son importantes: ' + x.t);
+    else assert.equal(x.h, undefined, 'lo demás no: ' + x.t);
+  }
+  assert.ok(!list.some((x) => /roba del mazo/.test(x.t)), 'del mazo no se narra');
+});
+
 // ================================================================ contra el server real
 const sseOnce = async (base, id) => {
   const ac = new AbortController();

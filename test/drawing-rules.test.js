@@ -469,6 +469,119 @@ test('dibujo: sin apuesta no se mueve saldo', async () => {
   for (const u of us) assert.equal(u.balance, 1000);
 });
 
+// ---------------------------------------------------------------- voces (frases para el cliente)
+// Frases { n, s, t, h? } en la view: la palabra SOLO se dice cuando el turno terminó (nunca antes, ni al que dibuja ni a los demás).
+const marca = (u) => (V(u).say.at(-1) || { n: 0 }).n;
+const dicho = (u, desde) => V(u).say.filter((x) => x.n > desde).map((x) => x.t);
+
+test('dibujo voz: "Dibuja X" al empezar cada turno y la palabra nunca se dice antes de que termine', () => {
+  const us = sala(3);
+  const m = marca(us[0]);
+  empezar(us, 'bombilla');
+  assert.deepEqual(dicho(us[0], m), [`Dibuja ${us[0].name}`]);
+  const nuevas = (u) => JSON.stringify(V(u).say.filter((x) => x.n > m));
+  for (const u of us) assert.ok(!nuevas(u).includes('bombilla'), 'ni siquiera las opciones se dicen');
+  const opciones = V(us[0]).options;
+  for (const u of us) for (const o of opciones) assert.ok(!dicho(u, m).join(' ').includes(o), 'la opción ' + o + ' no se dice');
+  elegir(us, 'bombilla');
+  for (const u of us) assert.ok(!nuevas(u).includes('bombilla'), 'dibujando: la palabra no está en las frases de ' + u.name);
+  assert.deepEqual(dicho(us[0], m), [`Dibuja ${us[0].name}`], 'elegir palabra no agrega frases');
+});
+
+test('dibujo voz: "¡X acertó!" sin la palabra; cuando acertaron todos el turno cierra con la palabra (importante)', () => {
+  const us = sala(3);
+  empezar(us, 'bombilla');
+  elegir(us, 'bombilla');
+  const d = dibujante(us), [g1, g2] = us.filter((u) => u !== d);
+  const m = marca(d);
+  act(g1, 'guess', { text: 'bombilla' });
+  assert.deepEqual(dicho(g2, m), [`¡${g1.name} acertó!`]);
+  assert.ok(!V(g2).say.at(-1).h, 'un acierto no es importante');
+  act(g2, 'guess', { text: 'bombilla' });
+  assert.deepEqual(dicho(d, m), [`¡${g1.name} acertó!`, `¡${g2.name} acertó!`, 'Todos acertaron, era bombilla']);
+  assert.equal(V(d).say.at(-1).h, 1);
+  assert.equal(V(d).phase, 'reveal');
+});
+
+test('dibujo voz: un intento fallido no dice nada; si se acaba el tiempo: "Se acabó el tiempo, era X"', async () => {
+  const us = sala(3);
+  empezar(us, 'bombilla');
+  elegir(us, 'bombilla');
+  const d = dibujante(us), g = us.find((u) => u !== d);
+  const m = marca(d);
+  act(g, 'guess', { text: 'bombillo' });
+  assert.deepEqual(dicho(d, m), [], 'fallar no suma frases (y no se filtra la palabra)');
+  await until(() => V(d).phase === 'reveal', 'fin del turno', TURN_MS + 1500);
+  assert.deepEqual(dicho(d, m), ['Se acabó el tiempo, era bombilla']);
+  assert.equal(V(d).say.at(-1).h, 1);
+  assert.equal(V(d).word, 'bombilla', 'a esta altura la palabra ya es pública (fase de revelado)');
+});
+
+test('dibujo voz: si acierta uno y se acaba el tiempo igual dice "Se acabó el tiempo"; la palabra con espacios', async () => {
+  const us = sala(3);
+  empezar(us, 'dulce de leche');
+  elegir(us, 'dulce de leche');
+  const d = dibujante(us), g = us.find((u) => u !== d);
+  const m = marca(d);
+  act(g, 'guess', { text: 'dulce de leche' });
+  await until(() => V(d).phase === 'reveal', 'fin del turno', TURN_MS + 1500);
+  assert.deepEqual(dicho(d, m), [`¡${g.name} acertó!`, 'Se acabó el tiempo, era dulce de leche']);
+});
+
+test('dibujo voz: turno a turno ("Dibuja X") y al final "Ganó X"; con empate se nombran o se cuentan', async () => {
+  const us = sala(3, { rounds: 1 });
+  const m = marca(us[0]), oidas = [];
+  const recoger = () => { for (const x of V(us[0]).say) if (x.n > m && !oidas.some((o) => o.n === x.n)) oidas.push(x); };
+  empezar(us);
+  for (let turno = 1; turno <= 3; turno++) {
+    await until(() => V(us[0]).phase === 'choosing' && V(us[0]).turn === turno, 'turno ' + turno, 2000);
+    recoger();
+    const d = dibujante(us), palabra = V(d).options[1];
+    assert.ok(!oidas.slice(-1)[0].t.includes(palabra), 'la palabra elegida no estaba dicha');
+    act(d, 'choose', { word: palabra });
+    // acierta solo el que NO es el siguiente en ganar: así hay un ganador único (el 2º jugador)
+    if (d !== us[1]) act(us[1], 'guess', { text: palabra });
+    await until(() => V(us[0]).phase === 'reveal', 'fin', TURN_MS + 1500);
+    recoger();
+  }
+  await until(() => V(us[0]).phase === 'over', 'fin', 2000);
+  recoger();
+  const f = V(us[0]).final;
+  assert.equal(f.winners.length, 1);
+  const hablado = oidas;
+  const ult = hablado.at(-1);
+  assert.equal(ult.t, `Ganó ${f.winners[0]}`);
+  assert.equal(ult.h, 1);
+  assert.deepEqual(hablado.filter((x) => /^Dibuja /.test(x.t)).map((x) => x.t), us.map((u) => `Dibuja ${u.name}`));
+  limpiar();
+  // empate entre 2 y entre 3
+  for (const [n, esperado] of [[3, 'Empate entre 3 jugadores'], [2, null]]) {
+    const ps = sala(n, { rounds: 1 });
+    empezar(ps);
+    for (let turno = 1; turno <= n; turno++) {
+      await until(() => V(ps[0]).phase === 'choosing' && V(ps[0]).turn === turno, 'turno ' + turno, 2000);
+      act(dibujante(ps), 'choose', { word: V(dibujante(ps)).options[0] });
+      await until(() => V(ps[0]).phase === 'reveal', 'nadie adivina', TURN_MS + 1500);
+    }
+    await until(() => V(ps[0]).phase === 'over', 'fin', 2000);
+    const u = V(ps[0]).say.at(-1);
+    assert.equal(u.t, esperado || `Empate entre ${ps[0].name} y ${ps[1].name}`);
+    assert.equal(u.h, 1);
+    limpiar();
+  }
+});
+
+test('dibujo voz: todas las frases son cortas y la numeración es creciente', () => {
+  const us = sala(2, { rounds: 1 });
+  empezar(us);
+  const v = V(us[0]);
+  assert.ok(v.say.length > 0);
+  for (const x of v.say) { assert.ok(x.t.length <= 45 && x.t.split(' ').length <= 8, x.t); assert.ok(Number.isInteger(x.s) && x.s >= 0); }
+  assert.deepEqual(v.say.map((x) => x.n), v.say.map((_, i) => v.say[0].n + i));
+  // la view por polling (state) trae las mismas frases
+  assert.deepEqual(D.poll(us[1].token, 0, 0).say, V(us[1]).say);
+});
+
 // ================================================================ integración HTTP
 test('dibujo (HTTP): sala de 12, permisos, palabra oculta por la red, trazos y pozo', async (t) => {
   const srv = await startServer('dr', { DR_PICK_MS: '5000', DR_TURN_MS: '5000', DR_REVEAL_MS: '300', START_BALANCE: '1000' });

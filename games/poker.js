@@ -2,6 +2,7 @@
 // Las fichas de mesa son plata del saldo: se descuentan al sentarse (escrow) y vuelven al levantarse.
 // Cartas como texto de 2 letras: rango (23456789TJQKA) + palo (s h d c). Ej.: 'As', 'Td'.
 const crypto = require('crypto');
+const sayFeed = require('../sayfeed');
 
 const RANKS = '23456789TJQKA', SUITS = 'shdc';
 const MAX_SEATS = 10;
@@ -71,6 +72,13 @@ function describe(cat, tb) {
     default: return `Carta alta: ${RN_S[tb[0]]}`;
   }
 }
+// ---------- frases para la voz (públicas: nada de cartas ocultas; las manos solo salen en el showdown) ----------
+const SAY_CHARS = 45, SAY_WORDS = 8;
+const fitsSay = (t) => t.length <= SAY_CHARS && t.split(/\s+/).length <= SAY_WORDS;
+const sayPick = (...opts) => opts.find(fitsSay) || opts[opts.length - 1]; // el último es el más corto
+const HAND_SHORT = ['carta alta', 'par', 'doble par', 'trío', 'escalera', 'color', 'full', 'póker', 'escalera de color'];
+const spokenHand = (e) => (e.cat === 0 ? `${RN_S[e.tb[0]]} alto` : e.desc.toLowerCase());
+const joinNames = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]);
 const CAT_KEY = ['carta-alta', 'par', 'doble-par', 'trio', 'escalera', 'color', 'full', 'poker', 'escalera-color'];
 
 // las 5 cartas que forman la mano
@@ -176,6 +184,8 @@ module.exports = function (db) {
   let H = null, uidSeq = 0, tickN = 0;
   let turnT = null, nextT = null, runT = null, botT = null;
   const clients = new Map();
+  const feed = sayFeed();
+  const say = (s, t, hi) => feed.say(s ? s.uid : 0, t, hi); // s = asiento que habla (cambia el tono); sin asiento = crupier
   const later = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); return t; }; // no retienen el proceso (tests)
 
   const minBuy = () => T.bb * 20, maxBuy = () => T.bb * 100, botStack = () => T.bb * 60;
@@ -252,7 +262,8 @@ module.exports = function (db) {
   }
   function proceed(from) {
     const live = H.players.filter((p) => !p.folded);
-    if (live.length === 1) return winByFold(live[0]);
+    if (live.length === 1) { H.act = null; return winByFold(live[0]); } // el último retiro lo cuenta el ganador
+    if (H.act) { say(H.act.s, H.act.t); H.act = null; } // la frase sale con la acción ya aplicada, antes de la calle siguiente
     const nxt = nextActor(from);
     if (nxt) return setTurn(nxt);
     closeRound();
@@ -282,16 +293,18 @@ module.exports = function (db) {
     proceed(p); broadcast();
   }
 
+  // el que está sentado afuera se retira solo: sin voz (si no, una ráfaga de retiros de gente que no juega)
+  const actSay = (p, t) => { if (!p.sitOut) H.act = { s: p, t }; };
   // aplica una acción (valida). Devuelve null o un texto de error.
   function perform(p, a, amount) {
     const b = bounds(p);
     switch (a) {
       case 'fold':
-        p.folded = true; p.lastAct = 'No va'; log(`${p.name} se retira`);
+        p.folded = true; p.lastAct = 'No va'; log(`${p.name} se retira`); actSay(p, `${p.name} se retira`);
         return null;
       case 'check':
         if (!b.canCheck) return 'No podés pasar: hay una apuesta';
-        p.acted = true; p.betAtAct = H.curBet; p.lastAct = 'Pasó'; log(`${p.name} pasa`);
+        p.acted = true; p.betAtAct = H.curBet; p.lastAct = 'Pasó'; log(`${p.name} pasa`); actSay(p, `${p.name} pasa`);
         return null;
       case 'call': {
         if (!b.canCall) return 'No hay nada que igualar';
@@ -299,6 +312,7 @@ module.exports = function (db) {
         p.stack -= pay; p.bet += pay; p.total += pay; p.acted = true; p.betAtAct = H.curBet;
         if (!p.stack) p.allin = true;
         p.lastAct = p.allin ? `All-in ${p.bet}` : `Igualó ${p.bet}`; log(`${p.name} ${p.allin ? 'va all-in con' : 'iguala'} ${fmtN(p.bet)}`);
+        actSay(p, p.allin ? sayPick(`${p.name} va con todo, ${p.bet}`, `${p.name} va con todo`) : `${p.name} iguala`);
         return null;
       }
       case 'bet': case 'raise': case 'allin': {
@@ -323,6 +337,7 @@ module.exports = function (db) {
         H.curBet = to;
         p.lastAct = p.allin ? `All-in ${to}` : opening ? `Apostó ${to}` : `Subió a ${to}`;
         log(`${p.name} ${p.allin ? 'va all-in con' : opening ? 'apuesta' : 'sube a'} ${fmtN(to)}`);
+        actSay(p, p.allin ? sayPick(`${p.name} va con todo, ${to}`, `${p.name} va con todo`) : sayPick(`${p.name} ${opening ? 'apuesta' : 'sube a'} ${to}`, `${p.name} ${opening ? 'apuesta' : 'sube'}`));
         return null;
       }
     }
@@ -357,6 +372,7 @@ module.exports = function (db) {
     const k = H.street === 'flop' ? 3 : 1;
     for (let i = 0; i < k; i++) H.board.push(H.deck.pop());
     log(`${{ flop: 'Flop', turn: 'Turn', river: 'River' }[H.street]}: ${H.board.join(' ')}`);
+    say(null, { flop: 'Flop', turn: 'Turn', river: 'River' }[H.street]);
     for (const p of H.players) { p.bet = 0; p.acted = false; p.betAtAct = 0; p.lastAct = ''; }
     H.curBet = 0; H.lastRaise = T.bb;
     const canAct = H.players.filter((p) => !p.folded && !p.allin);
@@ -370,6 +386,7 @@ module.exports = function (db) {
     w.stack += total; w.won = total; w.lastAct = '';
     H.result = { byFold: true, winners: [{ uid: w.uid, amount: total, desc: null }], pots: [{ amount: total, eligible: [w.uid], winners: [w.uid] }] };
     log(`${w.name} gana ${fmtN(total)} (todos se retiraron)`);
+    say(w, sayPick(`Gana ${w.name}, todos se retiran`, `Gana ${w.name}`), true);
     endHand();
   }
 
@@ -384,7 +401,22 @@ module.exports = function (db) {
     const winners = [];
     for (const p of H.players) if (d.won[p.uid]) { p.stack += d.won[p.uid]; p.won = d.won[p.uid]; winners.push({ uid: p.uid, amount: p.won, desc: evs[p.uid].desc }); log(`${p.name} gana ${fmtN(p.won)} con ${evs[p.uid].desc}`); }
     H.result = { byFold: false, winners, pots: d.pots };
+    sayResult(winners, d.pots, evs);
     endHand();
+  }
+
+  // quién gana y con qué (público: son manos que ya se muestran). Muchos ganadores (botes laterales) se condensan en pocas frases.
+  function sayResult(winners, pots, evs) {
+    const ws = winners.slice().sort((a, b) => b.amount - a.amount).map((w) => ({ p: H.players.find((x) => x.uid === w.uid), e: evs[w.uid] }));
+    const one = (x) => say(x.p, sayPick(`Gana ${x.p.name} con ${spokenHand(x.e)}`, `Gana ${x.p.name} con ${HAND_SHORT[x.e.cat]}`, `Gana ${x.p.name}`), true);
+    if (ws.length === 1) return one(ws[0]);
+    if (pots.length === 1) { // bote partido
+      const names = joinNames(ws.map((x) => x.p.name));
+      return say(ws[0].p, sayPick(`Empatan ${names} con ${spokenHand(ws[0].e)}`, `Empatan ${names}`, `Empatan ${ws.length} jugadores`), true);
+    }
+    one(ws[0]);
+    if (ws.length === 2) one(ws[1]);
+    else say(ws[1].p, `Y otros ${ws.length - 1} cobran botes`, true);
   }
 
   function endHand() {
@@ -462,6 +494,7 @@ module.exports = function (db) {
       T.seats.push(s);
       if (!T.hostId || !seatOf(T.hostId)) T.hostId = id;
       log(`${u.name} se sienta con ${fmtN(buy)}`);
+      if (T.started) say(s, `${u.name} se sienta`);
       tryStart();
       return null;
     }
@@ -475,7 +508,7 @@ module.exports = function (db) {
           log(`${s.name} se levanta al terminar la mano`);
           return null;
         }
-        cashOut(s); log(`${s.name} se levanta`); removeSeat(s);
+        cashOut(s); log(`${s.name} se levanta`); if (T.started) say(s, `${s.name} se levanta`); removeSeat(s);
         return null;
       case 'stay':
         s.leaveAfter = false; return null;
@@ -569,7 +602,7 @@ module.exports = function (db) {
       button: H ? T.seats.indexOf(H.dealer) : -1, sbSeat: H ? T.seats.indexOf(H.sbSeat) : -1, bbSeat: H ? T.seats.indexOf(H.bbSeat) : -1,
       turn: H && H.turn ? T.seats.indexOf(H.turn) : -1, left: H && H.turn ? Math.max(0, H.deadline - now) : null, durMs: H && H.turn ? H.dur : ACT_MS,
       next: T.phase === 'result' && H ? Math.max(0, H.nextAt - now) : null, nextMs: NEXT_MS,
-      seats, result: res ? { byFold: res.byFold, winners: res.winners, pots: res.pots } : null, log: T.log.slice(-8), opts: null,
+      seats, result: res ? { byFold: res.byFold, winners: res.winners, pots: res.pots } : null, log: T.log.slice(-8), say: feed.list(), opts: null,
     };
     if (mine && H && T.phase === 'play' && H.turn === mine) out.opts = { ...bounds(mine), curBet: H.curBet, pot: potTotal() };
     return out;
@@ -594,4 +627,4 @@ module.exports = function (db) {
   return { act, view, broadcast, addClient, has, ping };
 };
 
-Object.assign(module.exports, { evaluate, buildPots, distribute, raiseBounds, equity, fresh, shuffle, describe, BLINDS, MAX_SEATS });
+Object.assign(module.exports, { SAY_CHARS, SAY_WORDS, evaluate, buildPots, distribute, raiseBounds, equity, fresh, shuffle, describe, BLINDS, MAX_SEATS });

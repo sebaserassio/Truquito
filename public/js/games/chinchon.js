@@ -16,6 +16,7 @@ const chBack = (cls = '') => `<i class="ch-back ${cls}"></i>`;
 function enterChinchon() {
   CH = null; joinTried = false;
   Object.assign(chv, { sel: null, drag: null, mode: '', seatSig: '', handKey: '', dockKey: '', infoKey: '', ovKey: '', ovAt: 0, panel: false, confirm: 0, handNo: 0, busy: false });
+  Voice.reset('chinchon');
   screen = 'chinchon'; render();
   openStream('chinchon', '/g/chinchon/events?id=' + id, chApply);
   clearInterval(chv.timer); chv.timer = setInterval(chTick, 250);
@@ -24,6 +25,7 @@ function enterChinchon() {
 function chApply(d) {
   chv.lastMsg = performance.now();
   const prev = CH; CH = d;
+  Voice.feed('chinchon', d.say);
   chv.deadline = d.left != null ? performance.now() + d.left : 0;
   if (!d.joined && d.phase === 'lobby' && !joinTried) { joinTried = true; chCall('join'); }
   if (prev && d.joined) chSounds(prev, d);
@@ -35,7 +37,7 @@ const chPoll = async () => {
   const r = await fetch('/g/chinchon/state?id=' + id, { cache: 'no-store' });
   const d = await r.json();
   if (!CH || JSON.stringify(d.last) !== JSON.stringify(CH.last) || d.phase !== CH.phase || d.turn !== CH.turn || d.deck !== CH.deck || d.handNo !== CH.handNo) chApply(d);
-  else { CH = d; chv.deadline = d.left != null ? performance.now() + d.left : 0; }
+  else { CH = d; Voice.feed('chinchon', d.say); chv.deadline = d.left != null ? performance.now() + d.left : 0; }
   chv.lastMsg = 0;
 };
 
@@ -440,6 +442,8 @@ registerGame({
       { h: 'Tiempos', p: [
         'Cada turno dura 45 segundos. Si no jugás, el server roba del mazo por vos y suelta la carta suelta de mayor valor (nunca cierra por vos).',
         'Los bots piensan un instante antes de cada jugada. Entre mano y mano hay 14 segundos para mirar las cartas.'] },
+      { h: 'Voces', p: [
+        'El juego narra en voz alta lo importante: cuando alguien roba del descarte, cierra, hace Chinchón, quién gana la mano, quién queda fuera y quién gana la partida. Nunca dice qué cartas tiene nadie. Podés bajar el volumen o apagarlas desde el 🔊 de arriba (Voces).'] },
       { h: 'Se puede', ok: [
         'Robar del mazo o del descarte y soltar cualquier carta de tu mano, salvo la que acabás de tomar del descarte.',
         'Cerrar con 5 puntos sueltos o menos, o con todo combinado (−10), o con Chinchón.',

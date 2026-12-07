@@ -2,6 +2,7 @@
 // en el momento de cerrar las apuestas; los clientes solo animan.
 const crypto = require('crypto');
 const RL = require('./public/js/shared-roulette.js');
+const feed = require('./sayfeed')(); // frases para la voz del cliente: el número recién se dice al resolver (cuando la UI lo muestra)
 
 const BET_MS = +process.env.RL_BET_MS || 20000;   // ventana de apuestas (arranca con la primera apuesta)
 const SPIN_MS = +process.env.RL_SPIN_MS || 7500;  // duracion de la animacion
@@ -60,6 +61,7 @@ module.exports = function (db) {
     timer = null;
     if (![...bets.values()].some((l) => l.length)) { T.endsAt = 0; return broadcast(); } // todos retiraron sus apuestas
     T.phase = 'spinning';
+    feed.say(2, 'No va más', true);
     T.startedAt = Date.now();
     T.result = crypto.randomInt(37);
     broadcast();
@@ -81,6 +83,12 @@ module.exports = function (db) {
     T.history.push(n);
     if (T.history.length > 30) T.history.shift();
     T.phase = 'result';
+    feed.say(2, n === 0 ? 'Sale el cero' : `Sale el ${n}, ${{ red: 'rojo', black: 'negro' }[RL.color(n)]}`, true);
+    const wins = rows.filter((r) => r.net > 0);
+    if (wins.length === 1) feed.say(3, `Gana ${wins[0].name} ${wins[0].net}`, true);
+    else if (wins.length === 2) feed.say(3, `Ganan ${wins[0].name} y ${wins[1].name}`, true);
+    else if (wins.length) feed.say(3, `Ganan ${wins.length} jugadores`, true);
+    else if (rows.some((r) => r.net < 0)) feed.say(3, 'Gana la banca', true);
     broadcast();
     timer = setTimeout(newRound, RESULT_MS);
   }
@@ -88,6 +96,7 @@ module.exports = function (db) {
   function newRound() {
     timer = null;
     T.phase = 'betting'; T.endsAt = 0; T.round = null; T.result = null;
+    feed.say(2, 'Hagan sus juegos');
     bets.clear(); stacks.clear();
     broadcast();
   }
@@ -153,7 +162,7 @@ module.exports = function (db) {
     const now = Date.now();
     const me = T.round && T.round.rows.find((r) => r.id === id);
     return {
-      phase: T.phase, betMs: BET_MS, spinMs: SPIN_MS,
+      phase: T.phase, betMs: BET_MS, spinMs: SPIN_MS, say: feed.list(),
       left: T.phase === 'betting' && T.endsAt ? Math.max(0, T.endsAt - now) : null,
       spin: T.phase !== 'betting' ? { result: T.result, elapsed: now - T.startedAt } : null,
       history: T.history, balance: u ? u.balance : 0, joined: players.has(id),

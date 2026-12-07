@@ -719,6 +719,181 @@ test('IA de los bots: la equidad estimada es razonable', () => {
 });
 
 // ============================================================================
+// Voces: frases públicas, cortas, en orden y sincronizadas con lo que se ve
+// ============================================================================
+// Junta las frases nuevas de la vista (n creciente) junto con lo que se veía en esa misma vista.
+function oyente(P, u) {
+  let last = 0; const out = [];
+  return {
+    out,
+    poll() {
+      const v = V(P, u);
+      for (const x of v.say) if (x.n > last) { out.push({ ...x, board: v.board.length, phase: v.phase, reveal: v.reveal, street: v.street }); last = x.n; }
+      return v;
+    },
+    textos: () => out.map((x) => x.t),
+    clear() { out.length = 0; },
+  };
+}
+const nombre = (u) => u.name;
+const corta = (t) => t.length <= poker.SAY_CHARS && t.trim().split(/\s+/).length <= poker.SAY_WORDS;
+
+test('voces: una mano narrada acción por acción (iguala, sube, retira, apuesta, con todo, calles y ganador), con la frase ya visible junto a la acción', async () => {
+  const P = mesa({ POKER_RUN_MS: '15' }), [a, b, c] = [user(), user(), user()], oy = oyente(P, a);
+  sentar(P, [a, b, c]);
+  rig([['As', 'Ah'], ['Ks', 'Kh'], ['Qs', 'Qh']], ['2c', '7d', '9h', 'Jc', '3s']);
+  oy.poll();
+  assert.deepEqual(oy.out, [], 'sentarse antes de empezar la mesa no habla (sin ruido)');
+  A(P, a, 'start'); oy.poll();
+  assert.deepEqual(oy.out, [], 'repartir no habla: no hay nada que contar todavía');
+  const paso = (u, acc, x) => { assert.equal(A(P, u, acc, x), null); oy.poll(); return oy.textos().at(-1); };
+  assert.equal(paso(a, 'call'), `${nombre(a)} iguala`);
+  assert.equal(paso(b, 'raise', { amount: 60 }), `${nombre(b)} sube a 60`);
+  assert.equal(paso(c, 'fold'), `${nombre(c)} se retira`);
+  paso(a, 'call');
+  assert.deepEqual(oy.textos().slice(-2), [`${nombre(a)} iguala`, 'Flop'], 'la acción va antes que la calle que cierra');
+  assert.equal(oy.out.at(-1).board, 3, 'el Flop se dice en el mismo mensaje en que aparecen las 3 cartas');
+  assert.equal(paso(b, 'bet', { amount: 100 }), `${nombre(b)} apuesta 100`);
+  assert.equal(A(P, a, 'allin'), null); oy.poll();
+  assert.equal(oy.textos().at(-1), `${nombre(a)} va con todo, 940`);
+  assert.equal(A(P, b, 'call'), null);
+  const v = await until(() => { const x = oy.poll(); return x.phase === 'result' && x; }, 'resultado');
+  assert.deepEqual(oy.textos().slice(-4), [`${nombre(b)} va con todo, 940`, 'Turn', 'River', `Gana ${nombre(a)} con par de ases`]);
+  // sincronía: cada calle se dice en el mensaje en que ya está la carta; el ganador, cuando el server ya reveló el resultado
+  const por = Object.fromEntries(oy.out.map((x) => [x.t, x]));
+  assert.equal(por.Turn.board, 4); assert.equal(por.River.board, 5);
+  const gana = oy.out.at(-1);
+  assert.equal(gana.phase, 'result'); assert.equal(gana.reveal, true); assert.equal(gana.h, 1, 'el resultado es importante');
+  assert.ok(oy.out.slice(0, -1).every((x) => !x.h), 'las acciones comunes no son importantes');
+  assert.ok(v.result.winners.length === 1);
+  // numeración consecutiva y todas cortas
+  oy.out.forEach((x, i) => { if (i) assert.equal(x.n, oy.out[i - 1].n + 1, 'n consecutivo, sin huecos'); assert.ok(corta(x.t), x.t); });
+  assert.ok(v.say.length <= 8 && v.say.every((x, i) => !i || x.n === v.say[i - 1].n + 1));
+});
+
+test('voces: si todos se retiran gana el que queda, sin repetir el último retiro ni mostrar cartas', async () => {
+  const P = mesa(), [a, b, c, esp] = [user(), user(), user(), user()], oy = oyente(P, a);
+  sentar(P, [a, b, c]);
+  rig([['As', 'Ah'], ['Ks', 'Kh'], ['Qs', 'Qh']], ['2c', '7d', '9h', 'Jc', '3s']);
+  A(P, a, 'start'); oy.poll();
+  A(P, a, 'raise', { amount: 80 }); A(P, b, 'fold'); oy.poll();
+  A(P, c, 'fold'); oy.poll();
+  assert.deepEqual(oy.textos(), [`${nombre(a)} sube a 80`, `${nombre(b)} se retira`, `Gana ${nombre(a)}, todos se retiran`]);
+  assert.equal(oy.out.at(-1).h, 1); assert.equal(oy.out.at(-1).phase, 'result');
+  const json = JSON.stringify(oy.out);
+  for (const c2 of ['As', 'Ah', 'Ks', 'Kh', 'Qs', 'Qh']) assert.ok(!json.includes(c2), 'ninguna frase trae cartas: ' + c2);
+  assert.deepEqual(V(P, esp).say, V(P, a).say, 'las frases son públicas: el espectador y los jugadores reciben las mismas');
+});
+
+test('voces: un empate se dice una sola vez; los botes laterales se condensan en pocas frases', async () => {
+  const P = mesa({ POKER_RUN_MS: '20' }), [a, b, c] = [user(), user(), user()], oy = oyente(P, a);
+  sentar(P, [a, b, c]);
+  rig([['2h', '3h'], ['4c', '5c'], ['6d', '7d']], ['As', 'Ks', 'Qs', 'Js', 'Ts']); // escalera real en la mesa: empatan A y C
+  A(P, a, 'start'); A(P, a, 'call'); A(P, b, 'fold'); A(P, c, 'check');
+  while (V(P, a).phase === 'play') { const u = porTurno(P, [a, b, c]); A(P, u, 'check'); await sleep(2); oy.poll(); }
+  oy.poll();
+  assert.equal(oy.textos().at(-1), `Empatan ${nombre(a)} y ${nombre(c)} con escalera real`);
+  assert.equal(oy.out.at(-1).h, 1);
+  assert.equal(oy.textos().filter((t) => /^(Gana|Empatan)/.test(t)).length, 1);
+
+  const Q = mesa({ POKER_RUN_MS: '20' }), [d, e, f] = [user(), user(), user()], oq = oyente(Q, d);
+  sentar(Q, [d, e, f], [400, 800, 1500]);
+  rig([['As', 'Ah'], ['Ks', 'Kh'], ['Qs', 'Qh']], ['2c', '7d', '9h', 'Jc', '3s']);
+  A(Q, d, 'start'); oq.poll();
+  for (const u of [d, e, f]) { A(Q, u, 'allin'); oq.poll(); }
+  await until(() => oq.poll().phase === 'result', 'resultado');
+  assert.deepEqual(oq.textos(), [`${nombre(d)} va con todo, 400`, `${nombre(e)} va con todo, 800`, `${nombre(f)} va con todo, 1500`, 'Flop', 'Turn', 'River',
+    `Gana ${nombre(d)} con par de ases`, `Gana ${nombre(e)} con par de reyes`]);
+  assert.deepEqual(oq.out.map((x) => !!x.h), [false, false, false, false, false, false, true, true]);
+  assert.deepEqual(oq.out.slice(3, 6).map((x) => [x.board, x.reveal]), [[3, true], [4, true], [5, true]], 'las calles del all-in se dicen cuando se ven');
+  assert.equal(oq.out[6].phase, 'result');
+});
+
+test('voces: mesa de 10 con 10 all-in: 9 botes se cuentan en dos frases importantes, no en diez', async () => {
+  const P = mesa({ POKER_RUN_MS: '15' }), us = Array.from({ length: 10 }, () => user()), oy = oyente(P, us[0]);
+  sentar(P, us, us.map((_, i) => 400 + 100 * i));
+  rig([['As', 'Ah'], ['Ks', 'Kh'], ['Qs', 'Qh'], ['Ts', 'Th'], ['8s', '8h'], ['6s', '6h'], ['5s', '5h'], ['3s', '3h'], ['Qd', '3d'], ['Td', '3c']], ['2c', '4d', '7h', '9s', 'Jc']);
+  A(P, us[0], 'start');
+  for (let k = 0; k < 10; k++) { A(P, porTurno(P, us), 'allin'); oy.poll(); }
+  const v = await until(() => { const x = oy.poll(); return x.phase === 'result' && x; }, 'resultado', 8000);
+  const hi = oy.out.filter((x) => x.h);
+  assert.equal(hi.length, 2, JSON.stringify(oy.textos()));
+  assert.match(hi[0].t, /^Gana Pk\d+ con par de ases$/);
+  assert.equal(hi[1].t, `Y otros ${v.result.winners.length - 1} cobran botes`);
+  assert.ok(oy.out.every((x) => corta(x.t)));
+});
+
+test('voces: frases siempre cortas, aun con nombres de 12 letras y la mano más larga (escalera de color)', async () => {
+  const P = mesa({ POKER_RUN_MS: '15' });
+  const a = db.login('Maximiliano1', '1234').user, b = db.login('Maximiliana2', '1234').user;
+  assert.ok(a && b);
+  db.credit(a, 5000 - a.balance, 'test'); db.credit(b, 5000 - b.balance, 'test');
+  const oy = oyente(P, a);
+  sentar(P, [a, b]);
+  rig([['9h', '8h'], ['2c', '3d']], ['7h', '6h', '5h', 'Kd', 'Qc']);
+  A(P, a, 'start'); oy.poll();
+  A(P, a, 'allin'); oy.poll(); A(P, b, 'call'); oy.poll();
+  await until(() => oy.poll().phase === 'result', 'resultado');
+  assert.ok(oy.out.length >= 5);
+  for (const x of oy.out) assert.ok(corta(x.t), `${x.t} (${x.t.length})`);
+  assert.equal(oy.textos().at(-1), `Gana ${a.name} con escalera de color`, 'si no entra "al nueve", se achica la mano pero se dice igual');
+  assert.ok(oy.textos().some((t) => t === `${a.name} va con todo, 1000`));
+});
+
+test('voces: sentarse y levantarse solo se cuentan con la mesa en marcha; los bots y los sentados afuera no hacen ruido', async () => {
+  const P = mesa({ POKER_BOT_MS: '1', POKER_ACT_MS: '60000' }), [a, b, c] = [user(), user(), user()], oy = oyente(P, a);
+  sentar(P, [a]);
+  A(P, a, 'addbot'); A(P, a, 'addbot'); oy.poll();
+  assert.deepEqual(oy.out, [], 'agregar bots antes de empezar no habla');
+  A(P, a, 'start'); oy.poll();
+  A(P, b, 'sit', { buyin: 1000 }); oy.poll();
+  assert.equal(oy.textos().at(-1), `${nombre(b)} se sienta`);
+  A(P, b, 'leave'); oy.poll();
+  assert.equal(oy.textos().at(-1), `${nombre(b)} se levanta`);
+  assert.ok(!oy.textos().some((t) => /Beto|Lola|Tano/.test(t) && /sienta|levanta/.test(t)));
+  // sentado afuera en su turno: se retira solo y NO se narra (evita ráfagas de retiros de quien no juega)
+  const Q = mesa({ POKER_ACT_MS: '60000' }), [d, e, f] = [user(), user(), user()], oq = oyente(Q, e);
+  sentar(Q, [d, e, f]);
+  A(Q, d, 'start'); oq.poll();
+  assert.equal(V(Q, e).turn, 0);
+  assert.equal(A(Q, d, 'sitout'), null);
+  await until(() => V(Q, e).turn === 1, 'se retiró solo', 3000);
+  oq.poll();
+  assert.deepEqual(oq.out, [], 'sin voz para el retiro automático del que está afuera');
+  assert.equal(c.balance, 5000);
+});
+
+test('voces: vence el tiempo -> se dice que se retira (o pasa), igual que cualquier acción; el último retiro lo cuenta el ganador', async () => {
+  const P = mesa({ POKER_ACT_MS: '60' }), [a, b, c] = [user(), user(), user()], oy = oyente(P, a);
+  sentar(P, [a, b, c]);
+  A(P, a, 'start');
+  await until(() => { oy.poll(); return V(P, a).phase === 'result'; }, 'terminó por tiempo', 3000);
+  oy.poll();
+  assert.deepEqual(oy.textos(), [`${nombre(a)} se retira`, `Gana ${nombre(c)}, todos se retiran`]);
+});
+
+test('voces: 4 manos con 9 bots: frases cortas, numeración sin huecos y lo importante solo al terminar la mano', async () => {
+  const P = mesa({ POKER_BOT_MS: '1', POKER_NEXT_MS: '40', POKER_RUN_MS: '8' }), a = user();
+  sentar(P, [a]);
+  for (let i = 0; i < 9; i++) A(P, a, 'addbot');
+  A(P, a, 'start');
+  const oy = oyente(P, a), t0 = Date.now(); let manos = 0, hiPorMano = {};
+  while (manos < 4 && Date.now() - t0 < 30000) {
+    const v = oy.poll();
+    if (v.phase === 'result') { manos = Math.max(manos, v.handNo); await sleep(5); continue; }
+    if (v.turn === v.me && v.opts) A(P, a, v.opts.canCheck ? 'check' : 'fold'); // nunca iguala: no se queda sin fichas (con el humano en 0 la mesa se detiene)
+    else await sleep(1);
+  }
+  oy.poll();
+  assert.ok(manos >= 4);
+  oy.out.forEach((x, i) => { if (i) assert.equal(x.n, oy.out[i - 1].n + 1, 'sin huecos ni repetidas'); assert.ok(corta(x.t), x.t); });
+  assert.ok(oy.out.length > 20, 'se narró la partida');
+  assert.ok(oy.textos().some((t) => /se retira/.test(t)) && oy.textos().some((t) => /^(Gana|Empatan)/.test(t)));
+  for (const x of oy.out) if (x.h) hiPorMano[x.phase] = (hiPorMano[x.phase] || 0) + 1;
+  assert.deepEqual(Object.keys(hiPorMano), ['result'], 'lo importante sale siempre al terminar la mano');
+});
+
+// ============================================================================
 // Integración por HTTP (server real)
 // ============================================================================
 test('integración: sentarse, permisos, privacidad, mano completa y retiro de fichas por HTTP', async (t) => {

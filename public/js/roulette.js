@@ -8,7 +8,7 @@ const rlIdx = (n) => RL.WHEEL.indexOf(n);
 const rlCall = async (a, extra = {}) => { const j = await api('/rl/act', { a, ...extra }); if (j && (a === 'undo' || a === 'rebet' || a === 'double')) Snd.chip(); return j; };
 
 function enterRl() {
-  R = null; joinTried = false; rl.built = false; rl.spin = null; rl.sel = []; rl.combo = false; rl.marks = {}; rl.bannerKey = ''; rl.resKey = '';
+  R = null; joinTried = false; rl.built = false; rl.spin = null; rl.sel = []; rl.combo = false; rl.marks = {}; rl.bannerKey = ''; rl.resKey = ''; Voice.reset('rl');
   screen = 'rl'; render();
   openStream('rl', '/rl/events?id=' + id, rlApply);
 }
@@ -16,6 +16,7 @@ function enterRl() {
 function rlApply(d) {
   rl.lastMsg = performance.now();
   const prev = R; R = d;
+  Voice.feed('rl', d.say);
   rl.deadline = d.left != null ? performance.now() + d.left : 0;
   if (!d.joined && !joinTried) { joinTried = true; api('/rl/act', { a: 'join' }); }
   if (d.phase === 'spinning' && (!prev || prev.phase !== 'spinning') && d.spin) {

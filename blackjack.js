@@ -2,6 +2,7 @@
 // Reglas: banca se planta en 17 (incluido 17 blando), blackjack paga 3:2, se puede doblar con 2 cartas.
 // Sin split ni seguro. Mazo nuevo en cada ronda.
 const crypto = require('crypto');
+const feed = require('./sayfeed')(); // frases para la voz del cliente (públicas: nunca la carta tapada de la banca)
 
 const SUITS = ['♠', '♥', '♦', '♣'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -34,6 +35,9 @@ module.exports = function (db) {
   const seatOf = (id) => T.seats.find((s) => s.id === id);
   const active = () => T.seats.filter((s) => s.bet > 0 && s.inRound);
   const user = (s) => db.byId(s.id);
+  const say = (s, t, hi) => feed.say(T.seats.indexOf(s), t, hi);
+  const sayBank = (t) => feed.say(7, t, true);
+  const who = (a) => (a.length === 1 ? a[0].name : a.length === 2 ? a[0].name + ' y ' + a[1].name : null); // null = demasiados: se dice la cantidad
 
   function startRound() {
     T.deck = newDeck();
@@ -50,6 +54,8 @@ module.exports = function (db) {
     T.phase = 'playing';
     log('— Nueva ronda —');
     if ((cardVal(T.dealer[0]) >= 10) && isBJ(T.dealer)) { log('La banca tiene blackjack'); return finish(); }
+    const bjs = T.seats.filter((s) => s.state === 'bj');
+    if (bjs.length) feed.say(T.seats.indexOf(bjs[0]), 'Blackjack para ' + (who(bjs) || bjs.length + ' jugadores'), true);
     advance();
   }
 
@@ -61,6 +67,7 @@ module.exports = function (db) {
       const s = T.seats[i];
       if (T.phase === 'playing' && T.turn === i && s && s.id === id && tick === my) {
         log(`${s.name} tardó mucho: se planta`);
+        say(s, `${s.name} se planta`);
         s.state = 'stand';
         advance();
         broadcast();
@@ -88,6 +95,7 @@ module.exports = function (db) {
     T.reveal = true;
     clearTimeout(turnTimer);
     const d = score(T.dealer), dbj = isBJ(T.dealer);
+    const stood = T.seats.some((s) => s.inRound && s.state === 'stand'); // la banca solo muestra su total si alguien le juega
     for (const s of T.seats) {
       if (!s.inRound) continue;
       const p = score(s.hand);
@@ -103,8 +111,20 @@ module.exports = function (db) {
       s.state = 'done';
     }
     T.phase = 'done';
+    sayResults(d, dbj, stood);
     clearTimeout(nextTimer);
     nextTimer = setTimeout(() => { if (T.phase === 'done') { newRound(); broadcast(); } }, NEXT_MS);
+  }
+
+  function sayResults(d, dbj, stood) {
+    const rows = T.seats.filter((s) => s.inRound);
+    if (dbj) sayBank('Blackjack de la banca');
+    else if (stood) sayBank(d > 21 ? `La banca se pasa con ${d}` : `La banca saca ${d}`);
+    const wins = rows.filter((s) => s.payout > s.bet), pushes = rows.filter((s) => s.result === 'push');
+    const first = (a) => T.seats.indexOf(a[0]);
+    if (wins.length) feed.say(first(wins), (wins.length === 1 ? 'Gana ' : 'Ganan ') + (who(wins) || wins.length + ' jugadores'), true);
+    else if (rows.length > pushes.length) sayBank('Gana la banca');
+    else if (pushes.length) feed.say(first(pushes), pushes.length === 1 ? `Empata ${pushes[0].name}` : 'Empate', true);
   }
 
   function newRound() {
@@ -153,7 +173,7 @@ module.exports = function (db) {
         return null;
       case 'hit': case 'stand': case 'double': {
         if (T.phase !== 'playing' || T.seats[T.turn] !== s || s.state !== 'play') return 'No es tu turno';
-        if (a === 'stand') { s.state = 'stand'; log(`${s.name} se planta (${score(s.hand)})`); advance(); return null; }
+        if (a === 'stand') { s.state = 'stand'; log(`${s.name} se planta (${score(s.hand)})`); say(s, `${s.name} se planta`); advance(); return null; }
         if (a === 'double') {
           if (s.hand.length !== 2) return 'Solo con 2 cartas';
           if (!db.credit(u, -s.bet, 'Blackjack: doblar')) return 'Saldo insuficiente para doblar';
@@ -162,9 +182,10 @@ module.exports = function (db) {
         s.hand.push(draw());
         const p = score(s.hand);
         log(`${s.name} ${a === 'double' ? 'dobla y ' : ''}pide: ${p}`);
-        if (p > 21) { s.state = 'bust'; log(`${s.name} se pasó`); advance(); }
-        else if (p === 21 || a === 'double') { s.state = 'stand'; advance(); }
-        else arm(T.turn); // sigue el mismo jugador: reinicia su reloj
+        const dob = a === 'double' ? ' dobla y' : '';
+        if (p > 21) { s.state = 'bust'; log(`${s.name} se pasó`); say(s, `${s.name}${dob} se pasa`, true); advance(); }
+        else if (p === 21 || a === 'double') { s.state = 'stand'; say(s, a === 'double' ? `${s.name} dobla${p === 21 ? ' y llega a 21' : ''}` : `${s.name} pide y llega a 21`); advance(); }
+        else { say(s, `${s.name} pide`); arm(T.turn); } // sigue el mismo jugador: reinicia su reloj
         return null;
       }
       case 'next':
@@ -188,7 +209,7 @@ module.exports = function (db) {
     }
     const dealerCards = T.reveal ? T.dealer : T.dealer.map((c, i) => (i === 0 ? c : null));
     return {
-      phase: T.phase, me, balance: u ? u.balance : 0, turn: T.turn, opts, log: T.log.slice(-6),
+      phase: T.phase, me, balance: u ? u.balance : 0, turn: T.turn, opts, log: T.log.slice(-6), say: feed.list(),
       dealer: { cards: dealerCards, score: T.dealer.length ? (T.reveal ? score(T.dealer) : cardVal(T.dealer[0])) : 0 },
       seats: T.seats.map((x) => ({
         name: x.name, bet: x.bet, lastBet: x.lastBet, hand: x.hand, score: x.hand.length ? score(x.hand) : 0,

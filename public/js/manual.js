@@ -110,6 +110,7 @@ const MANUAL = {
         ['Perdés / te pasás', 'Perdés la apuesta'],
         ['Blackjack tuyo y de la banca', 'Empate']] },
       { h: 'Tiempos', p: ['Tenés 30 segundos por jugada. Si no hacés nada, te plantás solo. Si te quedás sin conexión, pasa lo mismo.'] },
+      { h: 'Voces', p: ['Una voz cuenta lo que pasa en voz alta con frases cortas: "Ana pide", "Beto se planta", "Caro se pasa", "Blackjack para Ana", "La banca saca 19", "Gana Ana". Nunca dice la carta tapada de la banca. Se puede bajar o apagar desde el botón 🔊 sin tocar los efectos.'] },
       { h: 'Se puede', ok: [
         'Apostar sumando fichas (10, 50, 100, 500 y 1K) hasta 100.000 por mano.',
         'Sentarte en cualquier momento: si la ronda ya empezó, esperás a la próxima.',
@@ -157,6 +158,7 @@ const MANUAL = {
       { h: 'Herramientas', tbl: [
         ['↶ Deshacer', 'Saca la última ficha que pusiste y te la devuelve'], ['Limpiar', 'Retira todas tus apuestas'],
         ['Repetir', 'Vuelve a poner las apuestas de la ronda anterior'], ['×2', 'Duplica todas tus apuestas actuales']] },
+      { h: 'Voces', p: ['La mesa la canta una voz con frases cortas: "Hagan sus juegos" al abrirse la ronda, "No va más" al cerrarse las apuestas, "Sale el 17, negro" cuando la bola se frena (nunca antes) y "Gana Ana 360" con lo que ganó cada uno (si son muchos, se resume). Se puede bajar o apagar desde el botón 🔊 sin tocar los efectos.'] },
       { h: 'Se puede', ok: [
         'Apostar a muchos casilleros en la misma ronda.',
         'Poner varias fichas en el mismo casillero (hasta 100.000 ahí y 1.000.000 en total por ronda).',
@@ -194,6 +196,7 @@ const MANUAL = {
         ['Colores', '9 colores para elegir'], ['Grosor', '3 tamaños de trazo'], ['🧽 Goma', 'Borra pintando con el color del papel'],
         ['↶ Deshacer', 'Quita el último trazo'], ['🗑 Borrar', 'Limpia toda la pizarra']] },
       { h: 'Apuesta', p: ['El host puede fijar una apuesta por jugador. Se descuenta al empezar y el pozo completo es para quien termine con más puntos (si hay empate, se reparte en partes iguales y, si no divide exacto, el resto va al primero). Si el host cancela la partida antes de terminar, se devuelven las apuestas.'] },
+      { h: 'Voces', p: ['Una voz anuncia lo importante con frases cortas: "Dibuja Ana", "¡Beto acertó!", "Se acabó el tiempo, era perro" y "Ganó Caro". La palabra solo se dice cuando el turno ya terminó, nunca antes. Se puede bajar o apagar desde el botón 🔊 sin tocar los efectos.'] },
       { h: 'Se puede', ok: [
         'Dibujar lo que quieras: formas, símbolos, flechas, cosas relacionadas.',
         'Escribir intentos todas las veces que quieras hasta acertar.',
