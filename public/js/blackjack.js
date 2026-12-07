@@ -71,7 +71,7 @@ function bjAt(t, fn) { // ejecuta fn(fast) en el instante t (performance.now); b
 function bjFlush() {
   const l = [...BJ.pend].sort((a, b) => a.t - b.t); BJ.pend.clear();
   for (const o of l) { clearTimeout(o.h); try { o.fn(true); } catch (e) { console.error(e); } }
-  BJ.clock = 0;
+  BJ.clock = 0; BJ.vt = 0;
 }
 function bjVoice(t, list) { // la frase se dice cuando lo que cuenta ya se ve; siempre en orden
   if (!list.length) return;
@@ -373,6 +373,7 @@ async function bjChip(v, btn) {
 // mueve la pila de fichas de un asiento hasta un punto del DOM (y las fichas `extra` que lleguen con ella) y la hace desaparecer
 function bjSlideStack(sc, targetEl, o = {}, extra) {
   const stk = sc.stk; if (!stk.firstChild) { if (extra) extra.remove(); return; }
+  if (BJ.reduced) { stk.innerHTML = ''; sc.amt.textContent = ''; sc.bet = 0; sc.el.classList.remove('hasbet'); if (extra) extra.remove(); return; }
   const a = stk.getBoundingClientRect(), b = targetEl.getBoundingClientRect();
   const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
   const cl = stk.cloneNode(true); cl.className = 'bjstk bjgo'; stk.parentNode.insertBefore(cl, stk);
@@ -412,7 +413,7 @@ function bjClear(animate) { // ronda nueva: se levantan las cartas (vuelan al de
   }
 }
 function bjProcess(d, prev) {
-  const first = !prev, animate = !first && !document.hidden && !BJ.reduced, now = bjNow();
+  const first = !prev, animate = !first && !document.hidden, now = bjNow();   // con movimiento reducido se mantiene el orden y los sonidos, pero sin vuelos
   bjSyncSeats(d); bjLayout();
   if (d.left != null) BJ.deadline = now + d.left;
   BJ.dur = d.durMs || 30000;
@@ -545,7 +546,7 @@ function bjResults(d, fast) {
   bjDock();
 }
 function bjFloat(sc, text, cls) { // "+150" que sube desde tu asiento
-  const fx = $('bjfx'); if (!fx) return;
+  const fx = $('bjfx'); if (!fx || BJ.reduced) return;
   const fr = fx.getBoundingClientRect(), r = sc.spot.getBoundingClientRect();
   const el = document.createElement('b'); el.className = 'bjfloat ' + cls; el.textContent = text;
   el.style.left = (r.left + r.width / 2 - fr.left) + 'px'; el.style.top = (r.top - fr.top) + 'px'; fx.appendChild(el);
@@ -605,7 +606,7 @@ function bjDock() {
       key = 'turn' + mine.hand.length + ':' + dbl + ':' + vis.length;
       h = `<div class="bjst turn"><span>Tu turno${v ? ' · <b>' + v.t + (v.soft ? ' blando' : '') + '</b>' : ''}</span><span class="bjtt" id="bjtt">${Math.ceil(Math.max(0, BJ.deadline - bjNow()) / 1000)} s</span></div>
         <div class="bjtb"><u></u></div>
-        <div class="bjact"><button class="hit" onclick="Snd.click();bjCall('hit')"><i>＋</i>Pedir</button><button class="stand" onclick="Snd.click();bjCall('stand')"><i>✋</i>Plantarse</button>${dbl ? `<button class="dbl" onclick="Snd.chip();bjCall('double')"><i>×2</i>Doblar</button>` : ''}</div>`;
+        <div class="bjact"><button class="hit" onclick="Snd.click();bjDo('hit')"><i>＋</i>Pedir</button><button class="stand" onclick="Snd.click();bjDo('stand')"><i>✋</i>Plantarse</button>${dbl ? `<button class="dbl" onclick="Snd.chip();bjDo('double')"><i>×2</i>Doblar</button>` : ''}</div>`;
     } else {
       const who = d.turn >= 0 && d.seats[d.turn] && BJ.turnShown >= 0 ? d.seats[d.turn].name : '';
       key = 'wait' + d.turn + ':' + BJ.turnShown + ':' + mine.inRound + ':' + (v ? v.t + '' + v.soft : '');
@@ -614,7 +615,7 @@ function bjDock() {
         ${mine.inRound && v ? `<div class="bjmine">Tu mano: <b>${v.t}${v.soft ? ' blando' : ''}</b> · apuesta 🪙 ${fmt(mine.bet)}</div>` : ''}`;
     }
   } else { // done
-    if (!BJ.resShown) { key = 'bank'; h = `<div class="bjst"><span>Juega la banca…</span></div>`; }
+    if (!BJ.resShown) { key = 'bank'; h = `<div class="bjst"><span>La banca da vuelta su carta…</span></div>`; }
     else {
       const net = mine.inRound ? mine.payout - mine.bet : 0;
       const msg = !mine.inRound ? 'Ronda terminada' : mine.result === 'blackjack' ? `¡Blackjack! <b class="win">+${fmt(net)}</b>` : net > 0 ? `¡Ganaste! <b class="win">+${fmt(net)}</b>` : net === 0 ? 'Empate · te devuelven la apuesta' : `Perdiste <b class="lose">−${fmt(mine.bet)}</b>`;
@@ -626,5 +627,10 @@ function bjDock() {
   if (key === BJ.dockKey) return;
   BJ.dockKey = key; dk.innerHTML = h;
   if (key.startsWith('turn') || key.startsWith('wait')) bjTimerStart();
+}
+async function bjDo(a) { // una jugada: los botones se apagan hasta que responde el server (evita el doble toque)
+  document.querySelectorAll('#bjdock .bjact button').forEach((b) => { b.disabled = true; });
+  const j = await bjCall(a);
+  BJ.dockKey = ''; if (!j || B) bjDock();
 }
 async function leaveBj() { const j = await bjCall('leave'); if (j) home(); }

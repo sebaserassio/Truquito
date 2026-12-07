@@ -515,10 +515,18 @@ function vdTradeRender(keep) {
   const chip = (k, set, side) => `<button class="vdchip ${set.has(k) ? 'sel' : ''}" ${vdTradeable(k) ? '' : 'disabled'} onclick="vdTradeTog('${side}',${k})" style="--gc:${vd.board[k].g ? vd.groups[vd.board[k].g].c : '#c9bfa0'}">${vd.board[k].ic} ${esc(vd.board[k].ab)}</button>`;
   vdShell(`<h3 class="serif gold">🤝 Intercambio</h3>
     <select onchange="vdTradeTo(+this.value)">${d.players.map((p, k) => (k !== d.you && p.alive ? `<option value="${k}" ${k === t.to ? 'selected' : ''}>${esc(p.name)}${p.bot ? ' 🤖' : ''}</option>` : '')).join('')}</select>
-    <div class="vdscroll"><div class="vdtcol"><b>Das</b><div class="vdchips">${mineSq.map((k) => chip(k, t.give, 'give')).join('') || '<i>sin propiedades</i>'}</div><label>+ plata $<input id="vtcg" type="number" inputmode="numeric" min="0" max="${d.players[d.you].cash}" value="${cg || ''}" placeholder="0"></label></div>
-    <div class="vdtcol"><b>Pedís</b><div class="vdchips">${theirSq.map((k) => chip(k, t.get, 'get')).join('') || '<i>sin propiedades</i>'}</div><label>+ plata $<input id="vtcr" type="number" inputmode="numeric" min="0" max="${d.players[t.to].cash}" value="${cr || ''}" placeholder="0"></label></div>
+    <div class="vdscroll"><div class="vdtcol"><b>Das</b><div class="vdchips">${mineSq.map((k) => chip(k, t.give, 'give')).join('') || '<i>sin propiedades</i>'}</div><label>+ plata $<input id="vtcg" type="number" inputmode="numeric" min="0" max="${d.players[d.you].cash}" value="${cg || ''}" placeholder="0" oninput="vdTradeSum()"></label></div>
+    <div class="vdtcol"><b>Pedís</b><div class="vdchips">${theirSq.map((k) => chip(k, t.get, 'get')).join('') || '<i>sin propiedades</i>'}</div><label>+ plata $<input id="vtcr" type="number" inputmode="numeric" min="0" max="${d.players[t.to].cash}" value="${cr || ''}" placeholder="0" oninput="vdTradeSum()"></label></div>
     <div class="me">Las propiedades de un barrio con construcciones no se pueden negociar.</div></div>
+    <div class="vdsum" id="vtsum"></div>
     <div class="btns"><button onclick="vdTradeSend()">Enviar oferta</button><button class="sec" onclick="vdModalClose()">Cancelar</button></div>`);
+  vdTradeSum();
+}
+// resumen en vivo de lo que se ofrece y lo que se pide
+function vdTradeSum() {
+  const el = $('vtsum'), t = vd.tr; if (!el || !t) return;
+  const n = (id) => Math.max(0, Math.trunc(+(($(id) || {}).value || 0))), side = (set, cash) => [cash ? `<b>${vm(cash)}</b>` : '', ...[...set].map(vdSq)].filter(Boolean).join(' ') || '<i>nada</i>';
+  el.innerHTML = `<div><em>Das</em> ${side(t.give, n('vtcg'))}</div><div class="arr">⇄</div><div><em>Pedís</em> ${side(t.get, n('vtcr'))}</div>`;
 }
 function vdTradeTog(side, k) { const s = vd.tr[side]; s.has(k) ? s.delete(k) : s.add(k); Snd.click(); vdTradeRender(true); }
 function vdTradeTo(k) { vd.tr = { to: k, give: vd.tr.give, get: new Set() }; vdTradeRender(true); }
@@ -540,6 +548,10 @@ registerGame({
         'Si sacás dobles, jugás tu casillero y tirás de nuevo. Si sacás dobles tres veces seguidas, vas preso sin mover.',
         'Después de caer, podés construir, vender, hipotecar y negociar; cuando terminás tocás “Terminar turno”.',
         'Caer en una propiedad sin dueño: la podés comprar al precio de la ficha o rechazarla. Si la rechazás queda libre (no hay subasta) y la puede comprar quien caiga ahí después. Caer en una propiedad ajena: pagás el alquiler al dueño.'] },
+      { h: 'El tablero en 3D', p: [
+        'Los dados ruedan y rebotan sobre la mesa y siempre terminan mostrando lo que sorteó el server. Los peones saltan casillero por casillero; cada uno tiene color, número y forma (para distinguirlos sin depender del color).',
+        'La cámara sigue al peón que se mueve y se acerca cuando hay que decidir una compra; el botón 🎥 la deja fija en la vista general. Los barrios completos brillan en dorado, las casas y edificios crecen al construir y las hipotecadas se ven rayadas con un candado. Las monedas viajan de quien paga a quien cobra, y el dinero de cada jugador sube o baja en su tarjeta.',
+        'Si tu celular no tiene WebGL se usa un tablero plano en perspectiva con las mismas reglas.'] },
       { h: 'Casilleros', tbl: [
         ['Salida', 'Cobrás $200 al pasar o caer'],
         ['Propiedades (22)', '8 barrios de colores: Sur, Oeste, Centro, Villas, Norte, Histórico, Costa y Premium (de $60 a $400)'],
@@ -577,7 +589,7 @@ registerGame({
       { h: 'Voces', p: [
         'Una voz va contando lo importante: quién tira los dados, qué sacó, compras, alquileres e impuestos (con monto y a quién), cárcel, sueldo, cartas, construcciones, hipotecas, intercambios, quiebras y el ganador. Las podés bajar o apagar desde 🔊 (arriba): “Voces” regula solo la voz; los efectos son aparte.'] },
       { h: 'Se puede', ok: [
-        'Tocar cualquier casillero para ver su ficha, y desde ahí construir, vender o hipotecar lo tuyo.',
+        'Tocar cualquier casillero (en el tablero 3D también) para ver su ficha, y desde ahí construir, vender o hipotecar lo tuyo.',
         'Construir, vender, hipotecar y negociar también en el turno de otro (menos mientras se mueven los peones).',
         'Rechazar una compra y quedarte con la plata.',
         'Salir de la cárcel pagando $50, con una carta o sacando dobles.',

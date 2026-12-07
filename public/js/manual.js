@@ -56,6 +56,9 @@ const MANUAL = {
         'Si te cantan Truco (solo el primer canto, no Retruco ni Vale cuatro) y todavía no se jugó la primera baza, podés responder cantando Envido antes de contestar el truco. Una vez aceptado el truco ya no se puede cantar envido.'] },
       { h: 'Irse al mazo', p: ['En tu turno podés irte al mazo: abandonás la mano y el equipo rival suma los puntos que estaban en juego (1 si no hubo truco; 2, 3 o 4 según el truco aceptado).'] },
       { h: 'Puntaje y fin de la partida', p: ['Los puntos se acumulan corridos (sin "malas" ni "buenas"). Gana el primer equipo que llega a 15 o 30. Si pasa del límite también gana.'] },
+      { h: 'Cómo se juega una carta', p: [
+        'Tocá una carta y mantenela: se levanta. Soltala sin moverla (toque corto) para jugarla. Para jugarla arrastrándola, llevala hacia arriba (a la mesa). Si te arrepentís, arrastrala hacia abajo y soltala sin llegar a la mesa.',
+        'El marcador muestra los puntos con fósforos agrupados de a cinco.'] },
       { h: 'Ritmo y voces', p: [
         'El host elige el ritmo en el lobby: Rápido (esperas cortas), Normal o Animado (los bots piensan más y el reparto de la mano siguiente tarda un poco más), para que la partida no pase volando.',
         'Cada canto se dice en voz alta (¡Truco!, ¡Quiero!, Me voy al mazo…) con la voz de tu celular. Podés bajarla o apagarla sin tocar los efectos desde el botón 🔊.'] },

@@ -454,6 +454,7 @@ registerGame({
       { h: 'Voces', p: [
         'El juego narra en voz alta lo importante: cuando alguien roba del descarte, cierra, hace Chinchón, quién gana la mano, quién queda fuera y quién gana la partida. Nunca dice qué cartas tiene nadie. Podés bajar el volumen o apagarlas desde el 🔊 de arriba (Voces).'] },
       { h: 'Se puede', ok: [
+        'Ordenar tus cartas sueltas por palo o por número con el botón de orden (se acuerda tu elección).',
         'Robar del mazo o del descarte y soltar cualquier carta de tu mano, salvo la que acabás de tomar del descarte.',
         'Cerrar con 5 puntos sueltos o menos, o con todo combinado (−10), o con Chinchón.',
         'Jugar solo contra bots (de 1 a 3) o con hasta 4 personas.',

@@ -88,7 +88,7 @@
 .bjs.turn .bjbar{opacity:1}
 .bjs.turn .bjplate{border-color:#fff3b0;box-shadow:inset 0 1px 0 #ffffff26,0 0 0 1px #fff3b099,0 0 14px #f0cf6b99,0 3px 7px #000b}
 .bjs.me .bjplate{background:linear-gradient(180deg,#5a4318,#241706);border-color:var(--gold);box-shadow:inset 0 1px 0 #fff4,0 0 0 1px #f0cf6b66,0 0 14px #f0cf6b55,0 3px 7px #000b}
-.bjs.me .bjplate::before{content:"VOS";position:absolute;left:.5em;top:-.8em;font:900 .72em/1 var(--sans);letter-spacing:.08em;background:var(--gold);color:#2a1c00;border-radius:4px;padding:.18em .5em;box-shadow:0 1px 3px #000a}
+.bjs.me .bjplate::before{content:"VOS";position:absolute;right:.45em;top:-.8em;font:900 .72em/1 var(--sans);letter-spacing:.08em;background:var(--gold);color:#2a1c00;border-radius:4px;padding:.18em .5em;box-shadow:0 1px 3px #000a}
 .bjs.idle .bjplate{opacity:.78}
 .bjs.won .bjplate{border-color:#5ed17d;box-shadow:inset 0 1px 0 #fff3,0 0 0 1px #5ed17d99,0 0 16px #5ed17d99,0 3px 7px #000b}
 .bjs.lost .bjplate{opacity:.88}
@@ -209,3 +209,4 @@
   .bjchips .chip{--cd:34px}.bjchips{gap:5px}
 }
 @media (prefers-reduced-motion:reduce){.bjs.turn .bjring::after{animation:none}.bjstamp.bj::after{animation:none}}
+body.hid .bjs.turn .bjring::after,body.hid .bjstamp.bj::after,body.hid .bjst .bjtt.low{animation-play-state:paused}
