@@ -132,6 +132,7 @@
     ['any4', '+4 libre', 'Jugar el +4 aunque tengas cartas del color actual'],
   ];
   const PACES = [['fast', 'Rápido'], ['normal', 'Normal'], ['slow', 'Animado']];
+  const PACE_HINT = { fast: 'bots ~1,3 s', normal: 'bots ~2,6 s', slow: 'bots ~4 s' };
   const rulesTxt = window.unoRulesTxt = () => { const on = RULES.filter((r) => U.rules[r[0]]).map((r) => r[1]); return on.length ? on.join(' · ') : 'oficiales'; };
   window.unoRule = (k, v) => call('rules', { key: k, value: v });
   window.unoSet = (a, v) => call(a, a === 'bots' ? { n: v } : a === 'pace' ? { value: v } : { amount: v });
@@ -149,7 +150,7 @@
         const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(U.bet)) bets.push(U.bet);
         b = `<select onchange="unoSet('bots',+this.value)">${Array.from({ length: slots + 1 }, (_, k) => `<option value="${k}" ${k === U.bots ? 'selected' : ''}>${k ? k + ' bot' + (k > 1 ? 's' : '') + ' 🤖' : 'Sin bots'}</option>`).join('')}</select>
           <select onchange="unoSet('bet',+this.value)">${bets.map((x) => `<option value="${x}" ${x === U.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u` : 'Sin apuesta'}</option>`).join('')}</select>
-          <select onchange="unoSet('pace',this.value)" title="Ritmo de los bots">${PACES.map(([k, t]) => `<option value="${k}" ${k === U.pace ? 'selected' : ''}>Ritmo: ${t}</option>`).join('')}</select>
+          <select onchange="unoSet('pace',this.value)" title="Ritmo de los bots">${PACES.map(([k, t]) => `<option value="${k}" ${k === U.pace ? 'selected' : ''}>Ritmo: ${t} · ${PACE_HINT[k]}</option>`).join('')}</select>
           <div class="rules"><b>Reglas de la casa</b>${RULES.map(([k, t, d]) => `<button class="rule ${U.rules[k] ? 'on' : ''}" onclick="unoRule('${k}',${!U.rules[k]})"><span>${t}<small>${d}</small></span><i>${U.rules[k] ? 'Sí' : 'No'}</i></button>`).join('')}</div>
           <button onclick="call_uno('start')" ${U.players.length + U.bots >= 2 ? '' : 'disabled'}>${U.players.length + U.bots >= 2 ? 'Empezar' : 'Sumá un jugador o un bot'}</button>`;
       } else b = `<div class="box idle">${U.bet ? `Apuesta: 🪙 ${fmt(U.bet)} c/u<br>` : ''}Reglas de la casa: ${rulesTxt()}<br>Ritmo: ${PACES.find((x) => x[0] === U.pace)[1]}<br>Esperando que el host empiece…</div>`;

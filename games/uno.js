@@ -8,7 +8,7 @@ const turnMs = () => +process.env.UNO_TURN_MS || 30000; // se leen al usarlos (l
 const botMs = () => +process.env.UNO_BOT_MS || 1100;
 const MAX_PLAYERS = 10, HAND = 7, MAX_BET = 100000, MISS_LIMIT = 3;
 // Ritmo: multiplica las esperas de los bots (Rápido = como antes). Lo elige el host en el lobby.
-const PACE = { fast: 1, normal: 1.7, slow: 2.6 };
+const PACE = { fast: 1, normal: 2, slow: 3.2 };
 const RULE_KEYS = ['s2', 's4', 'cross', 'any4']; // reglas de la casa; todas apagadas = reglas oficiales
 const BOT_NAMES = ['🤖 Sofi', '🤖 Tomi', '🤖 Lucho', '🤖 Cami', '🤖 Nico', '🤖 Vale', '🤖 Fede', '🤖 Male', '🤖 Joaco'];
 
