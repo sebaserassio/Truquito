@@ -68,6 +68,21 @@ const ttl = (ic, t) => `<h1 class="ttl"><span class="em">${ic}</span> <span clas
 const muteBtn = () => `<span class="tbtns">${screen !== 'home' && screen !== 'login' ? `<button class="mute" onclick="home()" title="Inicio">🏠</button>` : ''}<button class="mute" onclick="openManual()" title="Manual de reglas">📖</button>${typeof Chat !== 'undefined' ? Chat.btn() : ''}<button class="mute" onclick="openAudio()" title="Sonido y voces">${Snd.on && Snd.vol.master > 0 ? '🔊' : '🔇'}</button></span>`;
 const hdr = (bal) => `<div class="hdr"><span class="pill">👤 ${esc(me ? me.name : '')}</span><span class="pill wal">🪙 ${fmt(bal)}</span>${muteBtn()}</div>`;
 
+// ---------- 3D (three.js, copiado en /vendor) ----------
+// Se baja solo cuando una pantalla lo necesita. Resuelve true si hay WebGL; false si no (cada juego dibuja entonces su versión 2D).
+let _3d = null;
+function need3d() {
+  if (_3d) return _3d;
+  const ok = () => { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } };
+  return (_3d = new Promise((res) => {
+    if (!ok()) return res(false);
+    if (window.THREE) return res(true);
+    const s = document.createElement('script'); s.src = '/vendor/three.min.js';
+    s.onload = () => res(!!window.THREE); s.onerror = () => { _3d = null; res(false); };
+    document.head.appendChild(s);
+  }));
+}
+
 // ---------- fichas ----------
 const CHIPS = [10, 50, 100, 500, 1000];
 const chipLbl = (v) => (v >= 1000 ? v / 1000 + 'K' : v);
