@@ -14,13 +14,14 @@ const cardHtml = (c, cls = '') => `<div class="card sp ${cls} s-${c.s}"><b class
 const nameOf = (seat) => { const p = S.players.find((x) => x.seat === seat); return p ? p.name : '?'; };
 
 function enterTruco() {
-  S = null; joinTried = false; screen = 'truco'; render();
+  S = null; joinTried = false; screen = 'truco'; Voice.reset('truco'); render();
   openStream('truco', '/events?id=' + id, (d) => { trucoApply(d); });
 }
 function trucoApply(d) {
   window._l = JSON.stringify(d);
   const prev = S; S = d;
   if (S.you < 0 && S.phase === 'lobby' && !joinTried) { joinTried = true; api('/join', {}); }
+  Voice.feed('truco', S.say);
   if (prev && prev.phase === 'playing' && S.phase === 'over') {
     const win = S.winner === S.you % 2;
     if (win) { Snd.win(); Snd.vib([60, 40, 120]); if (S.bet) celebrate(); } else Snd.lose();
@@ -84,9 +85,10 @@ function renderTrucoLobby(app) {
     if (S.host) {
       const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(S.bet)) bets.push(S.bet);
       b += `<select id="tg" onchange="window.tg=this.value"><option value="30">A 30 puntos</option><option value="15" ${window.tg === '15' ? 'selected' : ''}>A 15 puntos</option></select>
+      <select onchange="act('pace',{value:this.value})" title="Ritmo de los bots y del reparto">${[['fast', 'Rápido'], ['normal', 'Normal'], ['slow', 'Animado']].map(([k, t]) => `<option value="${k}" ${k === S.pace ? 'selected' : ''}>Ritmo: ${t}</option>`).join('')}</select>
       <select onchange="act('bet',{amount:+this.value})">${bets.map((x) => `<option value="${x}" ${x === S.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u` : 'Sin apuesta'}</option>`).join('')}</select>
       <button onclick="act('start',{target:+$('tg').value})" ${okTeams ? '' : 'disabled'}>Empezar (${okTeams ? c0 + ' vs ' + c1 : 'equipos desparejos'})</button>`;
-    } else b += `<div class="box idle">${S.bet ? `Apuesta: 🪙 ${fmt(S.bet)} c/u<br>` : ''}Esperando que el host empiece…</div>`;
+    } else b += `<div class="box idle">${S.bet ? `Apuesta: 🪙 ${fmt(S.bet)} c/u<br>` : ''}Ritmo: ${{ fast: 'Rápido', normal: 'Normal', slow: 'Animado' }[S.pace]}<br>Esperando que el host empiece…</div>`;
     b += `<button class="sec" onclick="leaveTruco()">Salir</button>`;
   } else b += `<button class="sec" onclick="home()">Inicio</button>`;
   app.innerHTML = hdr(S.balance) + `<div class="lobby">${ttl('🃏', 'Truco')}<div class="lsplit"><div class="la">${a}</div><div class="lb">${b}</div></div></div>`;

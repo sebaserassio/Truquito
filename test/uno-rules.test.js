@@ -16,7 +16,7 @@ const mk = (code) => { const m = /^([rygbw])(.+)$/.exec(code); return { id: code
 const user = (saldo = 1000) => { const u = db.login('Un' + String(nUser++).padStart(3, '0'), '1234').user; db.credit(u, saldo - u.balance, 'test'); return u; };
 
 // Arma una partida: hands = manos de 7 cartas por código; first = carta inicial (número); rest = cartas que se roban en orden.
-function game(hands, first, rest = [], { bet = 0, bots = 0, saldo = 1000, humans = hands.length - bots } = {}) {
+function game(hands, first, rest = [], { bet = 0, bots = 0, saldo = 1000, humans = hands.length - bots, rules = [] } = {}) {
   const H = hands.map((h) => h.map(mk)), F = mk(first), R = rest.map(mk);
   const U = factory(db, { deckFn: () => { const draws = []; for (let k = 0; k < 7; k++) for (const h of H) draws.push(h[k]); draws.push(F, ...R); return draws.reverse(); } });
   const us = Array.from({ length: humans }, () => user(saldo));
@@ -25,6 +25,7 @@ function game(hands, first, rest = [], { bet = 0, bots = 0, saldo = 1000, humans
   for (const u of us) assert.equal(act(u, 'join'), null);
   if (bet) assert.equal(act(us[0], 'bet', { amount: bet }), null);
   if (bots) assert.equal(act(us[0], 'bots', { n: bots }), null);
+  for (const key of rules) assert.equal(act(us[0], 'rules', { key, value: true }), null);
   rnd.queue.push(0); // empieza el jugador 0
   assert.equal(act(us[0], 'start'), null);
   const id = (u, code) => V(u).hand.find((c) => `${c.c}${c.v}` === code)?.id;
@@ -418,4 +419,148 @@ test('servidor real: plugin montado en /g/uno, me.in y flujo básico por HTTP', 
     assert.equal((await S.get('/g/uno/state?id=nadie')).s, 200);
     assert.equal((await S.get('/g/nada/state')).s, 404);
   } finally { await S.stop(); }
+});
+
+// ---------- reglas de la casa (configurables por el host en el lobby; apagadas = reglas oficiales) ----------
+const REST = ['b8', 'b9', 'b8', 'b9', 'b8', 'b9', 'b8', 'b9'];
+
+test('casa: por defecto nada se apila (reglas oficiales)', () => {
+  const g = game([hand7('rdraw2'), hand7('gdraw2'), hand7('r3')], 'r9', REST);
+  assert.deepEqual(g.V(g.us[0]).rules, { s2: false, s4: false, cross: false, any4: false });
+  g.play(g.us[0], 'rdraw2');
+  assert.equal(g.V(g.us[1]).hand.length, 9, 'robó 2 sin poder devolver');
+  assert.equal(g.V(g.us[0]).pend, null);
+});
+
+test('casa s2: +2 sobre +2 se acumula; solo responden cartas que suman; quien no puede roba todo y pierde el turno', () => {
+  const g = game([hand7('rdraw2'), hand7('gdraw2', 'r2'), hand7('r3')], 'r9', REST, { rules: ['s2'] });
+  assert.equal(g.play(g.us[0], 'rdraw2'), null);
+  let v = g.V(g.us[1]);
+  assert.equal(v.hand.length, 7, 'todavía no robó: puede responder');
+  assert.deepEqual(v.pend, { n: 2, kind: 'draw2' });
+  assert.equal(v.turn, 1);
+  assert.deepEqual(v.playable, [g.id(g.us[1], 'gdraw2')], 'solo el +2 sirve');
+  assert.match(g.play(g.us[1], 'r2'), /pendiente/);
+  assert.equal(g.play(g.us[1], 'gdraw2'), null);
+  assert.equal(g.V(g.us[2]).hand.length, 11, 'el 3º roba 2+2=4');
+  assert.equal(g.V(g.us[0]).pend, null);
+  assert.equal(g.V(g.us[0]).turn, 0, 'el 3º pierde el turno');
+  assert.equal(g.V(g.us[0]).color, 'g');
+});
+
+test('casa s2: se puede rendirse y robar lo acumulado con "robar"', () => {
+  const g = game([hand7('rdraw2'), hand7('gdraw2', 'r2'), hand7('r3')], 'r9', REST, { rules: ['s2'] });
+  g.play(g.us[0], 'rdraw2');
+  assert.equal(g.V(g.us[1]).canDraw, true);
+  assert.equal(g.act(g.us[1], 'draw'), null);
+  assert.equal(g.V(g.us[1]).hand.length, 9);
+  assert.equal(g.V(g.us[0]).pend, null);
+  assert.equal(g.V(g.us[0]).turn, 2, 'perdió el turno');
+});
+
+test('casa s2: activar solo +2 no habilita +4 sobre +4 ni cruzar', () => {
+  const g = game([hand7('rdraw2', 'wwild4'), hand7('gdraw2'), hand7('r3')], 'r9', REST, { rules: ['s2'] });
+  g.play(g.us[0], 'rdraw2');
+  assert.deepEqual(g.V(g.us[1]).playable, [g.id(g.us[1], 'gdraw2')]);
+  const h = game([hand7('wwild4', ...FILL.slice(0, 6)), hand7('wwild4', 'gdraw2'), hand7('r3')], 'r9', REST, { rules: ['s2'] });
+  h.play(h.us[0], 'wwild4', 'g');
+  assert.equal(h.V(h.us[1]).pend, null, 'sin s4/cruzado no hay a quién responder: roba 4');
+  assert.equal(h.V(h.us[1]).hand.length, 11);
+});
+
+test('casa s4: +4 sobre +4 (aunque tenga cartas del color)', () => {
+  const g = game([hand7('wwild4', ...FILL.slice(0, 6)), hand7('wwild4', 'g1', 'gdraw2'), hand7('r3')], 'r9', REST, { rules: ['s4'] });
+  assert.equal(g.play(g.us[0], 'wwild4', 'g'), null);
+  assert.deepEqual(g.V(g.us[1]).pend, { n: 4, kind: 'wild4' });
+  assert.deepEqual(g.V(g.us[1]).playable, [g.id(g.us[1], 'wwild4')], 'el +2 no sirve sin cruzado');
+  assert.equal(g.play(g.us[1], 'wwild4', 'b'), null);
+  assert.equal(g.V(g.us[2]).hand.length, 15, '7 + 4 + 4');
+  assert.equal(g.V(g.us[0]).color, 'b');
+});
+
+test('casa cross: +4 sobre +2 y +2 sobre +4, sumando', () => {
+  const g = game([hand7('rdraw2'), hand7('wwild4', 'r2'), hand7('gdraw2', 'r3')], 'r9', REST, { rules: ['cross'] });
+  g.play(g.us[0], 'rdraw2');
+  assert.deepEqual(g.V(g.us[1]).playable, [g.id(g.us[1], 'wwild4')], '+4 sobre +2: sirve aunque tenga rojo');
+  assert.equal(g.play(g.us[1], 'wwild4', 'g'), null);
+  assert.deepEqual(g.V(g.us[2]).pend, { n: 6, kind: 'wild4' });
+  assert.deepEqual(g.V(g.us[2]).playable, [g.id(g.us[2], 'gdraw2')], '+2 sobre +4');
+  assert.equal(g.play(g.us[2], 'gdraw2'), null);
+  assert.equal(g.V(g.us[0]).hand.length, 7 - 1 + 8, 'el 1º roba 2+4+2');
+  assert.equal(g.V(g.us[0]).turn, 1, 'el 1º pierde el turno');
+});
+
+test('casa any4: el +4 se puede jugar aunque tengas cartas del color vigente', () => {
+  const g1 = game([hand7('wwild4', 'r1'), hand7('r2'), hand7('r3')], 'r9', REST);
+  assert.ok(!g1.V(g1.us[0]).playable.includes(g1.id(g1.us[0], 'wwild4')));
+  const g = game([hand7('wwild4', 'r1'), hand7('r2'), hand7('r3')], 'r9', REST, { rules: ['any4'] });
+  assert.ok(g.V(g.us[0]).playable.includes(g.id(g.us[0], 'wwild4')));
+  assert.equal(g.play(g.us[0], 'wwild4', 'y'), null);
+  assert.equal(g.V(g.us[1]).hand.length, 11);
+});
+
+test('casa: solo el host cambia reglas y ritmo, y solo en el lobby; valores inválidos se rechazan', () => {
+  const g = game([hand7('r1'), hand7('r2')], 'r9', REST);
+  assert.match(g.act(g.us[0], 'rules', { key: 's2', value: true }), /lobby/, 'en juego no se cambia');
+  const U = factory(db), us = [user(), user()];
+  const act = (u, a, x = {}) => U.act(u.token, { a, ...x });
+  for (const u of us) act(u, 'join');
+  assert.match(act(us[1], 'rules', { key: 's2', value: true }), /Solo el host/);
+  assert.match(act(us[1], 'pace', { value: 'slow' }), /Solo el host/);
+  assert.match(act(us[0], 'rules', { key: 'inventada', value: true }), /inválida/);
+  assert.match(act(us[0], 'pace', { value: 'turbo' }), /inválido/);
+  assert.equal(act(us[0], 'rules', { key: 's2', value: true }), null);
+  assert.equal(act(us[0], 'pace', { value: 'slow' }), null);
+  const v = U.view(us[0].token);
+  assert.equal(v.rules.s2, true); assert.equal(v.pace, 'slow');
+  assert.equal(U.view(us[1].token).rules.s2, true, 'todos ven las reglas');
+});
+
+test('casa: si no responde al castigo pendiente, por tiempo roba todo', async () => {
+  process.env.UNO_TURN_MS = '250';
+  try {
+    const g = game([hand7('rdraw2'), hand7('gdraw2', 'r2'), hand7('r3')], 'r9', REST, { rules: ['s2'] });
+    g.play(g.us[0], 'rdraw2');
+    await until(() => g.V(g.us[1]).hand.length === 9, 'robó el castigo por tiempo', 3000);
+    assert.equal(g.V(g.us[0]).pend, null);
+  } finally { process.env.UNO_TURN_MS = '60000'; }
+});
+
+test('casa: voces del server — frases para jugadas especiales y UNO', () => {
+  const g = game([hand7('rskip', 'r1'), hand7('r2'), hand7('r3')], 'r9', REST);
+  g.play(g.us[0], 'rskip');
+  const say = g.V(g.us[0]).say;
+  assert.equal(say.length, 1);
+  assert.equal(say[0].t, '¡Salto!');
+  assert.equal(say[0].s, 0);
+  g.act(g.us[2], 'uno');
+  assert.ok(g.V(g.us[0]).say.every((x, i, a) => i === 0 || x.n > a[i - 1].n), 'numeración creciente');
+});
+
+test('casa: partidas completas al azar con todas las reglas — jugadas legales, castigos acumulados y mazo conservado', () => {
+  for (let round = 0; round < 15; round++) {
+    const U = factory(db), us = [user(), user(), user(), user()];
+    const act = (u, a, x = {}) => U.act(u.token, { a, ...x });
+    for (const u of us) act(u, 'join');
+    for (const key of ['s2', 's4', 'cross', 'any4']) act(us[0], 'rules', { key, value: true });
+    assert.equal(act(us[0], 'start'), null);
+    for (let step = 0; step < 900; step++) {
+      const v0 = U.view(us[0].token);
+      if (v0.phase === 'over') break;
+      const me = us[v0.turn], v = U.view(me.token);
+      for (const c of v.hand) if (!v.playable.includes(c.id)) assert.notEqual(act(me, 'play', { card: c.id, color: 'r' }), null, `aceptó ${c.c}${c.v} ilegal`);
+      if (v.pend) for (const c of v.hand) assert.equal(v.playable.includes(c.id), c.v === 'draw2' || c.v === 'wild4', 'con castigo pendiente solo +2/+4');
+      if (v.playable.length) {
+        if (v.hand.length <= 2) act(me, 'uno');
+        assert.equal(act(me, 'play', { card: v.playable[step % v.playable.length], color: ['r', 'y', 'g', 'b'][step % 4] }), null);
+      } else {
+        const before = v.hand.length;
+        assert.equal(act(me, 'draw'), null);
+        if (v.pend) assert.equal(U.view(me.token).hand.length, before + v.pend.n, 'roba todo lo acumulado');
+        if (U.view(me.token).canPass) assert.equal(act(me, 'pass'), null);
+      }
+      const total = us.reduce((a, u) => a + U.view(u.token).hand.length, 0);
+      assert.ok(total + U.view(us[0].token).deckN <= 107);
+    }
+  }
 });

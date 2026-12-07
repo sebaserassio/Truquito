@@ -95,3 +95,14 @@
   .uhand{min-height:104px}
 }
 @media (orientation:landscape) and (max-height:540px){.home .tile .uno-ic{font-size:9px;padding:3px 4px;transform:rotate(-8deg) scale(.95)}}
+
+/* reglas de la casa, castigo pendiente */
+.rules{display:flex;flex-direction:column;gap:6px;text-align:left}
+.rules>b{font-size:13px;opacity:.8;text-align:center}
+.rule{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#ffffff14;color:#fff;border:1px solid #ffffff2a;box-shadow:none;font-weight:600;text-align:left;padding:10px 12px}
+.rule small{display:block;font-weight:400;opacity:.7;font-size:11px;margin-top:2px}
+.rule i{font-style:normal;flex:none;min-width:34px;text-align:center;border-radius:999px;padding:3px 8px;background:#0007;font-size:12px}
+.rule.on{background:#5ed17d33;border-color:#5ed17d88}.rule.on i{background:#5ed17d;color:#08210f}
+.upile{position:relative}
+.upend{position:absolute;top:-8px;right:-10px;background:#e0243a;color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 9px;font-size:16px;box-shadow:0 2px 8px #000a;animation:upendp .8s ease-in-out infinite alternate;z-index:3}
+@keyframes upendp{to{transform:scale(1.15)}}

@@ -8,6 +8,7 @@ const db = require('./db');
 const blackjack = require('./blackjack')(db);
 const roulette = require('./roulette')(db);
 const drawing = require('./drawing')(db);
+const voice = require('./voice')(db);
 const PUBLIC = path.join(__dirname, 'public');
 // Juegos como plugins: games/<nombre>.js (server) + public/js/games/<nombre>.js (cliente) + public/css/games/<nombre>.css
 // Cada modulo exporta function(db) -> { act(id,m), view(id), broadcast(), addClient(id,res), has(id), ping(), [state(query,id)], [post(kind,id,body)] }
@@ -85,7 +86,11 @@ function handWinner(r, manoTeam) {
 }
 
 // ---------- estado ----------
-const room = { bet: 0, escrow: false, players: [], hostId: null, tn: ['', ''], phase: 'lobby', target: 30, scores: [0, 0], mano: 0, hand: null, log: [], winner: null };
+const room = { bet: 0, escrow: false, players: [], hostId: null, tn: ['', ''], phase: 'lobby', target: 30, scores: [0, 0], mano: 0, hand: null, log: [], winner: null, pace: 'normal', say: [], sayN: 0 };
+// Ritmo: multiplica las esperas de los bots y el reparto (Rápido = como era antes). Lo elige el host en el lobby.
+const PACE = { fast: 1, normal: 1.7, slow: 2.6 };
+const BS = process.env.BOT_SPEED ? +process.env.BOT_SPEED : 1; // multiplicador de demoras (tests)
+const bs = () => BS * (PACE[room.pace] || 1);
 const clients = new Map(); // id -> Set(res)
 let dealTimer = null;
 
@@ -95,6 +100,7 @@ const next = (seat) => (seat + 1) % n();
 const nameOf = (seat) => room.players[seat].name;
 const teamName = (t) => room.tn[t] || room.players.filter((p) => p.team === t).map((p) => p.name).join(' y ') || `Equipo ${t + 1}`;
 const log = (t) => { room.log.push(t); if (room.log.length > 40) room.log.shift(); };
+const say = (seat, t) => { room.say.push({ n: ++room.sayN, s: seat, t }); if (room.say.length > 6) room.say.shift(); }; // frases para la voz del cliente
 
 function startGame() {
   room.phase = 'playing';
@@ -163,7 +169,7 @@ function endHand(winTeam, pts, why) {
       room.mano = next(room.mano);
       deal();
       broadcast();
-    }, 3500 * (process.env.BOT_SPEED ? +process.env.BOT_SPEED : 1));
+    }, 3500 * (1 + (bs() / BS - 1) / 2) * BS); // el reparto espera la mitad de lo que se estira el ritmo
   }
 }
 
@@ -265,26 +271,29 @@ function act(seat, m) {
     }
     case 'mazo': {
       const pts = HAND_PTS[t.level];
+      say(seat, 'Me voy al mazo');
       endHand(1 - me, pts, `${nm} se fue al mazo.`);
       return null;
     }
     case 'envido': case 'real': case 'falta':
       e.calls.push(a);
       e.pending = { by: seat };
-      log(`${nm}: ¡${LABEL[a]}!`);
+      log(`${nm}: ¡${LABEL[a]}!`); say(seat, `¡${LABEL[a]}!`);
       return null;
     case 'truco': case 'retruco': case 'valecuatro': {
       const level = TR.indexOf(a);
       if (t.pending) { t.level = t.pending.level; t.owner = team(t.pending.by); }
       t.pending = { by: seat, level };
-      log(`${nm}: ¡${LABEL[a]}!`);
+      log(`${nm}: ¡${LABEL[a]}!`); say(seat, `¡${LABEL[a]}!`);
       return null;
     }
     case 'quiero':
+      say(seat, '¡Quiero!');
       if (e.pending) { log(`${nm}: Quiero`); resolveEnvido(true); }
       else { t.level = t.pending.level; t.owner = team(t.pending.by); t.pending = null; log(`${nm}: Quiero (${LABEL[TR[t.level]]})`); }
       return null;
     case 'noquiero':
+      say(seat, 'No quiero');
       if (e.pending) { log(`${nm}: No quiero`); resolveEnvido(false); }
       else { const L = t.pending.level; log(`${nm}: No quiero`); endHand(team(t.pending.by), HAND_PTS[L - 1]); }
       return null;
@@ -295,7 +304,6 @@ function act(seat, m) {
 
 // ---------- IA (bots) ----------
 const BOTN = ['🤖 Messi', '🤖 Dibu', '🤖 Diego', '🤖 Riquelme', '🤖 Tevez', '🤖 Kun'];
-const BS = process.env.BOT_SPEED ? +process.env.BOT_SPEED : 1; // multiplicador de demoras (tests)
 let botTimer = null;
 let botWait = { key: '', t: 0 };
 
@@ -348,7 +356,7 @@ function botDecide(seat, o) {
 function scheduleBots() {
   if (botTimer || room.phase !== 'playing' || !room.hand || room.hand.over) return;
   if (!room.players.some((p) => p.bot)) return;
-  botTimer = setTimeout(() => { botTimer = null; botMove(); }, 700 * BS);
+  botTimer = setTimeout(() => { botTimer = null; botMove(); }, 700 * bs());
 }
 function botMove() {
   const h = room.hand;
@@ -361,7 +369,7 @@ function botMove() {
     const o = options(p.seat);
     if (!o.length) continue;
     const humanMate = room.players.some((x) => !x.bot && x.team === p.team);
-    const need = !o.includes('play') && humanMate ? 6000 * BS : 1500 * BS;
+    const need = !o.includes('play') && humanMate ? 6000 * bs() : 1500 * bs();
     if (Date.now() - botWait.t < need) { botTimer = setTimeout(() => { botTimer = null; botMove(); }, 400 * BS); return; }
     let m = botDecide(p.seat, o);
     if (!o.includes(m.a)) m = o.includes('play') ? { a: 'play', card: h.hands[p.seat][0].id } : { a: 'noquiero' };
@@ -395,7 +403,7 @@ function view(id) {
     hand: h && seat >= 0 ? h.hands[seat] : [],
     tricks: h ? h.tricks : [], cur: h ? h.cur : [],
     trucoLevel: h ? h.truco.level : 0,
-    banner, opts: options(seat), log: room.log.slice(-12),
+    banner, opts: options(seat), log: room.log.slice(-12), say: room.say, pace: room.pace,
     teamNames: [teamName(0), teamName(1)], tn: room.tn,
   };
 }
@@ -517,6 +525,10 @@ const server = http.createServer(async (req, res) => {
       if (!isHost || room.phase !== 'lobby') err = 'Solo el host en el lobby';
       else if (!Number.isFinite(b) || b < 0 || b > 100000) err = 'Apuesta inválida';
       else room.bet = b;
+    } else if (m.a === 'pace') {
+      if (!isHost || room.phase !== 'lobby') err = 'Solo el host en el lobby';
+      else if (!PACE[m.value]) err = 'Ritmo inválido';
+      else room.pace = m.value;
     } else if (m.a === 'team') {
       if (room.phase !== 'lobby') err = 'Partida en curso';
       else p.team = 1 - p.team;
@@ -594,6 +606,13 @@ const server = http.createServer(async (req, res) => {
     const m = await readBody(req);
     const err = u.pathname === '/dr/act' ? drawing.act(m.id, m) : drawing.stroke(m.id, m);
     if (u.pathname === '/dr/act') drawing.broadcast();
+    return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
+  }
+  // ----- chat de voz (solo señalización WebRTC; el audio va de celular a celular) -----
+  if (req.method === 'GET' && u.pathname === '/voice/poll') return json(res, 200, voice.poll(u.searchParams.get('id') || ''));
+  if (req.method === 'POST' && u.pathname === '/voice/act') {
+    const m = await readBody(req);
+    const err = voice.act(m.id, m);
     return err ? json(res, 400, { error: err }) : json(res, 200, { ok: true });
   }
   // ----- juegos plugin: /g/<nombre>/{events,state,act,post/<tipo>} -----

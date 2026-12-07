@@ -15,7 +15,7 @@
   const uback = (cls = '') => `<div class="ucard back ${cls}"><span class="ov"><b>UNO</b></span></div>`;
 
   window.enterUno = function () {
-    U = null; seen = new Set(); topId = ''; picking = null; prevMine = false; prevUno = ''; joinTried = false;
+    U = null; seen = new Set(); topId = ''; picking = null; prevMine = false; prevUno = ''; joinTried = false; Voice.reset('uno');
     screen = 'uno'; render();
     openStream('uno', '/g/uno/events?id=' + id, apply);
     clearInterval(timer); timer = setInterval(tick, 250);
@@ -26,6 +26,7 @@
     const prev = U; U = d;
     deadline = d.left != null ? performance.now() + d.left : 0;
     if (!d.joined && d.phase === 'lobby' && !joinTried) { joinTried = true; api('/g/uno/act', { a: 'join' }); }
+    Voice.feed('uno', d.say);
     if (prev) {
       if (d.top && d.top.id !== (prev.top && prev.top.id)) Snd.card();
       else if (d.hand.length > prev.hand.length) Snd.card();
@@ -52,7 +53,7 @@
   window.unoTap = function (cid) {
     if (!U || U.phase !== 'playing') return;
     if (U.turn !== U.you) { Snd.click(); return toast('Todavía no es tu turno'); }
-    if (!U.playable.includes(cid)) { Snd.click(); const c = U.hand.find((x) => x.id === cid); return toast(c && c.v === 'wild4' ? 'El +4 solo se juega si no tenés cartas del color actual' : U.drawn ? 'Solo podés jugar la carta que robaste, o pasar' : 'Esa carta no se puede jugar'); }
+    if (!U.playable.includes(cid)) { Snd.click(); const c = U.hand.find((x) => x.id === cid); return toast(U.pend ? `Hay +${U.pend.n} pendiente: respondé con un +2/+4 permitido o robá ${U.pend.n}` : c && c.v === 'wild4' ? 'El +4 solo se juega si no tenés cartas del color actual' : U.drawn ? 'Solo podés jugar la carta que robaste, o pasar' : 'Esa carta no se puede jugar'); }
     const c = U.hand.find((x) => x.id === cid);
     if (c.c === 'w') { picking = cid; Snd.click(); return render(); }
     Snd.card(); call('play', { card: cid });
@@ -76,13 +77,24 @@
         const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(U.bet)) bets.push(U.bet);
         b = `<select onchange="unoSet('bots',+this.value)">${Array.from({ length: slots + 1 }, (_, k) => `<option value="${k}" ${k === U.bots ? 'selected' : ''}>${k ? k + ' bot' + (k > 1 ? 's' : '') + ' 🤖' : 'Sin bots'}</option>`).join('')}</select>
           <select onchange="unoSet('bet',+this.value)">${bets.map((x) => `<option value="${x}" ${x === U.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u` : 'Sin apuesta'}</option>`).join('')}</select>
+          <select onchange="unoSet('pace',this.value)" title="Ritmo de los bots">${PACES.map(([k, t]) => `<option value="${k}" ${k === U.pace ? 'selected' : ''}>Ritmo: ${t}</option>`).join('')}</select>
+          <div class="rules"><b>Reglas de la casa</b>${RULES.map(([k, t, d]) => `<button class="rule ${U.rules[k] ? 'on' : ''}" onclick="unoRule('${k}',${!U.rules[k]})"><span>${t}<small>${d}</small></span><i>${U.rules[k] ? 'Sí' : 'No'}</i></button>`).join('')}</div>
           <button onclick="call_uno('start')" ${U.players.length + U.bots >= 2 ? '' : 'disabled'}>${U.players.length + U.bots >= 2 ? 'Empezar' : 'Sumá un jugador o un bot'}</button>`;
-      } else b = `<div class="box idle">${U.bet ? `Apuesta: 🪙 ${fmt(U.bet)} c/u<br>` : ''}Esperando que el host empiece…</div>`;
+      } else b = `<div class="box idle">${U.bet ? `Apuesta: 🪙 ${fmt(U.bet)} c/u<br>` : ''}Reglas de la casa: ${rulesTxt()}<br>Ritmo: ${PACES.find((x) => x[0] === U.pace)[1]}<br>Esperando que el host empiece…</div>`;
       b += `<button class="sec" onclick="unoLeave()">Salir</button>`;
     }
     app.innerHTML = hdr(U.balance) + `<div class="lobby"><h1 class="ttl"><span class="uno-logo">UNO</span></h1><div class="lsplit"><div class="la">${a}</div><div class="lb">${b}</div></div></div>`;
   }
-  window.unoSet = (a, v) => call(a, a === 'bots' ? { n: v } : { amount: v });
+  const RULES = [
+    ['s2', 'Apilar +2', 'Se responde un +2 con otro +2 y el castigo se suma'],
+    ['s4', 'Apilar +4', 'Se responde un +4 con otro +4'],
+    ['cross', 'Cruzar +2 y +4', 'Un +4 sobre un +2, y un +2 sobre un +4'],
+    ['any4', '+4 libre', 'Jugar el +4 aunque tengas cartas del color actual'],
+  ];
+  const PACES = [['fast', 'Rápido'], ['normal', 'Normal'], ['slow', 'Animado']];
+  const rulesTxt = () => { const on = RULES.filter((r) => U.rules[r[0]]).map((r) => r[1]); return on.length ? on.join(' · ') : 'oficiales'; };
+  window.unoRule = (k, v) => call('rules', { key: k, value: v });
+  window.unoSet = (a, v) => call(a, a === 'bots' ? { n: v } : a === 'pace' ? { value: v } : { amount: v });
   window.call_uno = (a) => call(a);
 
   function game(app) {
@@ -101,10 +113,10 @@
     const table = `<div class="felt utable" style="--cc:var(--u-${U.color})">
       <div class="upile"><button class="udeck" onclick="unoDraw()" ${U.canDraw ? '' : 'disabled'} title="Robar">${uback()}<span class="dn">${U.deckN}</span></button><small>Mazo</small></div>
       <div class="udir ${U.dir > 0 ? 'cw' : 'ccw'}" title="Sentido">↻</div>
-      <div class="upile">${t ? ucard(t, 'top ' + (newTop ? 'land' : '')) : ''}<small class="ucol"><i style="background:var(--u-${U.color})"></i>${CN[U.color]}</small></div></div>`;
-    const status = U.phase === 'over' ? 'Fin de la partida' : myTurn ? (U.canPass ? '👉 Jugá la carta que robaste o pasá' : '👉 Tu turno') : `Juega ${esc(cur ? cur.name : '')}`;
+      <div class="upile">${t ? ucard(t, 'top ' + (newTop ? 'land' : '')) : ''}${U.pend ? `<b class="upend">+${U.pend.n}</b>` : ''}<small class="ucol"><i style="background:var(--u-${U.color})"></i>${CN[U.color]}</small></div></div>`;
+    const status = U.phase === 'over' ? 'Fin de la partida' : myTurn ? (U.pend ? `⚠️ +${U.pend.n}: respondé con un +2/+4 o robá ${U.pend.n}` : U.canPass ? '👉 Jugá la carta que robaste o pasá' : '👉 Tu turno') : U.pend ? `+${U.pend.n} para ${esc(cur ? cur.name : '')}: puede responder` : `Juega ${esc(cur ? cur.name : '')}`;
     const dock = `<div class="dock udock">
-      <div class="ubtns">${U.canUno ? `<button class="ok" onclick="unoUno()">¡UNO!</button>` : ''}${U.catchName ? `<button class="no" onclick="unoCatch()">🎯 Cazar a ${esc(U.catchName)}</button>` : ''}${U.canPass ? `<button class="sec" onclick="unoPass()">Pasar</button>` : ''}${U.canDraw ? `<button onclick="unoDraw()">Robar carta</button>` : ''}</div>
+      <div class="ubtns">${U.canUno ? `<button class="ok" onclick="unoUno()">¡UNO!</button>` : ''}${U.catchName ? `<button class="no" onclick="unoCatch()">🎯 Cazar a ${esc(U.catchName)}</button>` : ''}${U.canPass ? `<button class="sec" onclick="unoPass()">Pasar</button>` : ''}${U.canDraw ? `<button class="${U.pend ? 'no' : ''}" onclick="unoDraw()">${U.pend ? `Robar ${U.pend.n}` : 'Robar carta'}</button>` : ''}</div>
       <div class="uhand">${U.hand.map((c) => { const ok = U.playable.includes(c.id); const isNew = !seen.has(c.id); seen.add(c.id); return ucard(c, `${myTurn ? (ok ? 'ok' : 'dim') : ''} ${isNew ? 'pop' : ''}`).replace('<div class="ucard', `<div onclick="unoTap('${c.id}')" class="ucard`); }).join('') || '<small class="idle">Sin cartas</small>'}</div></div>`;
     let over = '';
     if (U.phase === 'over' && U.final) {
@@ -116,7 +128,7 @@
     const pick = picking ? `<div class="upick"><div class="serif">Elegí el color</div><div class="ucols">${['r', 'y', 'g', 'b'].map((c) => `<button class="ucolb c-${c}" onclick="unoColor('${c}')">${CN[c]}</button>`).join('')}</div><button class="sec sm" onclick="unoCancelPick()">Cancelar</button></div>` : '';
     app.innerHTML = hdr(U.balance) + `<div class="split uno"><div class="sa"><div class="uopps">${oppHtml}</div>${table}
       <div class="status"><div id="unost">${status}</div><div class="bar"><i id="unobar"></i></div></div></div>
-      <div class="sb">${over}${U.log.length ? `<div class="log">${U.log.map(esc).join('<br>')}</div>` : ''}${dock}</div>${pick}</div>`;
+      <div class="sb">${over}${RULES.some((r) => U.rules[r[0]]) ? `<div class="idle" style="font-size:12px;text-align:center">Reglas de la casa: ${rulesTxt()}</div>` : ''}${U.log.length ? `<div class="log">${U.log.map(esc).join('<br>')}</div>` : ''}${dock}</div>${pick}</div>`;
     const h = document.querySelector('.uhand'); if (h) h.scrollLeft = scroll;
   }
   window.unoCancelPick = function () { picking = null; render(); };
@@ -145,7 +157,17 @@
           ['Reversa ⇄', 'Cambia el sentido de juego (con 2 jugadores funciona como Salto)'],
           ['+2', 'El siguiente roba 2 cartas y pierde el turno'],
           ['Comodín ★', 'Lo jugás sobre cualquier carta y elegís el color'],
-          ['Comodín +4', 'Elegís el color y el siguiente roba 4 y pierde el turno. Solo se puede jugar si NO tenés ninguna carta del color actual']] },
+          ['Comodín +4', 'Elegís el color y el siguiente roba 4 y pierde el turno. Solo se puede jugar si NO tenés ninguna carta del color actual (salvo que el host active "+4 libre")']] },
+        { h: 'Reglas de la casa (las elige el host en el lobby)', p: [
+          'Por defecto se juega con las reglas oficiales. Antes de empezar, el host puede activar cualquiera de estas variantes y todos las ven en el lobby y durante la partida:'], tbl: [
+          ['Apilar +2', 'Un +2 se responde con otro +2: el castigo se suma (2, 4, 6…) y lo roba el primero que no pueda o no quiera responder'],
+          ['Apilar +4', 'Un +4 se responde con otro +4 (aunque tengas cartas del color actual)'],
+          ['Cruzar +2 y +4', 'Un +4 se puede poner sobre un +2, y un +2 sobre un +4; los castigos se suman'],
+          ['+4 libre', 'El Comodín +4 se puede jugar siempre, aunque tengas cartas del color actual'],
+          ['Ritmo', 'Rápido, Normal o Animado: cuánto esperan los bots y cuánto se resalta el efecto de una carta especial']] },
+        { h: 'Castigo acumulado', p: [
+          'Con "Apilar" activado, cuando te tiran un +2/+4 y tenés una carta para responder, el castigo queda pendiente: solo podés jugar una carta que lo sume o tocar "Robar N" para levantar todo y perder el turno. Si no tenés cómo responder, robás de una y perdés el turno como siempre.',
+          'Podés responder con cualquier color (la carta elegida fija el color de ahí en más). Si se acaba el tiempo, robás todo el castigo.'] },
         { h: 'Cantar UNO', p: [
           'Cuando te queda una sola carta tenés que cantar ¡UNO!. Podés apretar el botón cuando te quedan 2 cartas (antes de jugar la penúltima) o justo después de jugarla.',
           'Si otro jugador te caza antes de que juegue el siguiente (botón 🎯 Cazar) y no cantaste, robás 2 cartas. Hay una espera de un instante para que alcances a cantar.',
@@ -153,7 +175,7 @@
         { h: 'Fin de la partida y apuesta', p: [
           'Gana quien se queda sin cartas (también si lo hace con una carta de acción: su efecto ya no se aplica). Al final se muestran las cartas y puntos que le quedaron a cada uno, solo para ver; no hay puntaje acumulado.',
           'El host puede fijar una apuesta por jugador. Se descuenta al empezar. El pozo es la apuesta por la cantidad total de jugadores (los bots ponen la parte de la casa) y se lo lleva el ganador; si gana un bot, se queda la casa. Si el host cancela antes de terminar, se devuelven las apuestas.'] },
-        { h: 'Tiempos', p: ['Tenés 30 segundos por turno. Si se acaba el tiempo robás una carta y perdés el turno. Tras 3 turnos seguidos sin jugar, un bot juega por vos hasta que termine la partida.'] },
+        { h: 'Tiempos', p: ['Tenés 30 segundos por turno. Si se acaba el tiempo robás una carta (o el castigo pendiente) y perdés el turno. Tras 3 turnos seguidos sin jugar, un bot juega por vos hasta que termine la partida.'] },
         { h: 'Se puede', ok: [
           'Robar una carta aunque tengas una jugable.',
           'Jugar la carta que acabás de robar si coincide.',
@@ -163,8 +185,9 @@
           'Terminar la partida con cualquier carta, incluso un Comodín +4 o un +2.'] },
         { h: 'No se puede', no: [
           'Jugar fuera de tu turno ni más de una carta por turno.',
-          'Jugar un Comodín +4 si tenés alguna carta del color actual.',
-          'Acumular +2 o +4 sobre otro +2 o +4: el castigo se roba y se pierde el turno.',
+          'Jugar un Comodín +4 si tenés alguna carta del color actual (salvo con "+4 libre").',
+          'Acumular +2 o +4 sobre otro +2 o +4, salvo que el host haya activado Apilar/Cruzar: por defecto el castigo se roba y se pierde el turno.',
+          'Responder a un castigo pendiente con una carta que no sea +2/+4 permitido.',
           'Robar dos veces en el mismo turno ni jugar otra carta que no sea la que robaste.',
           'Desafiar un Comodín +4: esa regla no existe en esta versión.',
           'Cantar UNO con 3 o más cartas.',

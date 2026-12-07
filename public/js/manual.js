@@ -18,7 +18,7 @@ const MANUAL = {
         'Apostar hasta el saldo que tengas.',
         'Entrar con tu usuario desde otro celular.',
         'Pedirle al admin que te cargue saldo si te quedás sin fichas.',
-        'Silenciar el sonido con el botón 🔊 (se acuerda de tu elección).',
+        'Subir, bajar o silenciar por separado el volumen general, los efectos y las voces con el botón 🔊 (se acuerda de tu elección).',
         'Abrir este manual (📖) en cualquier momento, incluso en plena partida.'] },
       { h: 'No se puede', no: [
         'Apostar más de lo que tenés: el saldo nunca queda negativo.',
@@ -56,6 +56,9 @@ const MANUAL = {
         'Si te cantan Truco (solo el primer canto, no Retruco ni Vale cuatro) y todavía no se jugó la primera baza, podés responder cantando Envido antes de contestar el truco. Una vez aceptado el truco ya no se puede cantar envido.'] },
       { h: 'Irse al mazo', p: ['En tu turno podés irte al mazo: abandonás la mano y el equipo rival suma los puntos que estaban en juego (1 si no hubo truco; 2, 3 o 4 según el truco aceptado).'] },
       { h: 'Puntaje y fin de la partida', p: ['Los puntos se acumulan corridos (sin "malas" ni "buenas"). Gana el primer equipo que llega a 15 o 30. Si pasa del límite también gana.'] },
+      { h: 'Ritmo y voces', p: [
+        'El host elige el ritmo en el lobby: Rápido (esperas cortas), Normal o Animado (los bots piensan más y el reparto de la mano siguiente tarda un poco más), para que la partida no pase volando.',
+        'Cada canto se dice en voz alta (¡Truco!, ¡Quiero!, Me voy al mazo…) con la voz de tu celular. Podés bajarla o apagarla sin tocar los efectos desde el botón 🔊.'] },
       { h: 'Apuestas en el truco', p: [
         'El host puede fijar una apuesta por jugador en el lobby. Se descuenta al empezar. Cada humano del equipo ganador cobra el doble de lo que puso.',
         'Contra bots se gana o se pierde 1 vez la apuesta (los bots son "la casa" y no tienen saldo).',

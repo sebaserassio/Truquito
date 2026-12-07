@@ -7,6 +7,9 @@ const CNAME = { r: 'rojo', y: 'amarillo', g: 'verde', b: 'azul' };
 const turnMs = () => +process.env.UNO_TURN_MS || 30000; // se leen al usarlos (los tests los cambian)
 const botMs = () => +process.env.UNO_BOT_MS || 1100;
 const MAX_PLAYERS = 10, HAND = 7, MAX_BET = 100000, MISS_LIMIT = 3;
+// Ritmo: multiplica las esperas de los bots (Rápido = como antes). Lo elige el host en el lobby.
+const PACE = { fast: 1, normal: 1.7, slow: 2.6 };
+const RULE_KEYS = ['s2', 's4', 'cross', 'any4']; // reglas de la casa; todas apagadas = reglas oficiales
 const BOT_NAMES = ['🤖 Sofi', '🤖 Tomi', '🤖 Lucho', '🤖 Cami', '🤖 Nico', '🤖 Vale', '🤖 Fede', '🤖 Male', '🤖 Joaco'];
 
 let uid = 0;
@@ -23,10 +26,20 @@ function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+// ¿`card` sirve para responder a un castigo pendiente `pend` ({n, kind})? Según las reglas de la casa:
+// s2 = +2 sobre +2, s4 = +4 sobre +4, cross = +4 sobre +2 y +2 sobre +4.
+function canStack(card, pend, rules = {}) {
+  if (!pend) return false;
+  if (card.v === 'draw2') return pend.kind === 'draw2' ? !!rules.s2 : !!rules.cross;
+  if (card.v === 'wild4') return pend.kind === 'wild4' ? !!rules.s4 : !!rules.cross;
+  return false;
+}
 // ¿se puede jugar `card` sobre `top` con el color vigente `color`? (`hand` es toda la mano del jugador)
-// El Comodín +4 solo es legal si no tenés ninguna carta del color vigente.
-function playable(card, hand, top, color) {
-  if (card.c === 'w') return card.v === 'wild' || !hand.some((h) => h.c === color);
+// Con un castigo pendiente solo valen las cartas que lo apilan. Si no, el Comodín +4 solo es legal si no tenés
+// ninguna carta del color vigente (salvo la regla de la casa any4).
+function playable(card, hand, top, color, rules = {}, pend = null) {
+  if (pend) return canStack(card, pend, rules);
+  if (card.c === 'w') return card.v === 'wild' || !!rules.any4 || !hand.some((h) => h.c === color);
   return card.c === color || card.v === top.v;
 }
 const cardPoints = (c) => (c.c === 'w' ? 50 : /^\d$/.test(c.v) ? +c.v : 20);
@@ -36,6 +49,7 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
     phase: 'lobby', hostId: null, bet: 0, bots: 0, escrow: false, pot: 0,
     players: [], deck: [], discard: [], dir: 1, turn: 0, color: 'r', drawn: null,
     endsAt: 0, log: [], catchable: null, final: null,
+    rules: { s2: false, s4: false, cross: false, any4: false }, pace: 'normal', pend: null, say: [], sayN: 0,
   };
   const clients = new Map();
   let turnTimer = null, botTimer = null, catchTimer = null;
@@ -46,6 +60,9 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
   const n = () => T.players.length;
   const idx = (from, steps) => (((from + T.dir * steps) % n()) + n()) % n();
   const log = (t) => { T.log.push(t); if (T.log.length > 30) T.log.shift(); };
+  const say = (seat, t) => { T.say.push({ n: ++T.sayN, s: seat, t }); if (T.say.length > 6) T.say.shift(); }; // frases para la voz del cliente
+  const mult = () => PACE[T.pace] || 1;
+  const can = (c, hand) => playable(c, hand, top(), T.color, T.rules, T.pend);
   const humans = () => T.players.filter((p) => !p.bot);
   const clearTimers = () => { clearTimeout(turnTimer); clearTimeout(botTimer); clearTimeout(catchTimer); turnTimer = botTimer = catchTimer = null; };
 
@@ -75,24 +92,31 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
     for (let k = 0; k < HAND; k++) for (const p of T.players) p.hand.push(T.deck.pop());
     let first = T.deck.pop(); // la primera carta del descarte es siempre un número
     while (first.c === 'w' || !/^\d$/.test(first.v)) { T.deck.unshift(first); first = T.deck.pop(); }
-    T.discard = [first]; T.color = first.c; T.dir = 1; T.drawn = null; T.catchable = null; T.final = null; T.log = [];
+    T.discard = [first]; T.color = first.c; T.dir = 1; T.drawn = null; T.catchable = null; T.final = null; T.log = []; T.pend = null; T.say = [];
     T.turn = crypto.randomInt(T.players.length);
     T.phase = 'playing';
     log(`🃏 Empieza ${T.players[T.turn].name}`);
     armTurn();
   }
-  function armTurn() {
+  function armTurn(extra = 0) { // extra: pausa para que se vea el efecto de una carta especial
     clearTimeout(turnTimer); clearTimeout(botTimer);
     if (T.phase !== 'playing') return;
     T.endsAt = Date.now() + turnMs();
     const p = T.players[T.turn];
-    if (p.bot || p.auto) botTimer = setTimeout(() => { botStep(); }, botMs() + crypto.randomInt(400)).unref();
+    if (p.bot || p.auto) botTimer = setTimeout(() => { botStep(); }, (botMs() + crypto.randomInt(400) + extra) * mult()).unref();
     else turnTimer = setTimeout(onTimeout, turnMs()).unref();
   }
-  function advance(skip) {
+  function advance(skip, extra = 0) {
     T.drawn = null;
     T.turn = idx(T.turn, skip ? 2 : 1);
-    armTurn();
+    armTurn(extra);
+  }
+  function doTake(i) { // el jugador no responde al castigo pendiente: roba todo y pierde el turno
+    const p = T.players[i], k = T.pend.n;
+    T.pend = null; T.catchable = null;
+    give(i, k);
+    log(`➕ ${p.name} roba ${k} y pierde el turno`);
+    advance(false);
   }
   function onTimeout() {
     if (T.phase !== 'playing') return;
@@ -100,7 +124,8 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
     if (p.bot || p.auto) return;
     log(`⏰ ${p.name} tardó mucho`);
     T.catchable = null;
-    if (T.drawn === null) give(T.turn, 1);
+    if (T.pend) { const k = T.pend.n; T.pend = null; give(T.turn, k); log(`➕ ${p.name} roba ${k}`); }
+    else if (T.drawn === null) give(T.turn, 1);
     p.misses = (p.misses || 0) + 1;
     if (p.misses >= MISS_LIMIT) { p.auto = true; log(`🤖 ${p.name} sigue en automático`); }
     advance(false);
@@ -117,12 +142,19 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
     if (p.hand.length === 0) return win(p);
     let skip = false;
     const nxt = idx(i, 1);
-    if (card.v === 'skip') { skip = true; log(`⛔ ${T.players[nxt].name} pierde el turno`); }
-    else if (card.v === 'rev') { T.dir *= -1; log('🔄 Cambia el sentido'); if (n() === 2) skip = true; }
-    else if (card.v === 'draw2') { give(nxt, 2); skip = true; log(`➕ ${T.players[nxt].name} roba 2 y pierde el turno`); }
-    else if (card.v === 'wild4') { give(nxt, 4); skip = true; log(`➕ ${T.players[nxt].name} roba 4 y pierde el turno`); }
+    const CS = CNAME[T.color];
+    if (card.v === 'skip') { skip = true; log(`⛔ ${T.players[nxt].name} pierde el turno`); say(i, '¡Salto!'); }
+    else if (card.v === 'rev') { T.dir *= -1; log('🔄 Cambia el sentido'); if (n() === 2) skip = true; say(i, '¡Reversa!'); }
+    else if (card.v === 'draw2' || card.v === 'wild4') {
+      const total = (T.pend ? T.pend.n : 0) + (card.v === 'draw2' ? 2 : 4), nm2 = T.players[nxt].name;
+      say(i, card.v === 'draw2' ? '¡Más dos!' : `¡Más cuatro! ${CS}`);
+      if (T.players[nxt].hand.some((c) => canStack(c, { n: total, kind: card.v }, T.rules))) { // puede responder: queda pendiente
+        T.pend = { n: total, kind: card.v };
+        log(`➕ ${nm2} debe robar ${total}: puede responder con otro +2/+4`);
+      } else { T.pend = null; give(nxt, total); skip = true; log(`➕ ${nm2} roba ${total} y pierde el turno`); }
+    } else if (card.v === 'wild') say(i, `Comodín, ${CS}`);
     if (p.hand.length === 1) { if (!p.uno) T.catchable = { idx: i, at: Date.now() }; } else p.uno = false;
-    advance(skip);
+    advance(skip, card.c === 'w' || !/^\d$/.test(card.v) ? 900 : 0);
   }
   function doDraw(i) {
     const p = T.players[i];
@@ -131,12 +163,13 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
     if (!c) { log('No quedan cartas para robar'); advance(false); return; }
     p.hand.push(c); p.uno = false;
     log(`${p.name} roba una carta`);
-    if (playable(c, p.hand, top(), T.color)) { T.drawn = c.id; armTurn(); } // puede jugarla o pasar
+    if (can(c, p.hand)) { T.drawn = c.id; armTurn(); } // puede jugarla o pasar
     else advance(false);
   }
   function win(p) {
     clearTimers();
-    T.phase = 'over'; T.endsAt = 0; T.drawn = null; T.catchable = null;
+    T.phase = 'over'; T.endsAt = 0; T.drawn = null; T.catchable = null; T.pend = null;
+    say(T.players.indexOf(p), `¡Ganó ${p.name.replace(/^\S*🤖\s*/u, '')}!`);
     let paid = 0;
     if (T.escrow) { T.escrow = false; if (!p.bot) { paid = T.pot; db.credit(user(p.id), paid, 'Uno: premio'); } }
     T.final = {
@@ -148,7 +181,7 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
   function reset() {
     clearTimers();
     if (T.escrow) { for (const p of humans()) db.credit(user(p.id), T.bet, 'Uno: apuesta devuelta'); T.escrow = false; }
-    T.phase = 'lobby'; T.final = null; T.endsAt = 0; T.catchable = null; T.log = [];
+    T.phase = 'lobby'; T.final = null; T.endsAt = 0; T.catchable = null; T.log = []; T.pend = null; T.say = [];
     T.players = humans(); for (const p of T.players) { p.hand = []; p.uno = false; }
   }
 
@@ -184,6 +217,14 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
         if (!Number.isFinite(k) || k < 0 || k > MAX_PLAYERS - T.players.length) return 'Cantidad de bots inválida';
         T.bots = k; return null;
       }
+      case 'rules':
+        if (!isHost || T.phase !== 'lobby') return 'Solo el host en el lobby';
+        if (!RULE_KEYS.includes(m.key)) return 'Regla inválida';
+        T.rules[m.key] = !!m.value; return null;
+      case 'pace':
+        if (!isHost || T.phase !== 'lobby') return 'Solo el host en el lobby';
+        if (!PACE[m.value]) return 'Ritmo inválido';
+        T.pace = m.value; return null;
       case 'start': {
         if (!isHost || T.phase !== 'lobby') return 'Solo el host en el lobby';
         if (T.players.length + T.bots < 2) return 'Se necesitan al menos 2 jugadores (podés sumar bots)';
@@ -204,13 +245,14 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
         const card = me.hand.find((c) => c.id === m.card);
         if (!card) return 'Carta inválida';
         if (T.drawn !== null && T.drawn !== card.id) return 'Solo podés jugar la carta que robaste, o pasar';
-        if (!playable(card, me.hand, top(), T.color)) return card.v === 'wild4' ? 'El +4 solo se juega si no tenés cartas del color actual' : 'Esa carta no se puede jugar ahora';
+        if (!can(card, me.hand)) return T.pend ? `Hay +${T.pend.n} pendiente: respondé con una carta que lo sume o robá ${T.pend.n}` : card.v === 'wild4' ? 'El +4 solo se juega si no tenés cartas del color actual' : 'Esa carta no se puede jugar ahora';
         let color = null;
         if (card.c === 'w') { if (!COLORS.includes(m.color)) return 'Elegí un color'; color = m.color; }
         me.misses = 0; doPlay(i, card, color); return null;
       }
       case 'draw':
         if (!myTurn) return 'No es tu turno';
+        if (T.pend) { me.misses = 0; doTake(i); return null; }
         if (T.drawn !== null) return 'Ya robaste: jugá esa carta o pasá';
         me.misses = 0; doDraw(i); return null;
       case 'pass':
@@ -219,7 +261,7 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
         me.misses = 0; advance(false); return null;
       case 'uno':
         if (me.hand.length > 2) return 'Solo se canta con 2 cartas o menos';
-        if (!me.uno) { me.uno = true; log(`📣 ${me.name}: ¡UNO!`); }
+        if (!me.uno) { me.uno = true; log(`📣 ${me.name}: ¡UNO!`); say(i, '¡UNO!'); }
         if (T.catchable && T.catchable.idx === i) T.catchable = null;
         return null;
       case 'catch': {
@@ -230,7 +272,7 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
         const t = T.players[c.idx];
         T.catchable = null;
         if (t.hand.length !== 1 || t.uno) return 'Ya cantó UNO';
-        give(c.idx, 2); log(`🎯 ${me.name} cazó a ${t.name}: roba 2`);
+        give(c.idx, 2); log(`🎯 ${me.name} cazó a ${t.name}: roba 2`); say(i, '¡Cazado!');
         return null;
       }
     }
@@ -241,7 +283,7 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
   function botPick(p) {
     const nextHand = T.players[idx(T.turn, 1)].hand.length;
     const count = {}; for (const c of p.hand) if (c.c !== 'w') count[c.c] = (count[c.c] || 0) + 1;
-    const opts = p.hand.filter((c) => (T.drawn === null || c.id === T.drawn) && playable(c, p.hand, top(), T.color));
+    const opts = p.hand.filter((c) => (T.drawn === null || c.id === T.drawn) && can(c, p.hand));
     if (!opts.length) return null;
     const score = (c) => {
       if (c.c === 'w') return c.v === 'wild4' ? (nextHand <= 2 ? 4 : -6) : -5;
@@ -263,9 +305,10 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
     if (!(p.bot || p.auto)) return;
     const card = botPick(p);
     if (card) {
-      if (p.hand.length === 2 && Math.random() < 0.9) { p.uno = true; log(`📣 ${p.name}: ¡UNO!`); }
+      if (p.hand.length === 2 && Math.random() < 0.9) { p.uno = true; log(`📣 ${p.name}: ¡UNO!`); say(i, '¡UNO!'); }
       doPlay(i, card, card.c === 'w' ? botColor(p, card) : null);
-    } else if (T.drawn === null) doDraw(i);
+    } else if (T.pend) doTake(i);
+    else if (T.drawn === null) doDraw(i);
     else advance(false);
     broadcast();
   }
@@ -277,7 +320,7 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
       if (T.phase !== 'playing' || T.catchable !== c) return;
       const hunter = T.players.find((q, k) => q.bot && k !== c.idx);
       const t = T.players[c.idx];
-      if (hunter && Math.random() < 0.6 && t.hand.length === 1 && !t.uno) { T.catchable = null; give(c.idx, 2); log(`🎯 ${hunter.name} cazó a ${t.name}: roba 2`); broadcast(); }
+      if (hunter && Math.random() < 0.6 && t.hand.length === 1 && !t.uno) { T.catchable = null; give(c.idx, 2); log(`🎯 ${hunter.name} cazó a ${t.name}: roba 2`); say(T.players.indexOf(hunter), '¡Cazado!'); broadcast(); }
     }, 1600 + crypto.randomInt(900)).unref();
   }
 
@@ -285,12 +328,12 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
   function view(id) {
     const u = user(id), me = P(id), i = me ? T.players.indexOf(me) : -1;
     const playing = T.phase === 'playing', myTurn = playing && i === T.turn;
-    const opts = myTurn ? me.hand.filter((c) => (T.drawn === null || c.id === T.drawn) && playable(c, me.hand, top(), T.color)).map((c) => c.id) : [];
+    const opts = myTurn ? me.hand.filter((c) => (T.drawn === null || c.id === T.drawn) && can(c, me.hand)).map((c) => c.id) : [];
     const c = T.catchable;
     const catchable = !!(playing && me && c && c.idx !== i && T.players[c.idx] && T.players[c.idx].hand.length === 1 && !T.players[c.idx].uno);
     return {
       phase: T.phase, host: id === T.hostId, joined: !!me, you: i, balance: u ? u.balance : 0,
-      bet: T.bet, bots: T.bots, pot: T.bet * (T.phase === 'lobby' ? T.players.length + T.bots : T.players.length),
+      rules: T.rules, pace: T.pace, pend: T.pend, say: T.say, bet: T.bet, bots: T.bots, pot: T.bet * (T.phase === 'lobby' ? T.players.length + T.bots : T.players.length),
       players: T.players.map((p, k) => ({ name: p.name, n: p.hand.length, bot: !!p.bot, auto: !!p.auto, uno: p.hand.length === 1 && !!p.uno, turn: playing && k === T.turn, online: p.bot ? true : !!(clients.get(p.id) && clients.get(p.id).size) })),
       turn: playing ? T.turn : -1, dir: T.dir, color: T.color, top: T.discard.length ? top() : null, deckN: T.deck.length,
       hand: me ? me.hand : [], playable: opts, canDraw: myTurn && T.drawn === null, canPass: myTurn && T.drawn !== null,
@@ -316,4 +359,5 @@ module.exports = function (db, opts = {}) { // opts.deckFn: solo para tests (maz
 };
 module.exports.buildDeck = buildDeck;
 module.exports.playable = playable;
+module.exports.PACE = PACE;
 module.exports.cardPoints = cardPoints;

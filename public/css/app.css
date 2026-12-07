@@ -29,6 +29,9 @@ h1,h2,.serif{font-family:var(--serif);letter-spacing:.03em;font-weight:700}
 .pill{display:inline-flex;align-items:center;gap:6px;background:#0007;border:1px solid #f0cf6b44;border-radius:999px;padding:6px 12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38vw}
 .pill.wal{color:var(--gold);font-weight:800;font-variant-numeric:tabular-nums}
 .tbtns{display:flex;gap:6px}
+.mute.live{border-color:#5ed17d;box-shadow:0 0 0 2px #5ed17d55;background:#0f3b22}
+.mute.micoff{border-color:#e0243a;position:relative}
+.mute.micoff::after{content:'';position:absolute;left:20%;right:20%;top:50%;height:2px;background:#e0243a;transform:rotate(-40deg);border-radius:2px}
 .mute{background:#0007;border:1px solid #f0cf6b33;color:#fff;border-radius:999px;padding:6px 10px;font-size:15px;line-height:1;box-shadow:none;min-width:36px;height:34px}
 
 /* ---- botones ---- */
@@ -232,6 +235,14 @@ input,select{background:#fff;color:#111;width:100%;margin-bottom:8px;-webkit-use
 .mbody ul{margin:0;padding-left:20px}.mbody li{margin:0 0 6px}
 ul.mok li::marker{content:'✅ '}ul.mno li::marker{content:'❌ '}
 mark{background:var(--gold);color:#201706;border-radius:3px;padding:0 2px}
+
+/* ---- sonido y voces ---- */
+#audio{position:fixed;inset:0;z-index:86;background:rgba(3,18,13,.92);backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 16px max(12px,env(safe-area-inset-left));overflow-y:auto}
+.abox{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px;margin:auto 0}
+.arow{background:#0008;border:1px solid #f0cf6b22;border-radius:12px;padding:10px 14px}
+.arow .al{display:flex;justify-content:space-between;font-size:15px}
+.arow small{display:block;opacity:.65;font-size:12px;margin-top:2px}
+.arow input[type=range]{width:100%;margin:8px 0 0;padding:0;height:28px;accent-color:#f0cf6b;background:none}
 
 /* ---- invitar amigos ---- */
 #invite{position:fixed;inset:0;z-index:85;background:rgba(3,18,13,.95);backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;padding:max(12px,env(safe-area-inset-top)) 12px 20px;overflow-y:auto;-webkit-user-select:text;user-select:text}

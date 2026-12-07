@@ -15,22 +15,33 @@ function toast(t) {
 }
 
 // ---------- sonido (WebAudio, sin archivos) ----------
+// Tres volúmenes (0 a 1) que guarda cada usuario: general (master), efectos y voces (+ chat de voz). `on` = silenciar todo.
+const VOL0 = { master: 1, sfx: 1, voice: 1, chat: 1 };
+const curve = (v) => v * v; // el oído es logarítmico: 50% del slider suena como "la mitad"
 const Snd = {
-  on: localStorage.getItem('snd') !== '0', ctx: null, nbuf: null,
+  on: localStorage.getItem('snd') !== '0', ctx: null, nbuf: null, out: null, vol: (() => { try { return { ...VOL0, ...JSON.parse(localStorage.getItem('vol') || '{}') }; } catch (e) { return { ...VOL0 }; } })(),
   init() {
-    if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } }
+    if (!this.ctx) {
+      try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+      this.master = this.ctx.createGain(); this.out = this.ctx.createGain(); // out = canal de efectos
+      this.out.connect(this.master); this.master.connect(this.ctx.destination);
+      this.apply();
+    }
     if (this.ctx.state === 'suspended') this.ctx.resume();
   },
+  apply() { if (!this.ctx) return; this.master.gain.value = this.on ? curve(this.vol.master) : 0; this.out.gain.value = curve(this.vol.sfx); },
+  setVol(k, v) { this.vol[k] = Math.max(0, Math.min(1, v)); localStorage.setItem('vol', JSON.stringify(this.vol)); this.apply(); if (typeof Chat !== 'undefined') Chat.applyVol(); },
+  get effective() { return this.on ? curve(this.vol.master) : 0; }, // para voces y chat, que no pasan por WebAudio
   tone(f, d = 0.1, type = 'sine', v = 0.08, at = 0, slide) {
-    if (!this.on || !this.ctx) return;
+    if (!this.on || !this.ctx || this.vol.sfx <= 0) return;
     const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.02);
+    o.connect(g); g.connect(this.out); o.start(t); o.stop(t + d + 0.02);
   },
   noise(d = 0.08, v = 0.1, f = 2000, at = 0, q = 1, sweep) {
-    if (!this.on || !this.ctx) return;
+    if (!this.on || !this.ctx || this.vol.sfx <= 0) return;
     const c = this.ctx;
     if (!this.nbuf) { this.nbuf = c.createBuffer(1, c.sampleRate, c.sampleRate); const a = this.nbuf.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
     const s = c.createBufferSource(); s.buffer = this.nbuf; s.loop = true;
@@ -38,7 +49,7 @@ const Snd = {
     const t = c.currentTime + at; fl.frequency.setValueAtTime(f, t);
     if (sweep) fl.frequency.exponentialRampToValueAtTime(sweep, t + d);
     const g = c.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    s.connect(fl); fl.connect(g); g.connect(c.destination); s.start(t); s.stop(t + d + 0.02);
+    s.connect(fl); fl.connect(g); g.connect(this.out); s.start(t); s.stop(t + d + 0.02);
   },
   chip() { this.noise(0.05, 0.25, 3800, 0, 2); this.tone(1900, 0.05, 'square', 0.025); this.tone(1300, 0.07, 'sine', 0.04, 0.02); },
   click() { this.tone(900, 0.03, 'triangle', 0.05); },
@@ -49,12 +60,12 @@ const Snd = {
   bigwin() { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.1, i * 0.08)); this.tone(2093, 0.8, 'sine', 0.05, 0.5); },
   lose() { this.tone(260, 0.45, 'sawtooth', 0.04, 0, 120); },
   bell() { this.tone(880, 0.6, 'sine', 0.08); this.tone(1320, 0.5, 'sine', 0.04, 0.02); },
-  vib(p) { if (this.on && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} },
+  vib(p) { if (this.on && this.vol.sfx > 0 && navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} },
 };
 document.addEventListener('pointerdown', () => Snd.init());
-function toggleSnd() { Snd.on = !Snd.on; localStorage.setItem('snd', Snd.on ? '1' : '0'); Snd.init(); render(); }
+function toggleSnd() { Snd.on = !Snd.on; localStorage.setItem('snd', Snd.on ? '1' : '0'); Snd.init(); Snd.apply(); if (typeof Chat !== 'undefined') Chat.applyVol(); render(); }
 const ttl = (ic, t) => `<h1 class="ttl"><span class="em">${ic}</span> <span class="gold">${t}</span></h1>`;
-const muteBtn = () => `<span class="tbtns">${screen !== 'home' && screen !== 'login' ? `<button class="mute" onclick="home()" title="Inicio">🏠</button>` : ''}<button class="mute" onclick="openManual()" title="Manual de reglas">📖</button><button class="mute" onclick="toggleSnd()" title="Sonido">${Snd.on ? '🔊' : '🔇'}</button></span>`;
+const muteBtn = () => `<span class="tbtns">${screen !== 'home' && screen !== 'login' ? `<button class="mute" onclick="home()" title="Inicio">🏠</button>` : ''}<button class="mute" onclick="openManual()" title="Manual de reglas">📖</button>${typeof Chat !== 'undefined' ? Chat.btn() : ''}<button class="mute" onclick="openAudio()" title="Sonido y voces">${Snd.on && Snd.vol.master > 0 ? '🔊' : '🔇'}</button></span>`;
 const hdr = (bal) => `<div class="hdr"><span class="pill">👤 ${esc(me ? me.name : '')}</span><span class="pill wal">🪙 ${fmt(bal)}</span>${muteBtn()}</div>`;
 
 // ---------- fichas ----------
@@ -97,7 +108,7 @@ function openStream(name, url, onmsg, named = {}) {
   for (const [ev, fn] of Object.entries(named)) es.addEventListener(ev, (e) => fn(JSON.parse(e.data)));
   streams[name] = es;
 }
-function go(s) { closeStreams(); screen = s; render(); }
+function go(s) { closeStreams(); Voice.stop(); screen = s; render(); }
 async function refreshMe() {
   try {
     const r = await fetch('/me?id=' + id, { cache: 'no-store' });
@@ -105,7 +116,7 @@ async function refreshMe() {
     me = await r.json(); return true;
   } catch (e) { return false; }
 }
-function logout() { closeStreams(); id = ''; me = null; localStorage.removeItem('truco_id'); go('login'); }
+function logout() { if (typeof Chat !== 'undefined') Chat.leave(); closeStreams(); id = ''; me = null; localStorage.removeItem('truco_id'); go('login'); }
 async function home() { if (screen === 'rl') await api('/rl/act', { a: 'leave' }); await refreshMe(); go('home'); }
 
 const SCREENS = {}; // nombre -> render(app)

@@ -569,6 +569,18 @@ test('truco: 2 contra 2 con humanos y bots: cada humano ganador cobra 2x', () =>
 });
 
 // ================================================================ integración HTTP
+test('truco: voces — el server publica la frase de cada canto con numeración creciente', () => {
+  mesa(2, { hands: { 0: ['1espada', '7oro', '3copa'], 1: ['4oro', '5copa', '6basto'] } });
+  room.say = [];
+  A(0, 'envido'); A(1, 'quiero');
+  A(0, 'truco'); A(1, 'noquiero');
+  const dichos = room.say.map((x) => x.t);
+  assert.deepEqual(dichos, ['¡Envido!', '¡Quiero!', '¡Truco!', 'No quiero']);
+  assert.deepEqual(room.say.map((x) => x.s), [0, 1, 0, 1]);
+  assert.ok(room.say.every((x, i, a) => i === 0 || x.n > a[i - 1].n));
+  assert.equal(S.view('p0').say.length, 4, 'la view lleva las frases');
+});
+
 test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devolución', async (t) => {
   const srv = await startServer('truco', { START_BALANCE: '1000' });
   t.after(() => srv.stop());
@@ -606,6 +618,15 @@ test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devoluci
     assert.equal((await tr('Ana', 'bet', { amount: 100000 })).s, 200);
     assert.equal((await st('Ana')).bet, 100000);
     assert.equal((await tr('Ana', 'bet', { amount: 0 })).s, 200);
+  });
+
+  await t.test('el ritmo lo elige solo el host en el lobby; valores inválidos se rechazan', async () => {
+    assert.equal((await st('Ana')).pace, 'normal', 'por defecto Normal');
+    assert.equal((await tr('Beto', 'pace', { value: 'slow' })).j.error, 'Solo el host en el lobby');
+    assert.equal((await tr('Ana', 'pace', { value: 'turbo' })).j.error, 'Ritmo inválido');
+    assert.equal((await tr('Ana', 'pace', { value: 'slow' })).s, 200);
+    assert.equal((await st('Beto')).pace, 'slow', 'todos lo ven');
+    assert.equal((await tr('Ana', 'pace', { value: 'normal' })).s, 200);
   });
 
   await t.test('no se empieza con equipos desparejos ni con menos de 2', async () => {
