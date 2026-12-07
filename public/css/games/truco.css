@@ -8,7 +8,7 @@
 .tr-team{min-width:0;display:flex;flex-direction:column;gap:0;line-height:1.1}
 .tr-team.them{text-align:right;align-items:flex-end}
 .tr-team small{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#f0cf6bcc;font-weight:700}
-.tr-team .nm{font-size:12px;font-weight:700;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-team .nm{font-size:12px;font-weight:700;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 .tr-team .pts{font:900 28px/1.05 var(--serif);font-variant-numeric:lining-nums tabular-nums;color:var(--gold);text-shadow:0 2px 0 #5a3d06,0 0 12px #f0cf6b44;font-variant-numeric:tabular-nums}
 .tr-team.them .pts{color:#ffb3a8;text-shadow:0 2px 0 #5a1010,0 0 12px #ff6a5a33}
 .tr-team .pts.up{animation:trPts .7s cubic-bezier(.2,1.6,.4,1)}
@@ -46,7 +46,7 @@
 .tr-felt::after{content:"";position:absolute;inset:9%;border-radius:50%;border:1.5px solid #f0cf6b44;box-shadow:inset 0 0 0 4px #0000,0 0 0 4px #0000}
 
 /* ---- jugadores ---- */
-.tr-seats{position:absolute;inset:0;z-index:5;pointer-events:none}
+.tr-seats{position:absolute;inset:0;z-index:7;pointer-events:none}
 .tr-seat{position:absolute;transform:translate(-50%,-50%);width:86px;display:flex;flex-direction:column;align-items:center;gap:2px;transition:opacity .3s}
 .tr-seat.off{opacity:.45}
 .tr-av{position:relative;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 15px var(--serif);border:2px solid #fff;box-shadow:0 3px 6px #000a,inset 0 -3px 5px #0004;color:#2a1c00;

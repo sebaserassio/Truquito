@@ -206,7 +206,8 @@
   .utable{--scy:50%;--sry:38%;--srx:42%;height:calc(100dvh - 66px);min-height:250px}
   .split.uno .sb{position:absolute;left:0;right:0;bottom:0;max-height:none;overflow:visible;padding:0;pointer-events:none;z-index:7}
   .uno{--cw:74px}
-  .udock{position:relative;flex-direction:row;align-items:flex-end;justify-content:center;gap:8px;margin:0;padding:0 14px 8px;border:0;background:linear-gradient(180deg,#0000,#02150e99 55%);pointer-events:none}
+  .udock{position:relative;flex-direction:row;align-items:flex-end;justify-content:center;gap:8px;margin:0;padding:0 14px 8px;border:0;background:none;pointer-events:none}
+  .udock::before{content:"";position:absolute;left:158px;right:0;top:0;bottom:0;background:linear-gradient(180deg,#0000,#02150e99 55%);pointer-events:none;z-index:-1} /* el degradado no tapa el cartel de estado (a la izquierda) */
   .udock>*{pointer-events:auto}
   .uhand{flex:1 1 auto;min-width:0}
   .ubtns{flex:none;flex-direction:column;align-items:stretch;min-height:0;width:132px;gap:6px;justify-content:flex-end}
@@ -226,7 +227,7 @@
   .upiles{--pw:clamp(40px,min(15cqw,22cqh),90px)}
   .ucoltag{font-size:10px;padding:2px 8px 2px 5px}
   .ustat{bottom:6px;width:124px;padding:3px 8px 4px}
-  .udock{padding-left:146px}
+  .udock{padding-left:146px}.udock::before{left:146px}
   .upick{gap:8px}.uph{font-size:18px}.uwheel{width:min(64dvh,60vw)}.ucolb{padding:0!important;align-items:center!important;justify-content:center!important}
   .ustat small{display:none}
   .uno-logo{font-size:32px}
