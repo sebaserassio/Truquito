@@ -244,7 +244,7 @@ function user(saldo = 5000) {
   db.credit(u, saldo - u.balance, 'test');
   return u;
 }
-const ENV_BASE = { POKER_ACT_MS: '60000', POKER_NEXT_MS: '60', POKER_RUN_MS: '15', POKER_BOT_MS: '2', POKER_IDLE_MS: '600000' };
+const ENV_BASE = { POKER_ACT_MS: '60000', POKER_NEXT_MS: '60', POKER_RUN_MS: '15', POKER_BOT_MS: '2', POKER_IDLE_MS: '600000', POKER_SAY_BACKLOG: '0' }; // 0: sin salteo de frases (los tests de voz miden cada una); el salteo tiene su propio test
 function mesa(env = {}) {
   Object.assign(process.env, ENV_BASE, env);
   return require('../games/poker')(db);
@@ -838,6 +838,23 @@ test('voces: frases siempre cortas, aun con nombres de 12 letras y la mano más 
   for (const x of oy.out) assert.ok(corta(x.t), `${x.t} (${x.t.length})`);
   assert.equal(oy.textos().at(-1), `Gana ${a.name} con escalera de color`, 'si no entra "al nueve", se achica la mano pero se dice igual');
   assert.ok(oy.textos().some((t) => t === `${a.name} va con todo, 1000`));
+});
+
+test('voces: si la voz ya va atrasada se saltean pasadas e igualadas y los retiros se resumen; ganador, calles y apuestas siempre salen', () => {
+  const P = mesa({ POKER_SAY_BACKLOG: '800' }), us = Array.from({ length: 5 }, () => user()), oy = oyente(P, us[0]);
+  sentar(P, us);
+  A(P, us[0], 'start'); oy.poll();
+  const [p0, p1, p2, p3, p4] = us;
+  A(P, p3, 'fold'); A(P, p4, 'fold'); A(P, p0, 'fold'); oy.poll();
+  assert.deepEqual(oy.textos(), [`${p3.name} se retira`], 'la primera se dice; las siguientes, apiladas en el mismo instante, esperan');
+  A(P, p1, 'raise', { amount: 60 }); oy.poll();
+  assert.deepEqual(oy.textos().slice(1), [`${p4.name} y ${p0.name} se retiran`, `${p1.name} sube a 60`], 'el resumen sale antes de la próxima frase importante');
+  A(P, p2, 'call'); oy.poll();
+  assert.equal(oy.textos().at(-1), 'Flop', 'la igualada se saltea; la calle no');
+  assert.ok(oy.out.every((x, i) => !i || x.n === oy.out[i - 1].n + 1));
+  // si todos se retiran, el ganador reemplaza al resumen pendiente
+  A(P, p1, 'bet', { amount: 100 }); A(P, p2, 'fold'); oy.poll();
+  assert.deepEqual(oy.textos().slice(-2), [`${p1.name} apuesta 100`, `Gana ${p1.name}, todos se retiran`]);
 });
 
 test('voces: sentarse y levantarse solo se cuentan con la mesa en marcha; los bots y los sentados afuera no hacen ruido', async () => {

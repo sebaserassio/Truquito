@@ -846,18 +846,18 @@ test('voz: tirar los dados — "tira los dados" al empezar, el resultado recién
   M.a(M.us[0], 'reset');
 });
 
-test('voz: dobles ("Sacó 8, dobles", "tira de nuevo"), impuesto, compra y rechazo silencioso', async () => {
+test('voz: dobles ("Sacó 8, dobles", sin repetir "tira los dados"), impuesto, compra y rechazo silencioso', async () => {
   const M = mesa(); const T = M.T(); M.a(M.us[0], 'start');
   const cur = actual(M), i = M.v(cur).you, n = nameOf(M, cur, i), n0 = nSay(M, cur);
   T.players[i].pos = 0; dados(2, 2); M.a(cur, 'roll'); await quieto(M.G, cur);                // 4: Monotributo $200
   assert.deepEqual(textos(M, cur, n0), [`${n} tira los dados`, 'Sacó 4, dobles', 'Paga 200 de Monotributo']);
   const n1 = nSay(M, cur); dados(1, 1); M.a(cur, 'roll'); await quieto(M.G, cur);            // 6: Mataderos libre
-  assert.deepEqual(textos(M, cur, n1), [`${n} tira de nuevo`, 'Sacó 2, dobles']);
+  assert.deepEqual(textos(M, cur, n1), ['Sacó 2, dobles'], 'la tirada repetida no se anuncia');
   const n2 = nSay(M, cur); assert.equal(M.a(cur, 'pass'), null);
   assert.deepEqual(textos(M, cur, n2), [], 'rechazar la compra no se narra');
   const n3 = nSay(M, cur); dados(1, 2); M.a(cur, 'roll'); await quieto(M.G, cur);            // 6+3 = 9: Floresta
   assert.equal(M.v(cur).tp, 'buy'); assert.equal(M.a(cur, 'buy'), null);
-  assert.deepEqual(textos(M, cur, n3), [`${n} tira de nuevo`, 'Sacó 3', 'Compra Floresta']);
+  assert.deepEqual(textos(M, cur, n3), ['Sacó 3', 'Compra Floresta']);
   M.a(M.us[0], 'reset');
 });
 
@@ -870,7 +870,7 @@ test('voz: alquiler con monto, lugar y a quién; sueldo al pasar por la Salida',
   // sueldo: pasa por la Salida (38 + 5 = 3: Barracas, ahora del dueño de turno → no paga)
   T.tp = 'roll'; T.cur = i; T.players[i].pos = 38; T.dbls = 0; T.own[3] = i; const n1 = nSay(M, cur);
   dados(2, 3); M.a(cur, 'roll'); await quieto(M.G, cur);
-  assert.deepEqual(textos(M, cur, n1), [`${n} tira los dados`, 'Sacó 5', 'Cobra 200 de sueldo']);
+  assert.deepEqual(textos(M, cur, n1), [`${n} tira los dados`, 'Sacó 5', 'Cobra el sueldo']);
   M.a(M.us[0], 'reset');
 });
 
@@ -897,7 +897,7 @@ test('voz: cárcel — operativo, tres dobles, intentos de salida, fianza, carta
   const M2 = mesa(); const T2 = M2.T(); M2.a(M2.us[0], 'start');
   const c2 = actual(M2), i2 = M2.v(c2).you; T2.players[i2].pos = 0; T2.dbls = 2; T2.tp = 'roll'; n0 = nSay(M2, c2);
   dados(3, 3); M2.a(c2, 'roll'); await quieto(M2.G, c2);
-  assert.deepEqual(textos(M2, c2, n0), [`${nameOf(M2, c2, i2)} tira de nuevo`, 'Tres dobles seguidos, ¡preso!']);
+  assert.deepEqual(textos(M2, c2, n0), ['Tres dobles seguidos, ¡preso!']);
   M2.a(M2.us[0], 'reset');
 });
 
@@ -1012,8 +1012,8 @@ test('voz: la view incluye `say` con n creciente, igual para todos, sin datos oc
   const hi = todas.filter((x) => x.h); assert.ok(hi.every((x) => /quiebra|^¡Ganó|^¡Ganaron|^¡Empate/.test(x.t)), 'importantes: solo quiebras y resultado final');
   const v = M.v(h), f = v.say[v.say.length - 1]; assert.ok(f.h && /^¡(Ganó|Ganaron|Empate)/.test(f.t), 'la última es el ganador: ' + f.t);
   assert.ok(v.final.winners.some((w) => f.t.includes(w)) || /Empate/.test(f.t));
-  // cada resultado de dados va precedido por el aviso de que tira
-  todas.forEach((x, k) => { if (/^Sacó /.test(x.t) && k > 0) assert.ok(/ tira (los dados|de nuevo|para salir)$/.test(todas[k - 1].t) || todas[k - 1].n !== x.n - 1, 'después de "tira" viene el resultado: ' + todas[k - 1].t + ' / ' + x.t); });
+  // después de "tira los dados" viene siempre el resultado (nunca otra cosa en el medio)
+  todas.forEach((x, k) => { const sig = todas[k + 1]; if (/ tira (los dados|para salir)$/.test(x.t) && sig && sig.n === x.n + 1) assert.match(sig.t, /^(Sacó |Tres dobles)|trato|quiebra/, x.t + ' / ' + sig.t); });
   M.a(h, 'reset');
 });
 

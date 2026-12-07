@@ -185,7 +185,8 @@ module.exports = function (db) {
   const unref = (t) => { if (t && t.unref) t.unref(); return t; };
   const say = (t) => { G.log.push(t); if (G.log.length > 8) G.log.shift(); };
   // Voz del cliente (frases cortas y públicas). Solo se narra lo que aporta: robos del DESCARTE (del mazo no se dice nada: es lo más
-  // frecuente y no hay nada público que contar), cierre, resultado de la mano, eliminaciones, fin de la partida, tiempo agotado y mano nueva.
+  // frecuente y no hay nada público que contar; tampoco se narra descartar ni mezclar el descarte, que en mesa de 4 pasa seguido), cierre,
+  // resultado de la mano, eliminaciones, fin de la partida, tiempo agotado y mano nueva.
   // Los resultados van `hi` (no se descartan por viejos). Nunca se nombra una carta.
   const feed = require('../sayfeed')();
   const talk = (p, t, hi = false) => feed.say(G.players.indexOf(p), t, hi);
@@ -245,7 +246,6 @@ module.exports = function (db) {
     const top = G.discard.pop();
     G.deck = shuffle(G.discard); G.discard = [top];
     say('Se mezcló el descarte');
-    talk(G.players[G.turn], 'Se mezcló el descarte');
   }
   function draw(p, from) {
     let c;

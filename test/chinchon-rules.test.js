@@ -842,7 +842,7 @@ test('voz: tiempo agotado se narra con el nombre de quien no jugó', async () =>
   assert.ok(!textos(a, n0).some((t) => /12c|7b|siete|doce/.test(t)), 'no dice qué robó ni qué soltó');
 });
 
-test('voz: se mezcla el descarte cuando se acaba el mazo', () => {
+test('voz: al acabarse el mazo y mezclar el descarte no se dice nada (en mesa de 4 pasa seguido)', () => {
   const [a, b] = mesa(2);
   rig({ hands: [HAND_CIERRE6, HAND_SUELTO], top: '2o' });
   act(a, 'start');
@@ -857,8 +857,8 @@ test('voz: se mezcla el descarte cuando se acaba el mazo', () => {
   }
   const u = V(a).turn === 0 ? a : b;
   act(u, 'draw', { from: 'deck' });
-  assert.ok(textos(a, n0).includes('Se mezcló el descarte'));
-  assert.equal(dichas(a, n0).filter((x) => x.t === 'Se mezcló el descarte').length, 1);
+  assert.ok(V(a).log.some((t) => /Se mezcló el descarte/.test(t)), 'se mezcló');
+  assert.deepEqual(dichas(a, n0), [], 'robar del mazo y descartar no se narran, ni mezclar');
 });
 
 test('voz: nombres largos (12 letras) siguen entrando en 45 caracteres y 8 palabras', () => {
@@ -895,7 +895,7 @@ test('voz: una partida entera con bots → frases cortas, numeración creciente,
   assert.ok(list.some((x) => /^Gana .+ la partida$|^¡Chinchón de |^Ganan /.test(x.t)), 'dice quién ganó: ' + list.map((x) => x.t).join(' | '));
   assert.ok(list.some((x) => /^Mano 1, reparte /.test(x.t)));
   for (const x of list) {
-    const ok = /^Mano \d+, reparte |roba del descarte$|cierra( con todo)?$|^Gana .+ la (mano|partida)$|^Fuera |^Ganan |^Empate en la mano$|^¡Chinchón de .+!$|se quedó sin tiempo$|^Se mezcló el descarte$/.test(x.t);
+    const ok = /^Mano \d+, reparte |roba del descarte$|cierra( con todo)?$|^Gana .+ la (mano|partida)$|^Fuera |^Ganan |^Empate en la mano$|^¡Chinchón de .+!$|se quedó sin tiempo$/.test(x.t);
     assert.ok(ok, 'frase inesperada: ' + x.t);
     if (/cierra|Gana|Fuera|Chinchón|Empate/.test(x.t)) assert.equal(x.h, 1, 'los resultados son importantes: ' + x.t);
     else assert.equal(x.h, undefined, 'lo demás no: ' + x.t);

@@ -185,7 +185,21 @@ module.exports = function (db) {
   let turnT = null, nextT = null, runT = null, botT = null;
   const clients = new Map();
   const feed = sayFeed();
-  const say = (s, t, hi) => feed.say(s ? s.uid : 0, t, hi); // s = asiento que habla (cambia el tono); sin asiento = crupier
+  // Voz: s = asiento que habla (cambia el tono); sin asiento = crupier. Los clientes dicen una frase a la vez (~1 s cada una) y los bots
+  // juegan cada 1-2 s, así que se estima cuánto tiene encolado la voz (voz.busy): si ya va atrasada, los retiros / pasadas / igualadas
+  // (frases "menores") se saltean y los retiros se resumen en una sola frase; ganador, calles y apuestas siempre salen.
+  const SAY_BACKLOG = process.env.POKER_SAY_BACKLOG !== undefined ? +process.env.POKER_SAY_BACKLOG : 800; // ms de atraso tolerado (0 = decir todo)
+  const voz = { busy: 0, folds: [] };
+  const speak = (s, t, hi) => { voz.busy = Math.max(voz.busy, Date.now()) + (250 + t.length * 70) / 1.08 + 120; feed.say(s ? s.uid : 0, t, hi); };
+  function flushFolds() {
+    const f = voz.folds.splice(0), nm = f.map((x) => x.name);
+    if (f.length) speak(f[0], sayPick(f.length === 1 ? `${nm[0]} se retira` : `${joinNames(nm)} se retiran`, `Se retiran ${f.length}`));
+  }
+  const say = (s, t, hi) => { flushFolds(); speak(s, t, hi); };
+  function sayMinor(p, t, fold) {
+    if (SAY_BACKLOG > 0 && voz.busy - Date.now() > SAY_BACKLOG) { if (fold) voz.folds.push(p); return; }
+    say(p, t);
+  }
   const later = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); return t; }; // no retienen el proceso (tests)
 
   const minBuy = () => T.bb * 20, maxBuy = () => T.bb * 100, botStack = () => T.bb * 60;
@@ -242,6 +256,7 @@ module.exports = function (db) {
     for (const s of players) s.inHand = true;
     const dealer = T.seats[T.btn], di = players.indexOf(dealer), hu = players.length === 2, L = players.length;
     const sbSeat = hu ? dealer : players[(di + 1) % L], bbSeat = players[(di + (hu ? 1 : 2)) % L];
+    voz.folds = [];
     H = { players, dealer, sbSeat, bbSeat, deck: shuffle(fresh()), board: [], street: 'preflop', curBet: 0, lastRaise: T.bb, turn: null, deadline: 0, reveal: false, result: null, nextAt: 0 };
     for (let k = 0; k < 2; k++) for (let j = 1; j <= L; j++) players[(di + j) % L].cards.push(H.deck.pop());
     const post = (s, amt) => { const a = Math.min(amt, s.stack); s.stack -= a; s.bet += a; s.total += a; if (!s.stack) s.allin = true; };
@@ -263,7 +278,7 @@ module.exports = function (db) {
   function proceed(from) {
     const live = H.players.filter((p) => !p.folded);
     if (live.length === 1) { H.act = null; return winByFold(live[0]); } // el último retiro lo cuenta el ganador
-    if (H.act) { say(H.act.s, H.act.t); H.act = null; } // la frase sale con la acción ya aplicada, antes de la calle siguiente
+    if (H.act) { H.act.minor ? sayMinor(H.act.s, H.act.t, H.act.fold) : say(H.act.s, H.act.t); H.act = null; } // la frase sale con la acción ya aplicada, antes de la calle siguiente
     const nxt = nextActor(from);
     if (nxt) return setTurn(nxt);
     closeRound();
@@ -294,17 +309,17 @@ module.exports = function (db) {
   }
 
   // el que está sentado afuera se retira solo: sin voz (si no, una ráfaga de retiros de gente que no juega)
-  const actSay = (p, t) => { if (!p.sitOut) H.act = { s: p, t }; };
+  const actSay = (p, t, minor, fold) => { if (!p.sitOut) H.act = { s: p, t, minor, fold }; };
   // aplica una acción (valida). Devuelve null o un texto de error.
   function perform(p, a, amount) {
     const b = bounds(p);
     switch (a) {
       case 'fold':
-        p.folded = true; p.lastAct = 'No va'; log(`${p.name} se retira`); actSay(p, `${p.name} se retira`);
+        p.folded = true; p.lastAct = 'No va'; log(`${p.name} se retira`); actSay(p, `${p.name} se retira`, true, true);
         return null;
       case 'check':
         if (!b.canCheck) return 'No podés pasar: hay una apuesta';
-        p.acted = true; p.betAtAct = H.curBet; p.lastAct = 'Pasó'; log(`${p.name} pasa`); actSay(p, `${p.name} pasa`);
+        p.acted = true; p.betAtAct = H.curBet; p.lastAct = 'Pasó'; log(`${p.name} pasa`); actSay(p, `${p.name} pasa`, true);
         return null;
       case 'call': {
         if (!b.canCall) return 'No hay nada que igualar';
@@ -312,7 +327,7 @@ module.exports = function (db) {
         p.stack -= pay; p.bet += pay; p.total += pay; p.acted = true; p.betAtAct = H.curBet;
         if (!p.stack) p.allin = true;
         p.lastAct = p.allin ? `All-in ${p.bet}` : `Igualó ${p.bet}`; log(`${p.name} ${p.allin ? 'va all-in con' : 'iguala'} ${fmtN(p.bet)}`);
-        actSay(p, p.allin ? sayPick(`${p.name} va con todo, ${p.bet}`, `${p.name} va con todo`) : `${p.name} iguala`);
+        actSay(p, p.allin ? sayPick(`${p.name} va con todo, ${p.bet}`, `${p.name} va con todo`) : `${p.name} iguala`, !p.allin);
         return null;
       }
       case 'bet': case 'raise': case 'allin': {
@@ -386,6 +401,7 @@ module.exports = function (db) {
     w.stack += total; w.won = total; w.lastAct = '';
     H.result = { byFold: true, winners: [{ uid: w.uid, amount: total, desc: null }], pots: [{ amount: total, eligible: [w.uid], winners: [w.uid] }] };
     log(`${w.name} gana ${fmtN(total)} (todos se retiraron)`);
+    voz.folds = []; // los retiros que faltaba contar ya los resume el ganador
     say(w, sayPick(`Gana ${w.name}, todos se retiran`, `Gana ${w.name}`), true);
     endHand();
   }

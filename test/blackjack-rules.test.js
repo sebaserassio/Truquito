@@ -535,8 +535,8 @@ test('blackjack voz: pedir, plantarse, resultado: "Ana pide", "Ana se planta", "
   assert.deepEqual(frases(a, m), ['Ana pide']);
   act(a, 'hit');
   act(a, 'stand');
-  assert.deepEqual(frases(a, m), ['Ana pide', 'Ana pide', 'Ana se planta', 'La banca saca 18', 'Gana Ana']);
-  assert.deepEqual(frasesHi(a, m), ['La banca saca 18', 'Gana Ana'], 'los resultados son importantes y pedir/plantarse no');
+  assert.deepEqual(frases(a, m), ['Ana pide', 'Ana pide', 'Ana se planta', 'La banca saca 18. Gana Ana']);
+  assert.deepEqual(frasesHi(a, m), ['La banca saca 18. Gana Ana'], 'el resultado (total de la banca + quién gana, en una sola frase) son importantes y pedir/plantarse no');
 });
 
 test('blackjack voz: pasarse es importante; si todos se pasan solo gana la banca (sin decir su total)', () => {
@@ -553,12 +553,12 @@ test('blackjack voz: llegar a 21 pidiendo, doblar y doblar pasándose', () => {
   let m = marca(a);
   repartir(['10', '7', '5', '6', '10'], [[a, 100]]); // banca 17, jugador 11 + 10 = 21
   act(a, 'hit');
-  assert.deepEqual(frases(a, m), ['Caro pide y llega a 21', 'La banca saca 17', 'Gana Caro']);
+  assert.deepEqual(frases(a, m), ['Caro pide y llega a 21', 'La banca saca 17. Gana Caro']);
   limpiar();
   m = marca(a);
   repartir(['10', '7', '5', '4', '2'], [[a, 100]]); // 9 + 2 = 11: dobla, pierde 11 vs 17
   act(a, 'double');
-  assert.deepEqual(frases(a, m), ['Caro dobla', 'La banca saca 17', 'Gana la banca']);
+  assert.deepEqual(frases(a, m), ['Caro dobla', 'La banca saca 17. Gana la banca']);
   limpiar();
   m = marca(a);
   repartir(['10', '7', '10', '6', 'K'], [[a, 100]]);
@@ -568,7 +568,7 @@ test('blackjack voz: llegar a 21 pidiendo, doblar y doblar pasándose', () => {
   m = marca(a);
   repartir(['10', '7', '5', '6', '10'], [[a, 100]]);
   act(a, 'double');
-  assert.deepEqual(frases(a, m), ['Caro dobla y llega a 21', 'La banca saca 17', 'Gana Caro']);
+  assert.deepEqual(frases(a, m), ['Caro dobla y llega a 21', 'La banca saca 17. Gana Caro']);
 });
 
 test('blackjack voz: blackjack al repartir ("Blackjack para X"), de uno, de dos y de tres jugadores', () => {
@@ -593,16 +593,16 @@ test('blackjack voz: blackjack de la banca (se dice cuando se revela) y empate',
   const a = user('Ana'), b = user('Beto');
   let m = marca(a);
   repartir(['A', 'K', 'A', 'K', '7', '7'], [[a, 100], [b, 100]]);
-  assert.deepEqual(frases(a, m), ['Blackjack de la banca', 'Gana la banca']);
+  assert.deepEqual(frases(a, m), ['Blackjack de la banca. Gana la banca']);
   limpiar();
   m = marca(a);
   repartir(['A', 'K', 'A', 'K'], [[a, 100]]);
-  assert.deepEqual(frases(a, m), ['Blackjack de la banca', 'Empata Ana']);
+  assert.deepEqual(frases(a, m), ['Blackjack de la banca. Empata Ana']);
   limpiar();
   m = marca(a);
   repartir(['K', '8', '10', '8'], [[a, 100]]);
   act(a, 'stand');
-  assert.deepEqual(frases(a, m), ['Ana se planta', 'La banca saca 18', 'Empata Ana']);
+  assert.deepEqual(frases(a, m), ['Ana se planta', 'La banca saca 18. Empata Ana']);
 });
 
 test('blackjack voz: la banca se pasa; varios ganadores se condensan', () => {
@@ -610,17 +610,26 @@ test('blackjack voz: la banca se pasa; varios ganadores se condensan', () => {
   let m = marca(a);
   repartir(['10', '6', '10', '2', 'K'], [[a, 100]]); // banca 16 + K = 26
   act(a, 'stand');
-  assert.deepEqual(frases(a, m), ['Ana se planta', 'La banca se pasa con 26', 'Gana Ana']);
+  assert.deepEqual(frases(a, m), ['Ana se planta', 'La banca se pasa. Gana Ana']);
   limpiar();
   m = marca(a);
   repartir(['K', '8', '10', '9', '10', '9'], [[a, 100], [b, 100]]);
   act(a, 'stand'); act(b, 'stand');
-  assert.deepEqual(frases(a, m).slice(-2), ['La banca saca 18', 'Ganan Ana y Beto']);
+  assert.deepEqual(frases(a, m).slice(-1), ['La banca saca 18. Ganan Ana y Beto']);
   limpiar();
   m = marca(a);
   repartir(['K', '8', '10', '9', '10', '9', '10', '9'], [[a, 100], [b, 100], [c, 100]]);
   act(a, 'stand'); act(b, 'stand'); act(c, 'stand');
-  assert.deepEqual(frases(a, m).slice(-1), ['Ganan 3 jugadores']);
+  assert.deepEqual(frases(a, m).slice(-1), ['La banca saca 18. Ganan 3 jugadores']);
+});
+
+test('blackjack voz: con nombres largos la frase del resultado se parte en dos (nunca pasa de 45 caracteres)', () => {
+  const a = user('Abcdefghijkl'), b = user('Mnopqrstuvwx');
+  const m = marca(a);
+  repartir(['K', '8', '10', '9', '10', '9'], [[a, 100], [b, 100]]);
+  act(a, 'stand'); act(b, 'stand');
+  assert.deepEqual(frases(a, m).slice(-2), ['La banca saca 18', 'Ganan Abcdefghijkl y Mnopqrstuvwx']);
+  assert.deepEqual(V(a).say.filter((x) => x.n > m).map((x) => !!x.h), [false, false, true, true]);
 });
 
 test('blackjack voz: ganó uno y perdió otro: solo se nombra a quien ganó', () => {
@@ -628,7 +637,7 @@ test('blackjack voz: ganó uno y perdió otro: solo se nombra a quien ganó', ()
   const m = marca(a);
   repartir(['K', '8', '10', '9', '10', '5'], [[a, 100], [b, 100]]); // banca 18; Ana 19, Beto 15
   act(a, 'stand'); act(b, 'stand');
-  assert.deepEqual(frases(a, m), ['Ana se planta', 'Beto se planta', 'La banca saca 18', 'Gana Ana']);
+  assert.deepEqual(frases(a, m), ['Ana se planta', 'Beto se planta', 'La banca saca 18. Gana Ana']);
 });
 
 test('blackjack voz: al vencer el reloj la banca dice "se planta" por el jugador', async () => {
@@ -636,7 +645,7 @@ test('blackjack voz: al vencer el reloj la banca dice "se planta" por el jugador
   const m = marca(a);
   repartir(['K', '8', '10', '7'], [[a, 100]]);
   await until(() => V(a).phase === 'done', 'auto-plantarse', 2000);
-  assert.deepEqual(frases(a, m), ['Ana se planta', 'La banca saca 18', 'Gana la banca']);
+  assert.deepEqual(frases(a, m), ['Ana se planta', 'La banca saca 18. Gana la banca']);
 });
 
 test('blackjack voz: la carta tapada no se filtra por las frases mientras se juega; todas cortas y con n creciente', () => {

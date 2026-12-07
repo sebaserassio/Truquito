@@ -386,7 +386,8 @@ module.exports = function (db) {
 
   function doRoll() {
     const p = cur();
-    say(p, p.jail ? `${p.name} tira para salir` : T.dbls > 0 ? `${p.name} tira de nuevo` : `${p.name} tira los dados`);
+    if (p.jail) say(p, `${p.name} tira para salir`);
+    else if (!T.dbls) say(p, `${p.name} tira los dados`); // la segunda tirada de unos dobles no se anuncia: "Sacó 8, dobles" ya lo dijo
     const d1 = rnd(6) + 1, d2 = rnd(6) + 1, dbl = d1 === d2, sum = d1 + d2;
     T.dice = [d1, d2]; T.rid++; T.again = false; T.tp = 'rolling';
     log(`${p.name} sacó ${d1} y ${d2}${dbl ? ' (dobles)' : ''}.`, 'r', T.cur);
@@ -418,7 +419,7 @@ module.exports = function (db) {
   }
   function step() {
     const p = cur();
-    if (moveStep(T, T.cur, T.mv.dir)) { p.cash += SALARY; log(`${p.name} cobra el sueldo: $${SALARY}.`, 'g', T.cur, SALARY); say(p, `Cobra ${SALARY} de sueldo`); }
+    if (moveStep(T, T.cur, T.mv.dir)) { p.cash += SALARY; log(`${p.name} cobra el sueldo: $${SALARY}.`, 'g', T.cur, SALARY); say(p, 'Cobra el sueldo'); }
     if (--T.mv.left <= 0) land();
   }
   function land() {

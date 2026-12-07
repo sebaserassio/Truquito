@@ -118,13 +118,18 @@ module.exports = function (db) {
 
   function sayResults(d, dbj, stood) {
     const rows = T.seats.filter((s) => s.inRound);
-    if (dbj) sayBank('Blackjack de la banca');
-    else if (stood) sayBank(d > 21 ? `La banca se pasa con ${d}` : `La banca saca ${d}`);
+    const bank = dbj ? 'Blackjack de la banca' : stood ? (d > 21 ? 'La banca se pasa' : `La banca saca ${d}`) : '';
     const wins = rows.filter((s) => s.payout > s.bet), pushes = rows.filter((s) => s.result === 'push');
     const first = (a) => T.seats.indexOf(a[0]);
-    if (wins.length) feed.say(first(wins), (wins.length === 1 ? 'Gana ' : 'Ganan ') + (who(wins) || wins.length + ' jugadores'), true);
-    else if (rows.length > pushes.length) sayBank('Gana la banca');
-    else if (pushes.length) feed.say(first(pushes), pushes.length === 1 ? `Empata ${pushes[0].name}` : 'Empate', true);
+    let res = '', seat = 7;
+    if (wins.length) { res = (wins.length === 1 ? 'Gana ' : 'Ganan ') + (who(wins) || wins.length + ' jugadores'); seat = first(wins); }
+    else if (rows.length > pushes.length) res = 'Gana la banca';
+    else if (pushes.length) { res = pushes.length === 1 ? `Empata ${pushes[0].name}` : 'Empate'; seat = first(pushes); }
+    // una sola frase si entra cómoda (menos esperas con la mesa llena); si no, dos
+    const junta = bank && res ? `${bank}. ${res}` : '';
+    if (junta && junta.length <= 45 && junta.split(' ').length <= 8) return feed.say(seat, junta, true);
+    if (bank) sayBank(bank);
+    if (res) feed.say(seat, res, true);
   }
 
   function newRound() {
