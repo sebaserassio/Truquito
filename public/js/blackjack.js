@@ -140,7 +140,7 @@ function bjSeatEl(name) {
   const h = bjHandObj();
   el.appendChild(h.hand);
   $('bjseats').appendChild(el);
-  const sc = Object.assign(h, { name, el, nm: el.querySelector('.bjnm'), avw: el.querySelector('.bjavw'), capt: el.querySelector('.bjcap'), bar: el.querySelector('.bjbar u'), stk: el.querySelector('.bjstk'), amt: el.querySelector('.bjamt'), spot: el.querySelector('.bjspot'), bet: 0, i: -1, lbl: '' });
+  const sc = Object.assign(h, { name, el, nm: el.querySelector('.bjnm'), avw: el.querySelector('.bjavw'), capt: el.querySelector('.bjcap'), bar: el.querySelector('.bjbar u'), stk: el.querySelector('.bjstk'), amt: el.querySelector('.bjamt'), spot: el.querySelector('.bjspot'), plate: el.querySelector('.bjplate'), bet: 0, i: -1, lbl: '' });
   el.querySelector('.bjnm').textContent = name;
   el.querySelector('.bjavw').innerHTML = typeof avatar === 'function' ? avatar(name, 'sm') : '';
   el.classList.add('in');
@@ -382,8 +382,9 @@ function bjSlideStack(sc, targetEl, o = {}, extra) {
   stk.innerHTML = ''; sc.amt.textContent = ''; sc.bet = 0; sc.el.classList.remove('hasbet');
   const kf = [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 18}px) scale(1.05)`, opacity: 1, offset: 0.45 }, { transform: `translate(${dx}px,${dy}px) scale(${o.s || 0.6})`, opacity: 0 }];
   const opt = { duration: o.d || 750, delay: o.delay || 0, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'both' };
-  cl.animate(kf, opt).onfinish = () => cl.remove();
-  if (extra) { const ea = extra.animate(kf, opt); ea.onfinish = () => extra.remove(); }
+  sc.spot.style.zIndex = 60;                                  // las fichas viajan por encima de cartas y chapas
+  cl.animate(kf, opt).onfinish = () => { cl.remove(); if (!extra) sc.spot.style.zIndex = ''; };
+  if (extra) { const ea = extra.animate(kf, opt); ea.onfinish = () => { extra.remove(); sc.spot.style.zIndex = ''; }; }
 }
 function bjPayStack(sc, net) { // las fichas de la ganancia llegan desde la bandeja de la banca y se suman a tu apuesta
   if (net <= 0 || BJ.reduced) return null;
@@ -532,9 +533,9 @@ function bjResults(d, fast) {
     sc.el.classList.toggle('won', cls === 'win'); sc.el.classList.toggle('lost', cls === 'lose'); sc.el.classList.toggle('push', cls === 'push');
     if (!fast) {
       any = true;
-      if (cls === 'win') { const p = bjPayStack(sc, net), g = BJ.gen; setTimeout(() => { if (BJ.gen === g) bjSlideStack(sc, sc.avw, { d: 800, s: 0.45 }, p); }, p ? 1100 : 0); }
+      if (cls === 'win') { const p = bjPayStack(sc, net), g = BJ.gen; setTimeout(() => { if (BJ.gen === g) bjSlideStack(sc, sc.plate, { d: 800, s: 0.45 }, p); }, p ? 1100 : 0); }
       else if (cls === 'lose') bjSlideStack(sc, tray, { d: 760, s: 0.5, delay: 250 });
-      else bjSlideStack(sc, sc.avw, { d: 700, s: 0.5, delay: 250 });
+      else bjSlideStack(sc, sc.plate, { d: 700, s: 0.5, delay: 250 });
       if (me) bjFloat(sc, cls === 'win' ? '+' + fmt(net) : cls === 'lose' ? '−' + fmt(s.bet) : 'Empate', cls);
     } else { sc.stk.innerHTML = ''; sc.amt.textContent = ''; sc.bet = 0; sc.el.classList.remove('hasbet'); }
     if (me && !fast) {

@@ -190,8 +190,8 @@
     const cardAt = (x, y) => {
       const e = document.elementFromPoint(x, y), c = e && e.closest('.ucard.hc'), s = sel && handEls.get(sel);
       if (s && c !== s) { // la carta levantada dejó libre el borde de abajo de su franja: ese toque sigue siendo suyo
-        const r = s.getBoundingClientRect(), w = s.offsetWidth, l = r.left + (r.width - w) / 2;
-        if (x >= l && x <= l + Math.min(handStep, w) && y > r.bottom - 2 && y <= r.bottom + w * .45) return s;
+        const r = s.getBoundingClientRect(), w = s.offsetWidth, l = R.hin.getBoundingClientRect().left + s._x;
+        if (x >= l - 2 && x <= l + Math.min(handStep, w) + 2 && y > r.bottom - 2 && y <= r.bottom + w * .6) return s;
       }
       return c && R.hin.contains(c) ? c : null;
     };

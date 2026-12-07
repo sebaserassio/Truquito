@@ -232,7 +232,7 @@
 }
 /* celular de pie bajo (360x640) */
 @media (orientation:portrait) and (max-height:700px){
-  #pk .pkt{height:clamp(280px,calc(100dvh - 264px),150vw)}
+  #pk .pkt{height:clamp(280px,calc(100dvh - 280px),150vw)}
   .pq .chip{--cd:38px}
   .pkdock .pkbtns button{padding:10px 6px;font-size:13px;min-height:36px}
   .pklog{display:none}

@@ -573,7 +573,8 @@ function pkWinFx(d) {
     for (let i = 0; i < k; i++) {
       const c = document.createElement('i');
       c.className = `chip flat v${parts[i % parts.length].v} fly`;
-      c.style.cssText = `left:${t.x - r.left + (i % 3 - 1) * 6}px;top:${t.y - r.top + (i % 2) * 4}px;--d:${Math.round(pkSz() * 0.5)}px;--dx:${to.x - t.x}px;--dy:${to.y - t.y}px;--dur:.75s;--delay:${(n * 0.15 + i * 0.07).toFixed(2)}s;--arc:${28 + (i % 3) * 8}px`;
+      const jx = (i % 3 - 1) * 6, jy = (i % 2) * 4; // sale algo desparramada del bote pero llega justo al centro del avatar (el keyframe ya centra la ficha)
+      c.style.cssText = `left:${t.x - r.left + jx}px;top:${t.y - r.top + jy}px;--d:${Math.round(pkSz() * 0.5)}px;--dx:${to.x - t.x - jx}px;--dy:${to.y - t.y - jy}px;--dur:.75s;--delay:${(n * 0.15 + i * 0.07).toFixed(2)}s;--arc:${28 + (i % 3) * 8}px`;
       c.addEventListener('animationend', () => c.remove());
       fx.appendChild(c);
     }

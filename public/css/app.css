@@ -378,6 +378,12 @@ mark{background:var(--gold);color:#201706;border-radius:3px;padding:0 2px}
 .qr svg{width:100%;height:100%;display:block}
 .invurl{text-align:center;font-weight:700;background:linear-gradient(180deg,#0009,#0006);border:1px solid var(--line2);border-radius:12px;padding:11px;word-break:break-all;font-size:14px;color:var(--gold);cursor:pointer;transition:background var(--t2)}
 .invurl:active{background:#f0cf6b22}
+/* celular acostado: el QR a la izquierda y el link/botones a la derecha (si no, WhatsApp y Copiar quedaban debajo de la pantalla) */
+@media (orientation:landscape) and (max-height:540px){
+  .ibox{max-width:720px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;align-items:center;margin:0}
+  .ibox>*{grid-column:2}.ibox>.mhead{grid-column:1/-1}
+  .ibox>.qr{grid-column:1;grid-row:2/span 6;width:min(210px,calc(100dvh - 90px));padding:10px}
+}
 button.wa{background:linear-gradient(180deg,#6af0a0,#25b85c 55%,#1fae52);color:#032b12;box-shadow:0 3px 0 #13703a,0 7px 14px #0006,inset 0 1px 0 #fff8}
 
 /* ===== ORIENTACION HORIZONTAL (celular acostado, tablet, escritorio) ===== */

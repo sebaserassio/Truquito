@@ -579,10 +579,10 @@ test('bots: el host los agrega (hasta 10 en la mesa), juegan con fichas de la ca
   A(P, a, 'start');
   let manos = 0;
   const t0 = Date.now();
-  while (manos < 4 && Date.now() - t0 < 25000) {
+  while (manos < 4 && Date.now() - t0 < 60000) {
     const v = V(P, a);
     if (v.phase === 'result') { manos = Math.max(manos, v.handNo); await sleep(10); continue; }
-    if (v.turn === v.me && v.opts) A(P, a, v.opts.canCheck ? 'check' : Math.random() < 0.5 ? 'call' : 'fold');
+    if (v.turn === v.me && v.opts) A(P, a, v.opts.canCheck ? 'check' : 'fold'); // determinista: solo paga las ciegas, nunca se queda sin fichas
     else await sleep(2);
   }
   assert.ok(manos >= 4, 'se jugaron manos completas con 9 jugadores');

@@ -7,7 +7,7 @@
 .bjhw{display:contents}
 .bjgame .sa{min-width:0}
 .bjt{position:relative;width:100%;flex:none;overflow-x:clip;margin-block:2px;
-  height:clamp(300px,calc(100dvh - 240px),min(158vw,1000px))}
+  height:clamp(300px,calc(100dvh - 244px),min(175vw,1000px))}
 .bjin{position:absolute;inset:0;transform:perspective(1500px) rotateX(8deg);transform-origin:50% 28%;
   --rail:12px;--cw:30px;--dcw:36px;--tsd:19px}
 
@@ -187,7 +187,7 @@
 
 /* ---- celular bajo (360x640) ---- */
 @media (orientation:portrait) and (max-height:700px){
-  .bjt{height:clamp(280px,calc(100dvh - 218px),150vw)}
+  .bjt{height:clamp(280px,calc(100dvh - 224px),150vw)}
   .bjdock{min-height:136px;gap:6px;padding:6px 8px 8px}
   .bjchips .chip{--cd:44px}.bjrow button{min-height:44px;font-size:14px}.bjact button{min-height:56px;font-size:15px}
   .bjmy{--mw:36px}
@@ -210,7 +210,7 @@
   .bjst{font-size:12px;min-height:20px}.bjmine,.bjnext{font-size:12px}.bjmy{--mw:34px}
   .bjdock .btns button{min-height:42px}
 }
-@media (orientation:portrait) and (min-width:700px){.bjt{height:clamp(320px,calc(100dvh - 250px),130vw)}}
+@media (orientation:portrait) and (min-width:700px){.bjt{height:clamp(320px,calc(100dvh - 246px),130vw)}}
 @media (orientation:landscape) and (min-width:600px) and (max-width:759px){
   .bjact{grid-template-columns:1fr}.bjact .hit,.bjact .stand,.bjact .dbl{min-height:42px;flex-direction:row;gap:8px;grid-column:auto}
   .bjchips .chip{--cd:34px}.bjchips{gap:5px}

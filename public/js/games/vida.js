@@ -467,7 +467,11 @@ function vdShell(inner) {
     // el casillero 3D se abre en pointerup; en táctil el "click" posterior caía sobre esta ventana recién creada y la cerraba (o apretaba un botón de la ficha): se ignora un instante
     m.style.pointerEvents = 'none'; setTimeout(() => { if (m.isConnected) m.style.pointerEvents = ''; }, 450);
   }
-  m.innerHTML = `<div class="vdsheet">${inner}</div>`;
+  const html = `<div class="vdsheet">${inner}</div>`;
+  if (m._h === html) return; // el server manda estado seguido: si la ventana no cambió no se redibuja (se perdían toques, el scroll y se repetía la animación)
+  const sh = m.querySelector('.vdsheet'), sc = m.querySelector('.vdscroll'), a = sh ? sh.scrollTop : 0, b = sc ? sc.scrollTop : 0, first = !sh;
+  m._h = html; m.innerHTML = html;
+  if (!first) { const n = m.querySelector('.vdsheet'), c = m.querySelector('.vdscroll'); n.style.animation = 'none'; n.scrollTop = a; if (c) c.scrollTop = b; }
 }
 function vdModalRender() {
   const m = vd.modal, d = VD;
