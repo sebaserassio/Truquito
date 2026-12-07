@@ -11,6 +11,10 @@
   function startNext() {
     if (S.cur || !S.internalQ.length) return;
     const u = S.internalQ.shift();
+    // window.__netDown = true simula que las voces de red (localService:false) fallan
+    if (window.__netDown && u.voice && u.voice.localService === false) { S.netFails = (S.netFails || 0) + 1; setTimeout(() => { if (u.onerror) u.onerror({ error: 'network' }); startNext(); }, 30); return; }
+    if (u.onstart) setTimeout(() => u.onstart({}), 0);
+    S.voicesUsed = S.voicesUsed || []; S.voicesUsed.push(u.voice ? u.voice.name : '(sin voz)');
     const rec = { text: u.text, t0: performance.now(), t1: 0, dur: dur(u), seat: u.pitch };
     S.cur = rec; S.spoken.push(rec);
     rec.timer = setTimeout(() => { rec.t1 = performance.now(); S.cur = null; if (u.onend) u.onend({}); startNext(); }, rec.dur);
@@ -18,7 +22,7 @@
   window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; this.volume = 1; this.rate = 1; this.pitch = 1; this.lang = ''; this.voice = null; } };
   Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: {
     speaking: false, onvoiceschanged: null,
-    getVoices: () => [{ name: 'Fake es-AR', lang: 'es-AR', localService: true, default: true }],
+    getVoices: () => window.__voices || [{ name: 'Fake es-AR', lang: 'es-AR', localService: true, default: true, voiceURI: 'fake-ar' }],
     speak(u) { if (S.cur || S.internalQ.length) S.queuedWhileSpeaking++; S.internalQ.push(u); startNext(); },
     cancel() { S.cancels++; S.internalQ = []; if (S.cur) { clearTimeout(S.cur.timer); S.cur.t1 = performance.now(); S.cur.cut = true; S.cur = null; } },
   } });

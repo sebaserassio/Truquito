@@ -22,20 +22,22 @@ Tres sistemas distintos: los efectos de sonido (sintetizados), las voces narrada
 
 Las voces usan `speechSynthesis` del navegador o del celular. No requieren internet ni archivos.
 
-**Elección de voz** (`Voice.pick()`). Se ordena por prioridad:
+**Elección de voz** (`Voice.score()`, `Voice.pick()`). Solo voces en español. Puntaje: la **calidad pesa más que el acento**.
+- Calidad: +60 si el nombre dice `neural`, `natural`, `premium`, `enhanced`, `wavenet`, `studio`, `online`, `network`, `siri`, `hd` o `alta calidad`; −40 si dice `compact`, `embedded`, `x-low`, `low`, `espeak` o `festival` (las robóticas).
+- Voces de red (no `localService`, p. ej. las de Google): +25 si hay internet; −100 sin internet o si ya fallaron en esta sesión (`Voice.bad`).
+- Acento: `es-AR` +30, latino (`es-US`, `es-419`, `es-MX`…) +22, `es-ES` +15, otros `es` +8.
 
-1. `es-AR` (rioplatense).
-2. `es-419`, `es-US` o `es-MX` (latino).
-3. `es-ES` (España).
-4. Cualquier otro `es*`.
+**Respaldo.** Si una voz de red falla (`onerror`) o no arranca en 2,5 s, se descarta, la frase se reintenta con la mejor voz local y no se vuelve a usar la de red en esa sesión.
 
-A igual rango, las voces locales (`localService`) van primero, porque andan sin internet. `onvoiceschanged` vuelve a elegir. Si no hay ninguna voz en español, el panel avisa que hay que instalar una.
+**Elegir a mano** (panel 🔊 → Voz): lista las voces en español del celular ordenadas por puntaje, con "Automática" arriba (`localStorage.voicepick` = `voiceURI`; vacío = automática). También hay un deslizador de **velocidad** (70–140 %, `localStorage.voicerate`, por defecto 105 %). Si la mejor voz disponible es de baja calidad, el panel muestra cómo instalar voces mejores en Android (Texto a voz → Servicios de voz de Google → Instalar datos de voz → Español). Cada jugador oye con la voz de su propio celular.
+
+**Por qué no hay voces neuronales propias:** se evaluaron (Piper, Kokoro y similares). Sus modelos se bajan de Hugging Face (bloqueado desde el entorno de desarrollo) y correrlos en el navegador pesa decenas de MB y mucha CPU para un celular; pregrabar solo los cantos fijos dejaría mezcladas dos voces, porque nombres y montos son dinámicos. La voz del celular es gratis, liviana, sin internet y consistente; ver [decisiones](decisiones.md).
 
 **Qué dice** (`Voice.say(texto, asiento, importante)`):
 
 - Si `level <= 0.001`, no dice nada.
 - Limpia el texto: deja letras, números y `¡!¿?+.,-`. Reemplaza `+N` por "más N".
-- Velocidad `1.08`. Tono `0.8 + (asiento % 6) × 0.11`, así cada asiento suena un poco distinto. Volumen `min(1, level)`.
+- Velocidad según el panel (105 % por defecto). Tono `0.9 + (asiento % 6) × 0.04`, así cada asiento suena apenas distinto sin deformar la voz. Volumen `min(1, level)`.
 
 **Cola.**
 
