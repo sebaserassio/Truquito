@@ -27,6 +27,10 @@ function mesa(n, { target = 30, mano = 0, hands = {}, scores = [0, 0] } = {}) {
   for (const [seat, ids] of Object.entries(hands)) { H().hands[seat] = ids.map(C); H().orig[seat] = ids.map(C); }
   return H();
 }
+// Juega cartas (la primera de cada mano) hasta que le toque a `seat`: sirve para llegar al turno de un "pie" sin tocar los tantos (usan las cartas originales).
+function jugarHasta(seat) {
+  while (H().turn !== seat) { const s = H().turn; assert.equal(A(s, 'play', { card: H().hands[s][0].id }), null); }
+}
 // Juega bazas completas: cada elemento es { asiento: 'carta' }; respeta el orden de turnos del servidor.
 function bazas(...pares) {
   for (const par of pares) {
@@ -210,23 +214,23 @@ test('truco: la flor no existe (no hay acción para cantarla)', () => {
 
 // ---------------------------------------------------------------- truco / retruco / vale cuatro
 test('truco: sin canto la mano vale 1 punto', () => {
-  mesa(2, { hands: { 0: ['1espada', '1basto', '7espada'], 1: ['4copa', '4basto', '4oro'] } });
-  bazas({ 0: '1espada', 1: '4copa' }, { 0: '1basto', 1: '4basto' });
+  mesa(2, { hands: { 0: ['1espada', '3copa', '7espada'], 1: ['4copa', '4basto', '4oro'] } });
+  bazas({ 0: '1espada', 1: '4copa' }, { 0: '3copa', 1: '4basto' });
   assert.deepEqual(room.scores, [1, 0]);
 });
 
 test('truco: truco vale 2, retruco 3 y vale cuatro 4 al ganar la mano', () => {
   for (const [calls, pts] of [[['truco'], 2], [['truco', 'retruco'], 3], [['truco', 'retruco', 'valecuatro'], 4]]) {
-    mesa(2, { hands: { 0: ['1espada', '1basto', '7espada'], 1: ['4copa', '4basto', '4oro'] } });
+    mesa(2, { hands: { 0: ['1espada', '3copa', '7espada'], 1: ['4copa', '4basto', '4oro'] } });
     calls.forEach((c, i) => assert.equal(A(i % 2, c), null, c)); // cada canto sube al anterior
     assert.equal(A(calls.length % 2, 'quiero'), null);
-    bazas({ 0: '1espada', 1: '4copa' }, { 0: '1basto', 1: '4basto' });
+    bazas({ 0: '1espada', 1: '4copa' }, { 0: '3copa', 1: '4basto' });
     assert.deepEqual(room.scores, [pts, 0], calls.join('+'));
   }
 });
 
 test('truco: la cadena truco → retruco → vale cuatro la sube solo quien dijo quiero', () => {
-  mesa(2, { hands: { 0: ['4copa', '5copa', '6copa'], 1: ['1espada', '1basto', '7espada'] } });
+  mesa(2, { hands: { 0: ['4copa', '5copa', '6copa'], 1: ['1espada', '3espada', '7espada'] } });
   A(0, 'truco');
   same(options(0), []); // el que cantó espera
   same(options(1), ['quiero', 'noquiero', 'retruco', 'envido', 'real', 'falta']);
@@ -245,7 +249,7 @@ test('truco: la cadena truco → retruco → vale cuatro la sube solo quien dijo
   assert.ok(has(1, 'play'));
   assert.equal(A(1, 'retruco'), 'Acción no permitida ahora', 'ya cantó él');
   A(1, 'play', { card: '1espada' }); // gana la baza y vuelve a abrir
-  A(1, 'play', { card: '1basto' });
+  A(1, 'play', { card: '3espada' });
   assert.equal(H().turn, 0);
   assert.ok(has(0, 'valecuatro'), 'solo sube quien dijo quiero al retruco');
   hasNot(1, 'valecuatro');
@@ -395,19 +399,19 @@ test('truco: si empatan los tantos gana el primero en orden de juego a partir de
   mesa(2, { mano: 1, hands: iguales });
   A(1, 'envido'); A(0, 'quiero');
   assert.deepEqual(room.scores, [0, 2], 'mano = asiento 1');
-  // 2 contra 2, mano = asiento 1: orden 1, 2, 3, 0
+  // 2 contra 2, mano = asiento 1: orden 1, 2, 3, 0 (los pies, que cantan y responden, son 3 y 0). Los asientos 1 y 2 empatan en 27.
   const h = { 0: ['4copa', '5basto', '6oro'], 1: ['5oro', '2oro', '12copa'], 2: ['5copa', '2copa', '12oro'], 3: ['4basto', '5oro', '12basto'] };
   mesa(4, { mano: 1, hands: h });
-  A(1, 'envido'); A(0, 'quiero');
+  jugarHasta(3); A(3, 'envido'); A(0, 'quiero');
   assert.deepEqual(room.scores, [0, 2], 'asiento 1 (equipo 1) antes que asiento 2 (equipo 0)');
   mesa(4, { mano: 2, hands: h });
-  A(2, 'envido'); A(1, 'quiero');
+  jugarHasta(0); A(0, 'envido'); A(1, 'quiero');
   assert.deepEqual(room.scores, [2, 0], 'asiento 2 (equipo 0) es el mano y desempata');
 });
 
 test('truco: cuenta el mejor tanto individual del equipo (2 contra 2)', () => {
   mesa(4, { hands: { 0: ['4copa', '5basto', '6oro'], 1: ['7espada', '6espada', '4copa'], 2: ['12copa', '11basto', '4oro'], 3: ['4basto', '5espada', '12basto'] } });
-  A(0, 'envido'); A(1, 'quiero');
+  jugarHasta(2); A(2, 'envido'); A(3, 'quiero'); // pies: 2 (equipo 0) y 3 (equipo 1); el 33 es del asiento 1, que no canta
   assert.deepEqual(room.scores, [0, 2], 'el 33 del asiento 1 le gana al resto');
 });
 

@@ -1,4 +1,6 @@
 // Truco (plugin): 2 a 6 jugadores (1v1, 2v2, 3v3), a 15 o 30, sin flor, con bots, apuesta con escrow y ritmo elegible.
+// Con 4 o 6 jugadores el envido lo cantan solo los dos "pies" (los últimos en jugar la mano) y lo responde el pie rival.
+// Modo opcional "punta y hacha" (4 o 6 jugadores): manos de duelos 1 contra 1, una por pareja, que suman a un acumulador.
 // El server es la autoridad de todas las reglas; las cartas ocultas nunca viajan (view(id) filtra por jugador).
 // Rutas automáticas: /g/truco/events | state | act. Unirse es la acción `join` de act. Las acciones de la sala (lobby) y de la mano
 // (play, mazo, cantos) entran por el mismo act(id, m).
@@ -64,13 +66,32 @@ function envidoRaises(calls) {
   out.push('real', 'falta');
   return out;
 }
+// Con 4 o 6 jugadores solo los dos últimos en jugar la mano (los "pies": uno de cada equipo) pueden cantar y responder envido.
+// Con 2 (o en un duelo de punta y hacha) cantan los dos.
+const pies = (h) => (h.ring.length >= 4 ? h.ring.slice(-2) : h.ring);
+const DECK = SUITS.flatMap((s) => NUMS.map((num) => ({ n: num, s, id: num + s })));
+// "Mano cortada": ¿la baza en juego ya la ganó seguro un equipo y eso define la mano? Solo mira lo público (cartas ya jugadas en esta mano):
+// la carta más alta de la baza actual tiene que ganarle estrictamente a TODA carta que todavía no se vio (manos ajenas, propias y mazo), sin
+// parda entre equipos, y con ese ganador la mano tiene que quedar decidida. Devuelve el equipo ganador o null.
+function sureCut(h) {
+  const seen = new Set([...h.tricks.flatMap((x) => x.plays), ...h.cur].map((p) => p.card.id));
+  const top = Math.max(...h.cur.map((p) => power(p.card)));
+  const tops = h.cur.filter((p) => power(p.card) === top);
+  const teams = new Set(tops.map((p) => p.seat % 2));
+  if (teams.size > 1) return null;
+  if (DECK.some((c) => !seen.has(c.id) && power(c) >= top)) return null;
+  const T = tops[0].seat % 2;
+  return handWinner([...h.tricks.map((x) => x.w), T], h.mano % 2) === T ? T : null;
+}
 function canEnvido(h) {
   return !h.envido.done && h.tricks.length === 0 && h.truco.level === 0 && (!h.truco.pending || h.truco.pending.level === 1);
 }
 
 module.exports = function (db) {
   // ---------- estado ----------
-  const room = { bet: 0, escrow: false, players: [], hostId: null, tn: ['', ''], phase: 'lobby', target: 30, scores: [0, 0], mano: 0, hand: null, log: [], winner: null, pace: 'normal', say: [], sayN: 0 };
+  const room = { bet: 0, escrow: false, players: [], hostId: null, tn: ['', ''], phase: 'lobby', target: 30, scores: [0, 0], mano: 0, hand: null, log: [], winner: null, pace: 'normal', say: [], sayN: 0,
+    pyh: { on: false, from: 5, when: 'any', to: 25, score: 'sum' }, pyhRound: null, pyhPrev: false };
+  let handSeq = 0;
   // Ritmo: multiplica las esperas de los bots y el reparto (Rápido = como era antes). Lo elige el host en el lobby.
   const PACE = { fast: 0.65, normal: 2, slow: 3.2 }; // Rápido es bastante más ágil que antes (pedido del dueño); Normal y Animado no cambian
   const BS = process.env.BOT_SPEED ? +process.env.BOT_SPEED : 1; // multiplicador de demoras (tests)
@@ -80,7 +101,7 @@ module.exports = function (db) {
 
   const n = () => room.players.length;
   const team = (seat) => seat % 2;
-  const next = (seat) => (seat + 1) % n();
+  const nextIn = (h, seat) => h.ring[(h.ring.indexOf(seat) + 1) % h.ring.length]; // siguiente en jugar dentro de la mano
   const nameOf = (seat) => room.players[seat].name;
   const teamName = (t) => room.tn[t] || room.players.filter((p) => p.team === t).map((p) => p.name).join(' y ') || `Equipo ${t + 1}`;
   const log = (t) => { room.log.push(t); if (room.log.length > 40) room.log.shift(); };
@@ -92,25 +113,73 @@ module.exports = function (db) {
     room.mano = 0;
     room.winner = null;
     room.log = [];
-    deal();
+    room.pyhRound = null; room.pyhPrev = false;
+    startHand();
   }
 
-  function deal() {
+  // Arma una mano nueva. Normal: juegan todos, en orden desde el mano. Duelo de punta y hacha: solo los dos duelistas (`duel` = {idx, ring}).
+  function deal(duel = null) {
     const deck = [];
     for (const s of SUITS) for (const num of NUMS) deck.push({ n: num, s, id: num + s });
     for (let i = deck.length - 1; i > 0; i--) {
       const j = crypto.randomInt(i + 1);
       [deck[i], deck[j]] = [deck[j], deck[i]];
     }
-    const hands = room.players.map((_, i) => deck.slice(i * 3, i * 3 + 3));
+    const ring = duel ? duel.ring : Array.from({ length: n() }, (_, i) => (room.mano + i) % n());
+    const hands = room.players.map(() => []);
+    for (const s of ring) { const k = duel ? ring.indexOf(s) : s; hands[s] = deck.slice(k * 3, k * 3 + 3); }
     room.hand = {
+      id: ++handSeq, ring, mano: ring[0], duel: duel ? { idx: duel.idx } : null,
       hands: hands.map((h) => h.slice()),
       orig: hands.map((h) => h.slice()),
-      tricks: [], cur: [], turn: room.mano, over: false,
+      tricks: [], cur: [], turn: ring[0], over: false,
       truco: { level: 0, owner: -1, pending: null },
       envido: { done: false, calls: [], pending: null },
     };
-    log(`— Nueva mano. Reparte/es mano: ${nameOf(room.mano)} —`);
+    if (!duel) log(`— Nueva mano. Reparte/es mano: ${nameOf(room.mano)} —`);
+  }
+
+  // ---------- punta y hacha ----------
+  // ¿la mano que viene es de duelos? Con el modo activo (4 o 6 jugadores) y cumplida la condición de arranque, las manos alternan
+  // punta y hacha / normal (la primera que cumple ya es de duelos) mientras el puntaje más alto sea menor que `to`.
+  function pyhWanted() {
+    const c = room.pyh;
+    if (!c.on || n() < 4) return false;
+    const mx = Math.max(...room.scores), mn = Math.min(...room.scores);
+    if (mx >= c.to || (c.when === 'both' ? mn : mx) < c.from) return false;
+    return !room.pyhPrev;
+  }
+  // Parejas de duelo: 2v2 -> (0,1) y (2,3); 3v3 -> enfrentados (0,3), (1,4), (2,5). Siempre un jugador de cada equipo; `a` es del equipo 0.
+  function pyhPairs() {
+    const pairs = n() === 4 ? [[0, 1], [2, 3]] : [[0, 3], [1, 4], [2, 5]];
+    return pairs.map(([x, y]) => (team(x) === 0 ? [x, y] : [y, x]));
+  }
+  function dealDuel(idx) {
+    const [a, b] = room.pyhRound.duels[idx];
+    const dist = (s) => (s - room.mano + n()) % n();
+    const ring = dist(a) < dist(b) ? [a, b] : [b, a]; // el mano del duelo es el duelista que viene primero desde el mano de la mesa
+    deal({ idx, ring });
+    log(`— Duelo ${idx + 1} de ${room.pyhRound.duels.length}: ${nameOf(a)} vs ${nameOf(b)} —`);
+    say(ring[0], `Duelo ${idx + 1} de ${room.pyhRound.duels.length}`);
+  }
+  function startHand() { // reparte la mano siguiente de la mesa (normal o ronda de duelos)
+    room.pyhPrev = pyhWanted();
+    if (!room.pyhPrev) { room.pyhRound = null; return deal(); }
+    room.pyhRound = { duels: pyhPairs(), idx: 0, acc: [0, 0] };
+    log(`— Punta y hacha: ${room.pyhRound.duels.length} duelos —`);
+    say(room.mano, 'Punta y hacha');
+    dealDuel(0);
+  }
+  function finishRound() { // terminaron todos los duelos: recién ahora los puntos pasan al marcador
+    const R = room.pyhRound, [x, y] = R.acc, sum = room.pyh.score === 'sum';
+    const add = sum ? [x, y] : [Math.max(0, x - y), Math.max(0, y - x)];
+    log(`Punta y hacha: ${teamName(0)} ${x} — ${teamName(1)} ${y}. ` + (sum ? `Suman ${teamName(0)} +${x} y ${teamName(1)} +${y}` : add[0] || add[1] ? `Diferencia: +${add[0] || add[1]} para ${teamName(add[0] ? 0 : 1)}` : 'Empate: nadie suma'));
+    room.scores[0] += add[0]; room.scores[1] += add[1];
+    const win = [0, 1].filter((t) => room.scores[t] >= room.target);
+    if (win.length) { // si pasaron los dos del objetivo, gana el de más puntos (empate: el equipo del mano)
+      const w = win.length === 1 ? win[0] : room.scores[0] === room.scores[1] ? team(room.mano) : room.scores[0] > room.scores[1] ? 0 : 1;
+      finishGame(w);
+    }
   }
 
   // Apuesta: cada humano pone `bet` al empezar (escrow). Cada humano del equipo ganador cobra 2x.
@@ -128,15 +197,18 @@ module.exports = function (db) {
     for (const p of room.players) if (!p.bot) db.credit(db.byId(p.id), room.bet, 'Truco: apuesta devuelta');
   }
 
+  function finishGame(t) {
+    room.phase = 'over';
+    room.winner = t;
+    if (room.hand) room.hand.over = true;
+    log(`🏆 Ganó la partida: ${teamName(t)}`);
+    if (room.escrow) settle(t);
+  }
+  // En una mano normal los puntos van al marcador y pueden terminar la partida al instante; en un duelo se acumulan hasta el final de la ronda.
   function addScore(t, pts) {
+    if (room.hand && room.hand.duel) { room.pyhRound.acc[t] += pts; return; }
     room.scores[t] += pts;
-    if (room.scores[t] >= room.target) {
-      room.phase = 'over';
-      room.winner = t;
-      if (room.hand) room.hand.over = true;
-      log(`🏆 Ganó la partida: ${teamName(t)}`);
-      if (room.escrow) settle(t);
-    }
+    if (room.scores[t] >= room.target) finishGame(t);
   }
 
   function endHand(winTeam, pts, why) {
@@ -146,12 +218,14 @@ module.exports = function (db) {
     h.envido.pending = null;
     log(`${why ? why + ' ' : ''}Mano para ${teamName(winTeam)} (+${pts})`);
     addScore(winTeam, pts);
+    const R = room.pyhRound, duel = !!h.duel;
+    if (duel && R.idx === R.duels.length - 1) finishRound();
     if (room.phase === 'playing') {
       clearTimeout(dealTimer);
       dealTimer = setTimeout(() => {
         if (room.phase !== 'playing') return;
-        room.mano = next(room.mano);
-        deal();
+        if (duel && R.idx < R.duels.length - 1) dealDuel(++R.idx); // sigue el próximo duelo de la ronda
+        else { room.mano = (room.mano + 1) % n(); startHand(); }
         broadcast();
       }, 3500 * (1 + (bs() / BS - 1) / 2) * BS); // el reparto espera la mitad de lo que se estira el ritmo
     }
@@ -165,24 +239,24 @@ module.exports = function (db) {
   function options(seat) {
     const h = room.hand;
     const o = [];
-    if (!h || h.over || room.phase !== 'playing' || seat < 0) return o;
-    const me = team(seat), e = h.envido, t = h.truco;
+    if (!h || h.over || room.phase !== 'playing' || seat < 0 || !h.ring.includes(seat)) return o; // los que miran un duelo no tienen opciones
+    const me = team(seat), e = h.envido, t = h.truco, pie = pies(h).includes(seat);
     if (e.pending) {
-      if (team(e.pending.by) !== me) o.push('quiero', 'noquiero', ...envidoRaises(e.calls));
+      if (team(e.pending.by) !== me && pie) o.push('quiero', 'noquiero', ...envidoRaises(e.calls)); // responde solo el pie del equipo rival
       return o;
     }
     if (t.pending) {
       if (team(t.pending.by) !== me) {
         o.push('quiero', 'noquiero');
         if (t.pending.level < 3) o.push(TR[t.pending.level + 1]);
-        if (canEnvido(h)) o.push('envido', 'real', 'falta');
+        if (canEnvido(h) && pie) o.push('envido', 'real', 'falta');
       }
       return o;
     }
     if (h.turn !== seat) return o;
     o.push('play', 'mazo');
     if (t.level < 3 && t.owner !== me) o.push(TR[t.level + 1]);
-    if (canEnvido(h)) o.push('envido', 'real', 'falta');
+    if (canEnvido(h) && pie) o.push('envido', 'real', 'falta');
     return o;
   }
 
@@ -200,8 +274,7 @@ module.exports = function (db) {
     const pts = envidoValue(e.calls);
     let bs = -1, bseat = 0;
     const best = [0, 0];
-    for (let i = 0; i < n(); i++) {
-      const s = (room.mano + i) % n();
+    for (const s of h.ring) { // en orden de juego desde el mano: el primero gana los empates
       const p = envidoPts(h.orig[s]);
       best[team(s)] = Math.max(best[team(s)], p);
       if (p > bs) { bs = p; bseat = s; }
@@ -220,9 +293,9 @@ module.exports = function (db) {
     const w = teams.size > 1 ? 'P' : team(tops[0].seat);
     h.tricks.push({ plays, w });
     h.cur = [];
-    const hw = handWinner(h.tricks.map((t) => t.w), team(room.mano));
+    const hw = handWinner(h.tricks.map((t) => t.w), team(h.mano));
     if (hw !== null) return endHand(hw, HAND_PTS[h.truco.level]);
-    h.turn = w === 'P' ? room.mano : tops[0].seat;
+    h.turn = w === 'P' ? h.mano : tops[0].seat;
   }
 
   function seatAct(seat, m) {
@@ -237,8 +310,15 @@ module.exports = function (db) {
         if (idx < 0) return 'Carta inválida';
         const [card] = h.hands[seat].splice(idx, 1);
         h.cur.push({ seat, card });
-        if (h.cur.length < n()) h.turn = next(seat);
-        else resolveTrick();
+        if (h.cur.length < h.ring.length) {
+          const T = sureCut(h);
+          if (T === null) h.turn = nextIn(h, seat);
+          else { // mano cortada: los que faltaban no juegan
+            h.tricks.push({ plays: h.cur, w: T }); h.cur = [];
+            log('✂️ Mano cortada: ya no hay carta que pueda ganarle');
+            endHand(T, HAND_PTS[t.level]);
+          }
+        } else resolveTrick();
         return null;
       }
       case 'mazo': {
@@ -334,13 +414,13 @@ module.exports = function (db) {
     const h = room.hand;
     if (room.phase !== 'playing' || !h || h.over) return;
     const e = h.envido, t = h.truco;
-    const key = [room.mano, h.tricks.length, h.cur.length, e.calls.length, !!e.pending, e.done, t.pending ? t.pending.level : 0, t.level].join('|');
+    const key = [h.id, h.tricks.length, h.cur.length, e.calls.length, !!e.pending, e.done, t.pending ? t.pending.level : 0, t.level].join('|');
     if (botWait.key !== key) botWait = { key, t: Date.now() };
     for (const p of room.players) {
       if (!p.bot) continue;
       const o = options(p.seat);
       if (!o.length) continue;
-      const humanMate = room.players.some((x) => !x.bot && x.team === p.team);
+      const humanMate = room.players.some((x) => !x.bot && x.team === p.team && options(x.seat).length); // un compañero humano que también puede responder
       const need = !o.includes('play') && humanMate ? 6000 * bs() : 1500 * bs();
       if (Date.now() - botWait.t < need) { botTimer = setTimeout(() => { botTimer = null; botMove(); }, 400 * BS); return; }
       let m = botDecide(p.seat, o);
@@ -356,16 +436,19 @@ module.exports = function (db) {
     const p = room.players.find((x) => x.id === id);
     const seat = p ? p.seat : -1;
     const h = room.hand;
-    let banner = '';
+    let banner = '', resp = -1;
     if (h && !h.over) {
-      if (h.envido.pending) banner = `${nameOf(h.envido.pending.by)} cantó ${h.envido.calls.map((c) => LABEL[c]).join(' + ')}`;
+      if (h.envido.pending) {
+        banner = `${nameOf(h.envido.pending.by)} cantó ${h.envido.calls.map((c) => LABEL[c]).join(' + ')}`;
+        resp = pies(h).find((s) => team(s) !== team(h.envido.pending.by)); // el envido lo responde solo el pie rival
+      }
       else if (h.truco.pending) banner = `${nameOf(h.truco.pending.by)} cantó ${LABEL[TR[h.truco.pending.level]]}`;
     }
     const user = db.byId(id);
     return {
       balance: user ? user.balance : 0, bet: room.bet,
       phase: room.phase, target: room.target, scores: room.scores, you: seat, host: !!p && p.id === room.hostId,
-      n: n(), mano: room.mano, winner: room.winner,
+      n: n(), mano: h ? h.mano : room.mano, winner: room.winner,
       players: room.players.map((x) => ({
         name: x.name, seat: x.seat, team: x.team, bot: !!x.bot, online: !!x.bot || !!(clients.get(x.id) && clients.get(x.id).size),
         cards: h ? h.hands[x.seat].length : 0,
@@ -375,8 +458,10 @@ module.exports = function (db) {
       hand: h && seat >= 0 ? h.hands[seat] : [],
       tricks: h ? h.tricks : [], cur: h ? h.cur : [],
       trucoLevel: h ? h.truco.level : 0,
-      banner, opts: options(seat), log: room.log.slice(-12), say: room.say, pace: room.pace,
+      banner, resp, opts: options(seat), log: room.log.slice(-12), say: room.say, pace: room.pace,
       teamNames: [teamName(0), teamName(1)], tn: room.tn,
+      pyh: { ...room.pyh, active: room.pyh.on && n() >= 4 },
+      duel: h && h.duel && room.pyhRound ? { idx: h.duel.idx, total: room.pyhRound.duels.length, a: room.pyhRound.duels[h.duel.idx][0], b: room.pyhRound.duels[h.duel.idx][1], acc: room.pyhRound.acc, score: room.pyh.score, from: room.pyh.from, to: room.pyh.to } : null,
     };
   }
   function broadcast() {
@@ -423,6 +508,7 @@ module.exports = function (db) {
       room.players = t0.flatMap((x, i) => [x, t1[i]]);
       room.players.forEach((x, i) => (x.seat = i));
       room.target = m.target === 15 ? 15 : 30;
+      if (!(room.target === 15 ? [10] : [15, 20, 25]).includes(room.pyh.to)) room.pyh.to = room.target === 15 ? 10 : 25; // `to` siempre menor al objetivo
       if (room.bet > 0) {
         for (const x of room.players) if (!x.bot) db.credit(db.byId(x.id), -room.bet, 'Truco: apuesta');
         room.escrow = true;
@@ -456,6 +542,14 @@ module.exports = function (db) {
       room.pace = m.value;
       return null;
     }
+    if (m.a === 'pyh') { // modo punta y hacha (solo 4 o 6 jugadores, solo el host, solo en el lobby)
+      if (!isHost || room.phase !== 'lobby') return 'Solo el host en el lobby';
+      const OPT = { on: [true, false], from: [5, 6, 10], when: ['any', 'both'], to: [10, 15, 20, 25], score: ['sum', 'diff'] };
+      if (!OPT[m.key] || !OPT[m.key].includes(m.value)) return 'Opción inválida';
+      if (n() < 4 && m.value !== false) return 'Punta y hacha: solo con 4 o 6 jugadores';
+      room.pyh[m.key] = m.value;
+      return null;
+    }
     if (m.a === 'team') {
       if (room.phase !== 'lobby') return 'Partida en curso';
       p.team = 1 - p.team;
@@ -469,12 +563,13 @@ module.exports = function (db) {
     if (m.a === 'rehand') {
       if (room.phase !== 'playing') return 'No hay partida';
       if (room.hand.over) return 'La mano ya terminó';
-      log(`${p.name} reinició la mano (se reparte de nuevo)`); deal();
+      log(`${p.name} reinició la mano (se reparte de nuevo)`);
+      if (room.hand.duel) { deal({ idx: room.pyhRound.idx, ring: room.hand.ring }); } else deal(); // en un duelo se vuelve a repartir ese duelo
       return null;
     }
     if (m.a === 'reset') {
       if (!isHost) return 'Solo el host';
-      clearTimeout(dealTimer); refund(); room.phase = 'lobby'; room.hand = null; room.winner = null; room.scores = [0, 0];
+      clearTimeout(dealTimer); refund(); room.phase = 'lobby'; room.hand = null; room.winner = null; room.scores = [0, 0]; room.pyhRound = null; room.pyhPrev = false;
       return null;
     }
     if (m.a === 'leave') {
@@ -489,9 +584,11 @@ module.exports = function (db) {
   }
 
   // `internals` solo lo usan los tests de reglas (arman manos fijas y juegan por asiento)
-  return { act, view, broadcast, addClient, ping, has, internals: { room, options, deal, seatAct, envidoValue } };
+  return { act, view, broadcast, addClient, ping, has, internals: { room, options, deal, seatAct, envidoValue, startGame } };
 };
 module.exports.power = power;
 module.exports.envidoPts = envidoPts;
 module.exports.handWinner = handWinner;
 module.exports.envidoRaises = envidoRaises;
+module.exports.pies = pies;
+module.exports.sureCut = sureCut;
