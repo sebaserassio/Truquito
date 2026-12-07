@@ -5,7 +5,7 @@ Las pruebas usan `node:test` y `node:assert`, sin dependencias. Validan las regl
 ## Cómo correrlas
 
 - **Todo:** `npm test`, que es `node --test test/` (`package.json`).
-- **Con Node 22** (el de este entorno, v22.23.5): `node --test test/` toma la carpeta como un único archivo. Eso corre solo `test/index.js`, que lanza `node --test` sobre cada `test/*.test.js` con la salida heredada. Por eso el resumen de nivel superior dice `tests 1`, y el detalle aparece como TAP anidado (líneas `# ok`). No es un fallo. Según el comentario de `index.js`, en Node 20 el runner recorre la carpeta solo y el índice no hace nada; eso no lo verifiqué acá.
+- **Con Node 22** (v22.23.5 al redactar esto): `node --test test/` toma la carpeta como un único archivo. Eso corre solo `test/index.js`, que lanza `node --test` sobre cada `test/*.test.js` con la salida heredada. Por eso el resumen de nivel superior dice `tests 1`, y el detalle aparece como TAP anidado (líneas `# ok`). No es un fallo. Según el comentario de `index.js`, en Node 20 el runner recorre la carpeta solo y el índice no hace nada; eso no lo verifiqué acá.
 - **Sin el índice:** `node --test test/*.test.js` corre los mismos archivos directamente. Al redactar esto: 406 casos (391 `test()` de primer nivel más subtests), 0 fallos, unos 56 s en esta máquina.
 - **Un archivo:** `node --test test/voice-rules.test.js` (7 tests, menos de 1 s).
 
@@ -73,7 +73,7 @@ Regla del proyecto (CLAUDE.md): verificar en vertical y en horizontal, sin error
 - Celular parado: 360×640 a 430×932.
 - Celular acostado: 667×375 a 932×430.
 
-Playwright **no es dependencia del repo** (no está en `package.json`). Se instala y se usa fuera del repo, en un directorio temporal, y no se guardan scripts de UI en el proyecto. En este entorno hay un binario `playwright` en el PATH; el comando de instalación no está documentado en el repo.
+Playwright **no es dependencia del repo** (no está en `package.json`). Se instala y se usa fuera del repo, en un directorio temporal, y no se guardan scripts de UI en el proyecto. El repo no documenta el comando de instalación.
 
 Chequeos sugeridos (no son tests del repo):
 

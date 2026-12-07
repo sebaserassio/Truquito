@@ -63,7 +63,7 @@ Cada juego tiene su **manual con buscador** (botón 📖 arriba, también en ple
 Se adapta a celular parado y acostado (en horizontal usa dos columnas), tablets y escritorio. El 3D usa WebGL (three.js, copiado en el repo); si el navegador no tiene WebGL, cada juego muestra su versión 2D.
 
 ## Tests
-`node --test test/*.test.js` (sin instalar nada) valida las reglas de cada juego, los pagos, el escrow, los permisos y las frases de voz. Ver [docs/pruebas.md](docs/pruebas.md).
+`npm test` (o `node --test test/*.test.js` para ver el resumen real; sin instalar nada) valida las reglas de cada juego, los pagos, el escrow, los permisos y las frases de voz. Ver [docs/pruebas.md](docs/pruebas.md).
 
 ## Recursos de terceros
 Fuentes, confeti, QR, cartas de póker y three.js están copiados en el repo (ver `public/vendor/LICENSES.md`); no se necesita internet para jugar (el chat de voz por internet usa un servidor STUN público, ver docs).

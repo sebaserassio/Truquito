@@ -102,7 +102,7 @@ test/              tests de reglas con node:test, sin dependencias (`node --test
 ## Cómo probar
 - Levantar con datos descartables: `PORT=3111 DATA_FILE=/tmp/x.json BOT_SPEED=0.02 node server.js`.
 - Variables útiles: `START_BALANCE`, `BOT_SPEED` (acelera bots), `RL_BET_MS` / `RL_SPIN_MS` / `RL_RESULT_MS` (ruleta).
-- Tests: `node --test test/*.test.js` (reglas de cada juego, pagos, escrow, permisos, frases de voz). Debe pasar siempre antes de commitear. (`npm test` solo ejecuta el índice `test/index.js` con este Node; usar el comando de arriba.) Usar `VIDA_FILE=/tmp/x.json` al levantar el server de prueba para no ensuciar el repo con `data-vida.json`.
+- Tests: `npm test` (reglas de cada juego, pagos, escrow, permisos, frases de voz). Debe pasar siempre antes de commitear. Con Node 22 `npm test` ejecuta `test/index.js`, que lanza `node --test` sobre cada `test/*.test.js`: la consola muestra "tests 1" (resumen del índice) y los casos reales van anidados como comentarios; el código de salida refleja los fallos. Para ver el resumen real: `node --test test/*.test.js`. Usar `VIDA_FILE=/tmp/x.json` al levantar el server de prueba para no ensuciar el repo con `data-vida.json`.
 - Verificar la UI con Playwright en vertical y horizontal (ver tamaños arriba), sin errores de consola, mirando las capturas. No dar algo por andando sin correrlo.
 
 ## Convenciones
