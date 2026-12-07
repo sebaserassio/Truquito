@@ -4,7 +4,9 @@ let VD = null;
 const vd = {
   board: null, groups: null, unmort: null, mode: '', lastMsg: 0, seq: -1, rid: -1, dl: 0, joinTried: false,
   shown: [], queue: [], walking: [], cash: [], keys: {}, timer: 0, modal: null, tr: null, trades: new Set(), curSeen: -1, cardKey: '', over: false,
+  gl: false, useGL: false, ms: { roll: 1350, step: 150, card: 3300 }, cashAnim: [], hold: [], then: [], camFix: false, hidden: false,
 };
+const vdReduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const VPC = ['#e63946', '#2d7dd2', '#2fbf71', '#f4c430', '#9b5de5', '#ff8c42', '#ff7ac8', '#eeeeee']; // 8 colores; además cada peón lleva su número y una forma distinta (daltonismo)
 const vdPawnTxt = (c) => (c === 3 || c === 7 || c === 5 || c === 6 ? '#2a2113' : '#fff');
 const vdPawnHtml = (c, mini) => `<i class="vdpawn ${mini ? 'mini' : ''}" data-s="${c % 4}" data-n="${c + 1}" style="--pc:${VPC[c]};--pt:${vdPawnTxt(c)}"></i>`;
@@ -23,8 +25,12 @@ async function enterVida() {
   Voice.reset('vida');
   screen = 'vida'; render();
   if (!vd.board) {
-    try { const b = await (await fetch(`/g/vida/state?id=${id}&board=1`, { cache: 'no-store' })).json(); vd.board = b.board; vd.groups = b.groups; vd.unmort = b.unmort; } catch (e) { return toast('Sin conexión con el host'); }
+    try { const b = await (await fetch(`/g/vida/state?id=${id}&board=1`, { cache: 'no-store' })).json(); vd.board = b.board; vd.groups = b.groups; vd.unmort = b.unmort; if (b.ms) vd.ms = b.ms; } catch (e) { return toast('Sin conexión con el host'); }
   }
+  // tablero 3D (three.js) si el navegador tiene WebGL; si no, el tablero CSS de respaldo. localStorage.vdcss = '1' fuerza el de respaldo.
+  vd.camFix = localStorage.getItem('vdcam') === 'fix';
+  vd.gl = localStorage.getItem('vdcss') !== '1' && typeof VG !== 'undefined' && (await need3d());
+  if (vd.gl) { try { await Promise.race([Promise.all([document.fonts.load('900 60px "Playfair Display"'), document.fonts.load('800 30px Inter')]), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* sin fuentes: usa las de respaldo */ } }
   if (screen !== 'vida') return;
   openStream('vida', '/g/vida/events?id=' + id, vdApply);
   clearInterval(vd.timer); vd.timer = setInterval(vdTick, 250);
@@ -49,9 +55,9 @@ function vdApply(d) {
 function vdEffects(p, d) {
   const me = d.you;
   if (d.rid !== p.rid && d.dice) { vdRoll(d.dice); }
+  vdMoney(p, d);
   d.players.forEach((q, k) => {
     const pq = p.players[k]; if (!pq) return;
-    if (q.cash !== pq.cash && vd.mode === 'game') { const df = q.cash - pq.cash; if (Math.abs(df) >= 1) vdFloat(k, (df > 0 ? '+' : '−') + vm(Math.abs(df)), df > 0 ? 'up' : 'dn'); if (k === me) { df > 0 ? Snd.chip() : Snd.tone(300, 0.14, 'sawtooth', 0.04, 0, 190); } }
     if (q.alive !== pq.alive && !q.alive) { Snd.lose(); }
     if (q.jail && !pq.jail) { Snd.lose(); if (k === me) Snd.vib([80, 40, 80]); }
   });
@@ -65,6 +71,40 @@ function vdEffects(p, d) {
   for (const id of mine) if (!vd.trades.has(id)) { Snd.bell(); Snd.vib([40, 30, 40]); toast('🤝 Te hicieron una oferta de intercambio'); }
   vd.trades = mine;
   if (d.phase === 'over' && p.phase !== 'over') vdOver(d);
+}
+// Plata: se empareja quien paga con quien cobra (mismo monto) y las monedas viajan de uno al otro; si no, del/al banco (centro).
+// Los números del panel y los "+$" recién se mueven cuando el peón terminó de caminar (la plata ya cambió en el server).
+function vdMoney(p, d) {
+  const diffs = [];
+  d.players.forEach((q, k) => { const pq = p.players[k]; if (pq && q.cash !== pq.cash) diffs.push({ k, df: q.cash - pq.cash }); });
+  if (!diffs.length) return;
+  const used = new Set(), flows = [];
+  diffs.filter((x) => x.df < 0).forEach((a) => { const m = diffs.find((b) => b.df > 0 && !used.has(b.k) && b.df === -a.df); if (m) { used.add(m.k); used.add(a.k); flows.push({ from: a.k, to: m.k, amt: m.df }); } });
+  diffs.forEach((x) => { if (!used.has(x.k)) flows.push(x.df < 0 ? { from: x.k, to: -1, amt: -x.df } : { from: -1, to: x.k, amt: x.df }); });
+  flows.forEach(vdFlow);
+}
+function vdFlow(f) {
+  const hold = performance.now() + 3500; if (f.from >= 0) vd.hold[f.from] = hold; if (f.to >= 0) vd.hold[f.to] = hold;
+  vdArrived(f.from >= 0 ? f.from : f.to, () => {
+    const land = () => { if (f.to >= 0) { vd.hold[f.to] = 0; vdCashTo(f.to); vdFloat(f.to, '+' + vm(f.amt), 'up'); if (f.to === VD.you) Snd.chip(); else Snd.tone(1500, 0.05, 'sine', 0.03); } };
+    if (f.from >= 0) { vd.hold[f.from] = 0; vdCashTo(f.from); vdFloat(f.from, '−' + vm(f.amt), 'dn'); if (f.from === VD.you) Snd.tone(300, 0.14, 'sawtooth', 0.04, 0, 190); }
+    if (vd.useGL) VG.coins(f.from, f.to, f.amt, land); else land();
+  });
+}
+const vdArrived = (k, fn) => { if (vd.walking[k]) (vd.then[k] = vd.then[k] || []).push(fn); else fn(); };
+function vdCashTo(k) { // contador que sube o baja hasta la plata real del jugador
+  const el = $('vcash' + k), p = VD && VD.players[k]; if (!el || !p) return;
+  cancelAnimationFrame(vd.cashAnim[k]); vd.cashAnim[k] = 0;
+  const from = vd.cash[k] === undefined ? p.cash : vd.cash[k], to = p.cash, txt = (v) => (p.alive ? vm(v) : 'Quebró');
+  if (from === to || vdReduced() || document.hidden) { vd.cash[k] = to; el.textContent = txt(to); return; }
+  el.classList.remove('up', 'dn'); void el.offsetWidth; el.classList.add(to > from ? 'up' : 'dn');
+  const t0 = performance.now(), dur = Math.min(900, 350 + Math.abs(to - from) * 0.6);
+  const step = (now) => {
+    const u = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - u, 3); vd.cash[k] = Math.round(from + (to - from) * e);
+    const cur = $('vcash' + k); if (cur) cur.textContent = txt(u < 1 ? vd.cash[k] : to);
+    if (u < 1) vd.cashAnim[k] = requestAnimationFrame(step); else { vd.cashAnim[k] = 0; vd.cash[k] = VD.players[k] ? VD.players[k].cash : to; if (VD.players[k] && VD.players[k].cash !== to) vdCashTo(k); }
+  };
+  vd.cashAnim[k] = requestAnimationFrame(step);
 }
 function vdOver(d) {
   if (vd.over) return; vd.over = true;
@@ -100,8 +140,8 @@ function vdLobby(app) {
   }
   app.innerHTML = hdr(VD.balance) + `<div class="lobby">${ttl('🎲', 'La Vida')}<div class="lsplit"><div class="la">${a}</div><div class="lb">${b}</div></div></div>`;
 }
-async function vdLeave() { const j = await vdAct('leave'); if (j) { clearInterval(vd.timer); home(); } }
-function vdHome() { clearInterval(vd.timer); home(); }
+async function vdLeave() { const j = await vdAct('leave'); if (j) { clearInterval(vd.timer); VG.dispose(); home(); } }
+function vdHome() { clearInterval(vd.timer); VG.dispose(); home(); }
 
 // ---------- armado del tablero ----------
 function vdCellHtml(sq) {
@@ -115,9 +155,33 @@ const vdPips = { 1: [[2, 2]], 2: [[1, 1], [3, 3]], 3: [[1, 1], [2, 2], [3, 3]], 
 const vdDie = (k) => `<div class="vddie" id="vdie${k}"><div class="vdcube" id="vcube${k}">${[1, 2, 3, 4, 5, 6].map((v) => `<div class="vdf f${v}">${vdPips[v].map(([r, c]) => `<i style="grid-area:${r}/${c}"></i>`).join('')}</div>`).join('')}</div></div>`;
 
 function vdBuild(app) {
-  vd.mode = 'game'; vd.keys = {}; vd.shown = []; vd.queue = []; vd.walking = []; vd.cash = VD.players.map((p) => p.cash); vd.seq = VD.seq; vd.rid = VD.rid; vd.over = VD.phase === 'over'; vd.cardKey = '';
-  app.innerHTML = `<div id="vd" class="split vida"><div id="vdhdr" style="order:-1;grid-column:1/-1"></div>
-    <div class="sa"><div class="vdstage o2" id="vdstage"><div class="vdscene"><div class="vdboard" id="vdboard">
+  VG.dispose(); vd.cashAnim.forEach((x) => cancelAnimationFrame(x));
+  vd.mode = 'game'; vd.keys = {}; vd.shown = []; vd.queue = []; vd.walking = []; vd.then = []; vd.hold = []; vd.cashAnim = []; vd.cash = VD.players.map((p) => p.cash); vd.seq = VD.seq; vd.rid = VD.rid; vd.over = VD.phase === 'over'; vd.cardKey = '';
+  const shell = (stage) => `<div id="vd" class="split vida"><div id="vdhdr" style="order:-1;grid-column:1/-1"></div>
+    <div class="sa">${stage}</div>
+    <div class="sb">
+      <div class="vdstatus o1" id="vdstatus"><div id="vdst"></div><div class="bar"><i id="vdbar"></i></div></div>
+      <div class="vdplayers o3" id="vdplayers"></div>
+      <div class="vdtrades o4" id="vdtrades"></div>
+      <div class="vdlog o5" id="vdlog"></div>
+      <div class="dock vddock" id="vddock"></div>
+    </div></div>`;
+  vd.useGL = false;
+  if (vd.gl) {
+    app.innerHTML = shell(`<div class="vdstage gl o2" id="vdstage"><button class="vdcambtn ${vd.camFix ? 'off' : ''}" id="vdcam" onclick="vdCamToggle()" aria-label="Cámara automática">🎥</button>
+      <div class="vdfloats" id="vdfloats"></div><div class="vddeed" id="vddeed"></div><div class="vdover" id="vdover"></div></div>`);
+    let ok = false;
+    try {
+      ok = VG.init({ host: $('vdstage'), board: vd.board, groups: vd.groups, cols: VPC.map((c) => ({ c, t: vdPawnTxt(VPC.indexOf(c)) })),
+        onTap: (sq) => { Snd.click(); vdModal('card', sq); }, onLost: () => { vd.gl = false; VG.dispose(); vd.mode = ''; render(); } });
+    } catch (e) { console.error('La Vida 3D:', e); ok = false; }
+    if (ok) {
+      vd.useGL = true;
+      VG.setPlayers(VD.players); VG.syncBoard(VD, (o) => VPC[VD.players[o].col], true); VG.setDice(VD.dice || [1, 1], VD.rid); VG.setTurn(VD.cur, VD.phase === 'playing'); vdCamPolicy();
+    } else vd.gl = false;
+  }
+  if (!vd.useGL) {
+    app.innerHTML = shell(`<div class="vdstage o2" id="vdstage"><div class="vdscene"><div class="vdboard" id="vdboard">
       ${Array.from({ length: 40 }, (_, k) => vdCellHtml(k)).join('')}
       <div class="vdcenter" id="vdcenter">
         <div class="vdlogo"><b>La Vida</b><small>propiedades · negocios · suerte</small></div>
@@ -127,17 +191,23 @@ function vdBuild(app) {
       </div>
       <div class="vdpawns" id="vdpawns"></div><div class="vdfloats" id="vdfloats"></div>
     </div></div>
-    <div class="vdover" id="vdover"></div></div></div>
-    <div class="sb">
-      <div class="vdstatus o1" id="vdstatus"><div id="vdst"></div><div class="bar"><i id="vdbar"></i></div></div>
-      <div class="vdplayers o3" id="vdplayers"></div>
-      <div class="vdtrades o4" id="vdtrades"></div>
-      <div class="vdlog o5" id="vdlog"></div>
-      <div class="dock vddock" id="vddock"></div>
-    </div></div>`;
-  $('vdboard').onclick = (e) => { const c = e.target.closest('.vdcell'); if (c) { Snd.click(); vdModal('card', +c.dataset.sq); } };
+    <div class="vdover" id="vdover"></div></div>`);
+    $('vdboard').onclick = (e) => { const c = e.target.closest('.vdcell'); if (c) { Snd.click(); vdModal('card', +c.dataset.sq); } };
+    vdDiceSet(VD.dice || [1, 1], false);
+  }
   VD.players.forEach((p, k) => { vd.shown[k] = p.pos; vd.queue[k] = []; });
-  vdDiceSet(VD.dice || [1, 1], false);
+}
+function vdCamToggle() {
+  vd.camFix = !vd.camFix; localStorage.setItem('vdcam', vd.camFix ? 'fix' : 'auto'); Snd.click();
+  const b = $('vdcam'); if (b) b.classList.toggle('off', vd.camFix);
+  toast(vd.camFix ? '🎥 Cámara fija' : '🎥 La cámara sigue al que juega'); vdCamPolicy();
+}
+// qué mira la cámara: vista general; sigue al peón mientras se mueve o saca carta; se acerca cuando hay que decidir la compra
+function vdCamPolicy() {
+  if (!vd.useGL || !VD) return;
+  const d = VD; let mode = 'view';
+  if (!vd.camFix && d.phase === 'playing' && d.players[d.cur] && d.players[d.cur].alive) mode = d.tp === 'moving' || d.tp === 'card' ? 'follow' : d.tp === 'buy' ? 'deed' : 'view';
+  VG.cam(mode, d.cur);
 }
 
 // ---------- actualización ----------
@@ -146,7 +216,8 @@ function vdUpdate() {
   const d = VD, me = d.you, mine = d.cur === me && d.players[me] && d.players[me].alive;
   $('vdhdr').innerHTML = hdr(d.balance);
   // casilleros
-  document.querySelectorAll('#vdboard .vdcell').forEach((el) => {
+  if (vd.useGL) VG.syncBoard(d, (o) => VPC[d.players[o].col]);
+  else document.querySelectorAll('#vdboard .vdcell').forEach((el) => {
     const sq = +el.dataset.sq, o = d.own[sq], l = d.lvl[sq], m = d.mort[sq], key = `${o}|${l}|${m}`;
     if (el.dataset.k === key) return;
     el.dataset.k = key;
@@ -155,7 +226,7 @@ function vdUpdate() {
     const band = el.querySelector('.vdband');
     if (band) band.innerHTML = l >= 5 ? '<u class="big"></u>' : '<u></u>'.repeat(l);
   });
-  vdPawns(); vdCenter(); vdStatus(); vdPlayersPanel(); vdTradesPanel(); vdDock(); vdLogPanel(); vdOverPanel();
+  vdPawns(); vdCenter(); vdCamPolicy(); vdStatus(); vdPlayersPanel(); vdTradesPanel(); vdDock(); vdLogPanel(); vdOverPanel();
   if (vd.modal) vdModalRender();
 }
 function vdTurnText() {
@@ -175,22 +246,33 @@ function vdTurnText() {
 function vdStatus() {
   const d = VD;
   $('vdstatus').classList.toggle('mine', d.cur === d.you);
-  vdSet('vdst', `<span>${vdTurnText()}</span><small>Ronda ${d.round}${d.limit ? '/' + d.limit : ''}${d.bet ? ` · pozo 🪙 ${fmt(d.pot)}` : ''}</small>`);
+  vdSet('vdst', `<span>${d.phase === 'playing' && d.players[d.cur] ? vdPawnHtml(d.players[d.cur].col, true) : ''}${vdTurnText()}</span><small>Ronda ${d.round}${d.limit ? '/' + d.limit : ''}${d.bet ? ` · pozo 🪙 ${fmt(d.pot)}` : ''}</small>`);
 }
 function vdTick() {
-  if (screen !== 'vida') return clearInterval(vd.timer);
+  if (screen !== 'vida') { clearInterval(vd.timer); VG.dispose(); return; }
   const bar = $('vdbar'); if (!bar || !VD) return;
+  const now = performance.now();
+  VD.players.forEach((p, k) => { if (vd.mode === 'game' && !vd.cashAnim[k] && vd.cash[k] !== p.cash && now > (vd.hold[k] || 0)) vdCashTo(k); });
   const left = vd.dl ? Math.max(0, vd.dl - performance.now()) : 0;
   bar.style.width = vd.dl && VD.durMs ? (left / VD.durMs) * 100 + '%' : '0';
   if (VD.cur === VD.you && vd.dl && left < 10000 && left > 0) { const s = Math.ceil(left / 1000); if (s !== vd.tickS) { vd.tickS = s; Snd.tick(0.05); } }
 }
 
 // ---------- paneles ----------
+const vdDots = (k) => { // una marca por propiedad (color del barrio; con borde dorado si tiene el barrio completo; tachada si está hipotecada)
+  const d = VD, full = (g) => vd.board.every((s, q) => s.g !== g || d.own[q] === k);
+  return vd.board.map((s, q) => (d.own[q] === k ? `<i class="vdot ${d.mort[q] ? 'm' : ''} ${s.t === 'prop' && full(s.g) ? 'f' : ''}" style="--gc:${s.t === 'prop' ? vd.groups[s.g].c : '#c9bfa0'}"></i>` : '')).join('');
+};
 function vdPlayersPanel() {
   const d = VD;
-  vdSet('vdplayers', d.players.map((p, k) => `<button class="vdpl ${k === d.cur ? 'turn' : ''} ${k === d.you ? 'me' : ''} ${p.alive ? '' : 'dead'}" onclick="vdPlayerTap(${k})">
+  const tpl = d.players.map((p, k) => `<button class="vdpl ${k === d.cur ? 'turn' : ''} ${k === d.you ? 'me' : ''} ${p.alive ? '' : 'dead'}" onclick="vdPlayerTap(${k})">
     ${vdPawnHtml(p.col, true)}<span class="nm"><em class="vdn">${p.col + 1}</em>${esc(p.name)}${p.bot ? ' 🤖' : p.auto ? ' 🤖' : ''}${p.online ? '' : ' 💤'}${p.jail ? ' 🚓' : ''}${p.jc ? ' 🎟️' : ''}</span>
-    <b class="cash">${p.alive ? vm(p.cash) : 'Quebró'}</b><small>${p.alive ? `Patrim. ${vm(p.net)} · ${p.n} prop.` : ''}</small></button>`).join(''));
+    <b class="cash" id="vcash${k}">\u0001C${k}\u0001</b><small>${p.alive ? `Patrim. <span id="vnet${k}">\u0001N${k}\u0001</span> · ${p.n} prop.` : ''}</small>${p.alive && p.n ? `<span class="vdots">${vdDots(k)}</span>` : ''}</button>`).join('');
+  if (vd.keys.vdplayers !== tpl) {
+    vd.keys.vdplayers = tpl;
+    $('vdplayers').innerHTML = tpl.replace(/\u0001C(\d+)\u0001/g, (_, k) => (d.players[k].alive ? vm(vd.cash[k] === undefined ? d.players[k].cash : vd.cash[k]) : 'Quebró')).replace(/\u0001N(\d+)\u0001/g, (_, k) => vm(d.players[k].net));
+  }
+  d.players.forEach((p, k) => { const el = $('vnet' + k); if (el) el.textContent = vm(p.net); });
 }
 function vdPlayerTap(k) {
   const d = VD; Snd.click();
@@ -250,6 +332,7 @@ function vdSyncPawns(d) {
     if (vd.shown[k] === undefined) { vd.shown[k] = p.pos; vd.queue[k] = []; return; }
     const last = vd.queue[k].length ? vd.queue[k][vd.queue[k].length - 1] : vd.shown[k];
     if (p.pos === last) return;
+    if (document.hidden) { vd.queue[k] = []; vd.shown[k] = p.pos; vdPlacePawn(k, true, 600, true); return; } // pestaña oculta: sin caminata
     const fw = (p.pos - last + 40) % 40, bw = (last - p.pos + 40) % 40;
     if (fw <= 12) for (let i = 1; i <= fw; i++) vd.queue[k].push((last + i) % 40);
     else if (bw <= 3) for (let i = 1; i <= bw; i++) vd.queue[k].push((last - i + 40) % 40);
@@ -259,15 +342,17 @@ function vdSyncPawns(d) {
 }
 function vdWalk(k) {
   const q = vd.queue[k];
-  if (!q || !q.length) { vd.walking[k] = false; return; }
+  if (!q || !q.length) { vd.walking[k] = false; const th = vd.then[k] || []; vd.then[k] = []; th.forEach((fn) => fn()); return; }
   vd.walking[k] = true;
-  const nxt = q.shift(), jump = nxt < 0, sq = jump ? -1 - nxt : nxt;
+  const nxt = q.shift(), jump = nxt < 0, sq = jump ? -1 - nxt : nxt, gap = jump ? (vd.useGL ? 760 : 520) : Math.max(60, q.length > 4 ? 70 : Math.round(vd.ms.step * 0.87));
   vd.shown[k] = sq;
-  vdPlacePawn(k, jump);
+  vdPlacePawn(k, jump, gap, !q.length);
   if (!jump) Snd.tone(480 + (sq % 5) * 30, 0.05, 'triangle', 0.05);
-  setTimeout(() => vdWalk(k), jump ? 520 : Math.max(60, q.length > 4 ? 70 : 130));
+  if (!q.length) Snd.noise(0.05, 0.1, 500, 0.02, 1); // apoya
+  setTimeout(() => vdWalk(k), gap);
 }
 function vdPawns() {
+  if (vd.useGL) { VG.setPlayers(VD.players); VG.setTurn(VD.cur, VD.phase === 'playing'); return; }
   const host = $('vdpawns'); if (!host) return;
   if (host.children.length !== VD.players.length) {
     host.innerHTML = VD.players.map((p, k) => `<div class="vdpw" id="vpw${k}"><div class="vdstand">${vdPawnHtml(p.col)}</div></div>`).join('');
@@ -278,7 +363,8 @@ function vdPawns() {
     el.classList.toggle('cur', k === VD.cur && VD.phase === 'playing'); el.classList.toggle('gone', !p.alive); el.classList.toggle('jailed', p.jail && vd.shown[k] === 10);
   });
 }
-function vdPlacePawn(k, jump) {
+function vdPlacePawn(k, jump, gap, last) {
+  if (vd.useGL) return VG.pawnTo(k, vd.shown[k], jump, (gap || 130) * 0.95, VD.players[k] ? VD.players[k].jail : false, last);
   const el = $('vpw' + k); if (!el) return;
   const [x, y] = vdXY(vd.shown[k]);
   el.style.left = x + '%'; el.style.top = y + '%';
@@ -298,15 +384,21 @@ function vdSlots() {
 }
 function vdFloat(k, text, cls) {
   const host = $('vdfloats'); if (!host || !vd.board) return;
-  const [x, y] = vdXY(vd.shown[k] === undefined ? VD.players[k].pos : vd.shown[k]);
-  const el = document.createElement('div'); el.className = 'vdfl ' + cls; el.textContent = text;
-  el.style.left = x + '%'; el.style.top = y + '%';
-  host.appendChild(el); setTimeout(() => el.remove(), 1600);
+  const el = document.createElement('div');
+  if (vd.useGL) {
+    const xy = VG.pawnScreen(k, 1.05); if (!xy) return;
+    el.className = 'vdfl2 ' + cls; el.style.left = xy[0] + 'px'; el.style.top = xy[1] + 'px';
+  } else {
+    const [x, y] = vdXY(vd.shown[k] === undefined ? VD.players[k].pos : vd.shown[k]);
+    el.className = 'vdfl ' + cls; el.style.left = x + '%'; el.style.top = y + '%';
+  }
+  el.textContent = text; host.appendChild(el); setTimeout(() => el.remove(), 1700);
 }
 
 // ---------- centro: dados, carta, ficha ----------
 const vdFace = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
 function vdDiceSet(d, animate) {
+  if (vd.useGL) return VG.setDice(d, VD ? VD.rid : 0);
   [0, 1].forEach((k) => {
     const c = $('vcube' + k); if (!c) return;
     const [rx, ry] = vdFace[d[k]], spin = animate ? 360 * (2 + k) : 0;
@@ -315,6 +407,10 @@ function vdDiceSet(d, animate) {
   });
 }
 function vdRoll(d) {
+  if (vd.useGL) { // 3D: el server ya sorteó; los dados ruedan, rebotan y terminan mostrando `d`. Dura menos que ROLL_MS: la voz dice "Sacó N" cuando ya terminaron
+    VG.roll(d, vd.ms.roll - 130, VD.rid, (i) => { Snd.noise(0.05, 0.28 - i * 0.06, 1100 + Math.random() * 900, 0, 2); Snd.tone(190 + i * 50 + Math.random() * 60, 0.05, 'square', 0.03); if (!i) Snd.vib(25); });
+    return;
+  }
   const host = $('vddice'); if (!host) return;
   [0, 1].forEach((k) => { const c = $('vcube' + k); c.style.transition = 'none'; c.style.transform = `rotateX(${(k ? 540 : 720)}deg) rotateY(${(k ? 720 : 540)}deg)`; });
   void host.offsetWidth;
@@ -340,27 +436,30 @@ function vdCenter() {
   const d = VD, p = d.players[d.cur];
   // carta
   const ck = d.card ? d.card.deck + '|' + d.card.t : '';
-  const cardEl = $('vdcard');
   if (ck !== vd.cardKey) {
     vd.cardKey = ck;
-    if (d.card) {
-      const sue = d.card.deck === 'suerte';
-      cardEl.className = 'vdcard show ' + d.card.deck;
-      cardEl.querySelector('.vdcfront').innerHTML = `<span>${sue ? '🍀' : '📮'}</span><b>${sue ? 'SUERTE' : 'IMPREVISTO'}</b>`;
-      $('vdcback').innerHTML = `<b>${sue ? '🍀 Suerte' : '📮 Imprevisto'}</b><p>${esc(d.card.t)}</p>`;
-      setTimeout(() => cardEl.classList.add('flip'), 350);
-    } else cardEl.className = 'vdcard';
+    if (vd.useGL) VG.card(d.card);
+    else {
+      const cardEl = $('vdcard');
+      if (d.card) {
+        const sue = d.card.deck === 'suerte';
+        cardEl.className = 'vdcard show ' + d.card.deck;
+        cardEl.querySelector('.vdcfront').innerHTML = `<span>${sue ? '🍀' : '📮'}</span><b>${sue ? 'SUERTE' : 'IMPREVISTO'}</b>`;
+        $('vdcback').innerHTML = `<b>${sue ? '🍀 Suerte' : '📮 Imprevisto'}</b><p>${esc(d.card.t)}</p>`;
+        setTimeout(() => cardEl.classList.add('flip'), 350);
+      } else cardEl.className = 'vdcard';
+    }
   }
   // ficha de propiedad al caer
   const deed = $('vddeed');
   if (d.tp === 'buy' && p) { vdSet('vddeed', vdDeedHtml(p.pos, false), 'b' + p.pos); deed.classList.add('show'); }
   else { deed.classList.remove('show'); }
-  $('vddice').classList.toggle('hide', !!d.card || d.tp === 'buy');
+  if (!vd.useGL) $('vddice').classList.toggle('hide', !!d.card || d.tp === 'buy');
 }
 
 // ---------- ventanas (ficha, propiedades, intercambio) ----------
-function vdModal(kind, arg) { vd.modal = { kind, arg }; vdModalRender(); }
-function vdModalClose() { const m = $('vdmodal'); if (m) m.remove(); vd.modal = null; vd.tr = null; }
+function vdModal(kind, arg) { vd.modal = { kind, arg }; if (vd.useGL) VG.select(kind === 'card' ? arg : -1); vdModalRender(); }
+function vdModalClose() { const m = $('vdmodal'); if (m) m.remove(); vd.modal = null; vd.tr = null; if (vd.useGL) VG.select(-1); }
 function vdShell(inner) {
   let m = $('vdmodal');
   if (!m) { m = document.createElement('div'); m.id = 'vdmodal'; m.onclick = (e) => { if (e.target === m) vdModalClose(); }; document.body.appendChild(m); }

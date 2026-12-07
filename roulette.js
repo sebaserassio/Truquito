@@ -1,4 +1,4 @@
-// Ruleta europea multijugador. Una mesa global. El server decide el numero (crypto.randomInt)
+// Ruleta americana (0 y 00) multijugador. Una mesa global. El server decide el numero (crypto.randomInt)
 // en el momento de cerrar las apuestas; los clientes solo animan.
 const crypto = require('crypto');
 const RL = require('./public/js/shared-roulette.js');
@@ -13,7 +13,7 @@ module.exports = function (db) {
   const T = { phase: 'betting', endsAt: 0, startedAt: 0, result: null, history: [], round: null };
   const players = new Set();
   const bets = new Map();   // id -> [{ key, nums, mult, amount }]
-  const stacks = new Map(); // id -> [{ key, amount }] (para deshacer)
+  const stacks = new Map(); // id -> [[{ key, amount }]] (para deshacer: cada entrada es una jugada; la corona deshace de una vez)
   const last = new Map();   // id -> apuestas de la ronda anterior (para repetir)
   const clients = new Map();
   let timer = null;
@@ -21,7 +21,7 @@ module.exports = function (db) {
   const total = (id) => (bets.get(id) || []).reduce((a, b) => a + b.amount, 0);
   const user = (id) => db.byId(id);
 
-  function place(id, key, nums, mult, amount) {
+  function place(id, key, nums, mult, amount, group) {
     const u = user(id);
     const list = bets.get(id) || [];
     const spot = list.find((b) => b.key === key);
@@ -31,7 +31,7 @@ module.exports = function (db) {
     if (spot) spot.amount += amount; else list.push({ key, nums, mult, amount });
     bets.set(id, list);
     if (!stacks.has(id)) stacks.set(id, []);
-    stacks.get(id).push({ key, amount });
+    if (group) group.push({ key, amount }); else stacks.get(id).push([{ key, amount }]);
     if (!T.endsAt) { T.endsAt = Date.now() + BET_MS; timer = setTimeout(startSpin, BET_MS); }
     return null;
   }
@@ -63,7 +63,7 @@ module.exports = function (db) {
     T.phase = 'spinning';
     feed.say(2, 'No va más', true);
     T.startedAt = Date.now();
-    T.result = crypto.randomInt(37);
+    T.result = crypto.randomInt(RL.WHEEL.length);
     broadcast();
     timer = setTimeout(resolve, SPIN_MS);
   }
@@ -83,7 +83,7 @@ module.exports = function (db) {
     T.history.push(n);
     if (T.history.length > 30) T.history.shift();
     T.phase = 'result';
-    feed.say(2, n === 0 ? 'Sale el cero' : `Sale el ${n}, ${{ red: 'rojo', black: 'negro' }[RL.color(n)]}`, true);
+    feed.say(2, n === 0 ? 'Sale el cero' : n === RL.DZ ? 'Sale el doble cero' : `Sale el ${n}, ${{ red: 'rojo', black: 'negro' }[RL.color(n)]}`, true);
     const wins = rows.filter((r) => r.net > 0);
     if (wins.length === 1) feed.say(3, `Gana ${wins[0].name} ${wins[0].net}`, true);
     else if (wins.length === 2) feed.say(3, `Ganan ${wins[0].name} y ${wins[1].name}`, true);
@@ -124,13 +124,25 @@ module.exports = function (db) {
       case 'undo': {
         const s = stacks.get(id);
         if (!s || !s.length) return null;
-        const { key, amount } = s.pop();
-        remove(id, key, amount);
+        for (const { key, amount } of s.pop().reverse()) remove(id, key, amount);
         return null;
       }
       case 'clear': {
         for (const b of (bets.get(id) || []).slice()) remove(id, b.key, b.amount);
         bets.delete(id); stacks.delete(id);
+        return null;
+      }
+      case 'corona': { // las posiciones alrededor de un numero, cada una con tantas unidades como numeros cubre; todo o nada
+        const n = Number(m.n), unit = Math.trunc(+m.amount);
+        if (!Number.isInteger(n) || n < 1 || n > 36) return 'Número inválido';
+        if (!Number.isFinite(unit) || unit <= 0) return 'Monto inválido';
+        const items = RL.corona(n).map((a) => ({ key: a.key, nums: a.nums, mult: a.mult, amount: unit * a.nums.length }));
+        if (u.balance < items.reduce((a, b) => a + b.amount, 0)) return 'Saldo insuficiente';
+        const lim = batchErr(id, items);
+        if (lim) return lim;
+        const group = [];
+        for (const b of items) { const e = place(id, b.key, b.nums, b.mult, b.amount, group); if (e) return e; }
+        stacks.get(id).push(group);
         return null;
       }
       case 'rebet': {

@@ -114,8 +114,8 @@ const Chat = {
   panel() {
     if (!this.supported) return `<div class="box" style="font-size:13px">🎤 ${this.why()}</div>`;
     if (!this.active) return `<button class="sec" onclick="Chat.join()">🎤 Unirme al chat de voz</button><small class="idle" style="text-align:center">Hasta ${this.max} personas. El audio va directo entre celulares (liviano).</small>`;
-    const names = this.peers.length ? this.peers.map((n) => `${{ ok: '🟢', wait: '🟡', fail: '🔴' }[this.state(n)]} ${esc(n)}`).join(' · ') : 'Nadie más todavía';
-    return `<div class="box" style="font-size:13px"><b>En el chat:</b> ${names}</div>
+    const names = this.peers.length ? this.peers.map((n) => `<span class="peer ${this.state(n)}"><i></i>${esc(n)}</span>`).join('') : '<small class="idle">Nadie más todavía</small>';
+    return `<div><b class="serif" style="font-size:15px">🎙️ En el chat de voz</b><div class="peers">${names}</div></div>
       <div class="btns"><button class="${this.muted ? 'ok' : 'sec'}" onclick="Chat.toggleMic()">${this.muted ? '🎙️ Activar micrófono' : '🔇 Silenciar mi micrófono'}</button><button class="no" onclick="Chat.leave()">Salir del chat</button></div>`;
   },
 };

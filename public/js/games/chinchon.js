@@ -1,5 +1,5 @@
 // Pantalla de Chinchón. El DOM de la partida se arma una vez (chBuild); cada mensaje del server solo actualiza partes.
-// Usa cardHtml-like con los palos SVG de truco.js (`suit`). Prefijo `ch` en todas las globales.
+// Las cartas vienen de la baraja compartida (games/_deck-es.js, DeckES). Prefijo `ch` en todas las globales.
 let CH = null;
 const chv = { sel: null, drag: null, deadline: 0, lastMsg: 0, mode: '', seatSig: '', handKey: '', dockKey: '', infoKey: '', ovKey: '', ovAt: 0, panel: false, confirm: 0, tickS: -1, timer: 0, handNo: 0, dealAnim: false, pendingHand: false, busy: false };
 const CH_FIG = { 10: 'S', 11: 'C', 12: 'R' };
@@ -8,10 +8,13 @@ const CH_SUITS = ['espada', 'basto', 'oro', 'copa'];
 const chCall = (a, extra = {}) => api('/g/chinchon/act', { a, ...extra });
 const chLabel = (c) => `${c.n} de ${c.s}`;
 const chSort = (a, b) => CH_SUITS.indexOf(a.s) - CH_SUITS.indexOf(b.s) || CH_ORD[a.n] - CH_ORD[b.n];
+const chSortNum = (a, b) => CH_ORD[a.n] - CH_ORD[b.n] || CH_SUITS.indexOf(a.s) - CH_SUITS.indexOf(b.s);
+const chSortBy = () => (localStorage.getItem('chsort') === 'num' ? chSortNum : chSort);
+function chToggleSort() { localStorage.setItem('chsort', localStorage.getItem('chsort') === 'num' ? 'suit' : 'num'); Snd.click(); chv.handKey = chv.infoKey = ''; chInfo(); chHand(); }
 const chPts = (c) => (c.n >= 10 ? 10 : c.n);
 
-const chCard = (c, cls = '', attrs = '') => `<div class="card sp ch-c s-${c.s} ${cls}" data-id="${c.id}" ${attrs}><b class="cn">${c.n}</b><span class="cs">${suit(c.s)}</span><span class="cm">${suit(c.s)}</span>${c.n >= 10 ? `<i class="fg">${CH_FIG[c.n]}</i>` : ''}<b class="cn bt">${c.n}</b></div>`;
-const chBack = (cls = '') => `<i class="ch-back ${cls}"></i>`;
+const chCard = (c, cls = '', attrs = '') => DeckES.card(c, 'ch-c ' + cls, attrs);
+const chBack = (cls = '') => DeckES.back('ch-back ' + cls);
 
 function enterChinchon() {
   CH = null; joinTried = false;
@@ -108,6 +111,7 @@ function chBuild(app) {
 window.addEventListener('resize', () => { if (screen === 'chinchon') chFit(); });
 
 // ---------- actualización incremental ----------
+const chRM = () => document.hidden || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 const chRect = (el) => (el ? el.getBoundingClientRect() : null);
 function chUpdate() {
   const prev = chv.prev; chv.prev = null;
@@ -121,7 +125,7 @@ function chUpdate() {
   chSeats(); chPiles(); chInfo(); chHand(); chDock(); chMsg();
   if (newEv) chAnimate(newEv, prev, deckR, discR, srcR, prevTop);
   chOverlay();
-  if ((CH.phase === 'reveal' || CH.phase === 'over') && prev && prev.phase === 'play') { chv.ovAt = performance.now() + 1100; chStamp(CH.result && CH.result.chin ? '¡CHINCHÓN!' : '¡CORTE!'); setTimeout(chOverlay, 1150); }
+  if ((CH.phase === 'reveal' || CH.phase === 'over') && prev && prev.phase === 'play') { chv.ovAt = performance.now() + (chRM() ? 0 : 900); if (!chRM() && CH.result) chStamp(!!CH.result.chin, CH.players[CH.result.closer].name); setTimeout(chOverlay, 950); }
   if (CH.phase === 'play') chv.ovAt = 0;
   requestAnimationFrame(chFit);
 }
@@ -131,7 +135,7 @@ function chSeats() {
   if (sig === chv.seatSig) return; chv.seatSig = sig;
   const others = CH.players.map((p, i) => ({ p, i })).filter((x) => x.i !== CH.you);
   $('chseats').innerHTML = others.map(({ p, i }) => {
-    const backs = Array.from({ length: Math.min(p.n, 8) }, () => '<i class="mb"></i>').join('');
+    const backs = Array.from({ length: Math.min(p.n, 8) }, () => DeckES.back('mb', 'style="--cw:13px"')).join('');
     return `<div class="ch-seat ${CH.turn === i ? 'turn' : ''} ${p.out ? 'out' : ''}" data-i="${i}"><div class="av">${p.bot ? '🤖' : esc(p.name.slice(0, 1).toUpperCase())}</div>
       <div class="sn"><div class="nm">${esc(p.name)}${p.dealer ? ' <i class="dl" title="Reparte">M</i>' : ''}${!p.bot && !p.online ? ' 💤' : ''}</div>
       <div class="pt ${p.score < 0 ? 'neg' : p.score > 70 ? 'hot' : ''}">${p.out ? 'FUERA' : p.score}<small>/${CH.limit}</small></div></div>
@@ -143,7 +147,7 @@ function chPiles() {
   const stk = $('chstk'), n = CH.deck;
   const layers = Math.min(5, Math.max(0, Math.ceil(n / 6)));
   const key = 'd' + layers;
-  if (stk.dataset.k !== key) { stk.dataset.k = key; stk.innerHTML = layers ? Array.from({ length: layers }, (_, i) => `<i class="ch-back" style="--k:${i}"></i>`).join('') : '<i class="ch-empty"></i>'; }
+  if (stk.dataset.k !== key) { stk.dataset.k = key; stk.innerHTML = layers ? Array.from({ length: layers }, (_, i) => DeckES.back('ch-back', `style="--k:${i}"`)).join('') : '<i class="ch-empty"></i>'; }
   $('chdn').textContent = `Mazo · ${n}`;
   const top = $('chtop');
   if (!top.classList.contains('hid') && top.dataset.id !== (CH.top ? CH.top.id : '')) {
@@ -160,10 +164,10 @@ function chInfo() {
   const me = CH.players[CH.you];
   const who = CH.phase === 'play' ? (mineTurn ? (CH.drawn ? '🎴 Soltá una carta o cerrá' : '🎴 Tu turno: robá una carta') : `Juega ${esc(CH.players[CH.turn].name)}…`) : CH.phase === 'reveal' ? 'Mano terminada' : 'Fin de la partida';
   const loose = CH.hand ? CH.loose : null;
-  const key = [who, loose, me.score, CH.handNo, mineTurn].join('|');
+  const key = [who, loose, me.score, CH.handNo, mineTurn, localStorage.getItem('chsort')].join('|');
   if (key === chv.infoKey) return; chv.infoKey = key;
   $('chinfo').innerHTML = `<div class="ch-turn ${mineTurn ? 'mine' : ''}"><span>${who}</span><b id="chtime"></b></div><div class="bar"><i id="chbar"></i></div>
-    <div class="ch-pills"><span class="pp">Mano ${CH.handNo}</span><span class="pp">Vos <b>${me.score}</b>/${CH.limit}</span>${loose != null ? `<span class="pp ${loose <= CH.closeMax ? 'ok' : ''}">${CH.drawn && mineTurn ? 'Si soltás la mejor' : 'Sueltas'}: <b>${loose}</b></span>` : ''}<button class="sec sm" onclick="chShowTable()" title="Puntajes">📊 Puntajes</button></div>`;
+    <div class="ch-pills"><span class="pp">Mano ${CH.handNo}</span><span class="pp">Vos <b>${me.score}</b>/${CH.limit}</span>${loose != null ? `<span class="pp ${loose <= CH.closeMax ? 'ok' : ''}">${CH.drawn && mineTurn ? 'Si soltás la mejor' : 'Sueltas'}: <b>${loose}</b></span>` : ''}<button class="sec sm" onclick="chToggleSort()" title="Ordenar las sueltas">↕ ${localStorage.getItem('chsort') === 'num' ? 'Por número' : 'Por palo'}</button><button class="sec sm" onclick="chShowTable()" title="Puntajes">📊 Puntajes</button></div>`;
 }
 function chMsg() {
   const t = CH.log.length ? CH.log[CH.log.length - 1] : '';
@@ -175,7 +179,7 @@ function chHandGroups() {
   const byId = new Map(CH.hand.map((c) => [c.id, c])), used = new Set(), gs = [];
   for (const m of CH.melds) { gs.push({ t: m.t, cs: m.ids.map((i) => byId.get(i)) }); m.ids.forEach((i) => used.add(i)); }
   gs.sort((x, y) => (x.t === y.t ? chSort(x.cs[0], y.cs[0]) : x.t === 'run' ? -1 : 1));
-  const loose = CH.hand.filter((c) => !used.has(c.id)).sort(chSort);
+  const loose = CH.hand.filter((c) => !used.has(c.id)).sort(chSortBy());
   if (loose.length) gs.push({ t: 'loose', cs: loose });
   return gs;
 }
@@ -185,7 +189,7 @@ function chHand() {
   if (!CH.hand) { if (chv.handKey !== 'x') { chv.handKey = 'x'; el.innerHTML = ''; } return; }
   if (chv.sel && (!chCan() || !CH.hand.some((c) => c.id === chv.sel) || (CH.disc && !CH.disc[chv.sel]))) chv.sel = null;
   const gs = chHandGroups();
-  const key = JSON.stringify([gs.map((g) => [g.t, g.cs.map((c) => c.id)]), chv.sel, CH.drawn && CH.turn === CH.you, CH.disc ? Object.entries(CH.disc).map(([k, o]) => k + (o ? (o.close ? o.p : 'x') : 'L')) : 0, CH.sug]);
+  const key = JSON.stringify([gs.map((g) => [g.t, g.cs.map((c) => c.id)]), localStorage.getItem('chsort'), chv.sel, CH.drawn && CH.turn === CH.you, CH.disc ? Object.entries(CH.disc).map(([k, o]) => k + (o ? (o.close ? o.p : 'x') : 'L')) : 0, CH.sug]);
   if (key === chv.handKey) return;
   if (chv.drag) { chv.pendingHand = true; return; }
   chv.handKey = key;
@@ -206,7 +210,7 @@ function chFit() {
   const cs = getComputedStyle(hd), avail = hd.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const E = 14, GAP = 6;
   const land = window.innerWidth > window.innerHeight;
-  const cwMax = Math.max(40, Math.min(innerWidth >= 700 && !land ? 120 : 94, land ? (window.innerHeight - 200) / 1.45 : (window.innerHeight * 0.205) / 1.45));
+  const cwMax = Math.max(40, Math.min(innerWidth >= 700 && !land ? 120 : 94, land ? (window.innerHeight - 200) / 1.5 : (window.innerHeight * 0.205) / 1.5));
   let cw = 34, st = 14;
   for (let w = Math.floor(cwMax); w >= 34; w--) {
     const step = n > ng ? (avail - ng * E - (ng - 1) * GAP - ng * w) / (n - ng) : Infinity;
@@ -299,6 +303,8 @@ function chFly(html, from, to, ms, done, lift = 26) {
   const el = document.createElement('div'); el.className = 'ch-fly';
   el.style.cssText = `left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px;--cw:${from.width}px;--pw:${from.width}px`;
   el.innerHTML = html; fx.appendChild(el);
+  const fl = el.querySelector('.ecf'); // carta de dos caras: sale boca abajo y se da vuelta en el aire
+  if (fl) { const fa = fl.animate([{ transform: 'perspective(500px) rotateY(0deg)' }, { transform: 'perspective(500px) rotateY(180deg)' }], { duration: ms * .6, delay: ms * .2, easing: 'ease-in-out', fill: 'forwards' }); fa.onfinish = () => fl.classList.add('up'); }
   const dx = to.left - from.left, dy = to.top - from.top, sx = to.width / from.width, sy = to.height / from.height;
   let fin = false; const end = () => { if (fin) return; fin = true; el.remove(); if (done) done(); };
   try {
@@ -313,7 +319,7 @@ function chAnimate(ev, prev, deckR, discR, srcR, prevTop) {
   if (ev.a === 'draw' || ev.a === 'take') {
     let html, from, c = null;
     if (me) { const old = new Set((prev.hand || []).map((x) => x.id)); c = (CH.hand || []).find((x) => !old.has(x.id)); }
-    if (ev.a === 'draw') { from = deckR; html = me && c ? chCard(c) : faceBack; } else { from = discR; html = chCard(ev.card); }
+    if (ev.a === 'draw') { from = deckR; html = me && c ? DeckES.flip(c) : faceBack; } else { from = discR; html = chCard(ev.card); }
     const target = me && c ? document.querySelector(`#chhand [data-id="${c.id}"]`) : seat(ev.who);
     if (!from || !target) return;
     if (me) target.classList.add('hid');
@@ -324,16 +330,19 @@ function chAnimate(ev, prev, deckR, discR, srcR, prevTop) {
     if (!from) return;
     top.classList.add('hid');
     Snd.card();
-    chFly(chCard(ev.card), from, chRect(top), 420, () => { top.classList.remove('hid'); chPiles(); }, 18);
+    chFly(chCard(ev.card), from, chRect(top), 420, () => { top.classList.remove('hid'); chPiles(); const pc = top; pc.classList.remove('thud'); void pc.offsetWidth; pc.classList.add('thud'); Snd.tone(180, .08, 'sine', .08, 0, 120); }, 18);
   } else if (ev.a === 'close') {
     const from = me ? chRect($('chhand')) : chRect(seat(ev.who));
     if (from) chFly(faceBack, { left: from.left + from.width / 2 - 20, top: from.top, width: 40, height: 58 }, chRect($('chtop')), 520, null, 40);
   }
 }
-function chStamp(t) {
+function chStamp(chin, name) {
   const fx = $('chfx'); if (!fx) return;
-  const s = document.createElement('div'); s.className = 'ch-stamp'; s.textContent = t; fx.appendChild(s);
-  setTimeout(() => s.remove(), 1500);
+  const s = document.createElement('div'); s.className = 'ch-stamp' + (chin ? ' chin' : '');
+  s.innerHTML = `<b>${chin ? '¡CHINCHÓN!' : '¡CORTE!'}</b><small>${esc(name)}</small>`;
+  const fl = document.createElement('div'); fl.className = 'ch-flash'; fx.appendChild(fl); fx.appendChild(s);
+  Snd.tone(110, .35, 'sine', .25, 0, 50); Snd.noise(.14, .2, 500, 0, 1);
+  setTimeout(() => { s.remove(); fl.remove(); }, 1350);
 }
 
 // ---------- reloj ----------
@@ -352,7 +361,7 @@ function chTick() {
 // ---------- resultado de la mano / puntajes ----------
 function chShowTable() { chv.panel = true; chv.ovKey = ''; chOverlay(); Snd.click(); }
 function chHideTable() { chv.panel = false; chv.ovKey = ''; chOverlay(); }
-function chMini(c, cls = '') { return `<div class="card sp ch-c mini s-${c.s} ${cls}"><b class="cn">${c.n}</b><span class="cm">${suit(c.s)}</span></div>`; }
+function chMini(c, cls = '') { return DeckES.card(c, 'ch-c mini sm ' + cls); }
 function chScoreTable() {
   const ps = CH.players;
   return `<table class="ch-tbl"><thead><tr><th>#</th>${ps.map((p) => `<th class="${p.out ? 'out' : ''}">${p.bot ? '🤖 ' : ''}${esc(p.name)}</th>`).join('')}</tr></thead><tbody>

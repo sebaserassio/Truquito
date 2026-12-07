@@ -1,0 +1,100 @@
+/* ===== Fichas del casino (compartidas por Póker, Blackjack y Ruleta) =====
+   Se carga PRIMERO dentro de /games.css (el guion bajo ordena antes que el resto), después de app.css: las reglas de acá pisan
+   a las viejas `.chip` de app.css. Todo es CSS puro (sin imágenes), tamaño por la variable --d (diámetro).
+
+   FICHA SUELTA (lo de siempre, no hay que cambiar nada)
+     <button class="chip v100 sel">100</button>      botón de ficha (chipBtn); .sel = elegida (sube y se marca en dorado)
+     <div class="chip mini v50">50</div>              ficha chica de 32 px (miniChip)
+     <i class="chip v500" style="--d:44px">500</i>    cualquier tamaño: --d
+   Denominaciones (clase vN, solo cambia el color): v1 blanca · v5 rosa · v10 azul · v25 verde · v50 roja · v100 negra ·
+   v500 violeta · v1000 dorada · v5000 naranja · v10000 turquesa · v25000 bordó · v100000 perla.
+   Color propio: --c (cuerpo), --c2 (muescas del borde), --tc (texto). Ejemplo: style="--c:#0a7;--c2:#fff".
+   Texto de la ficha = su contenido (el número). Todas las partes se dibujan con gradientes: borde con 8 muescas, aro interior,
+   canto visible (volumen) y brillo especular; la sombra de contacto va en --amb.
+
+   FICHA PLANA (vista en perspectiva, sirve para apilar sobre el paño)
+     <i class="chip flat v50"></i>                    disco aplastado (alto 56 %), sin texto
+
+   PILA 3D (.stack): hasta 12 fichas apiladas; indicar la cantidad en --n y el tamaño en --sd (por defecto 34 px)
+     <span class="stack" style="--n:3;--sd:30px"><i class="chip flat v50"></i><i class="chip flat v50"></i><i class="chip flat v50"></i></span>
+   Cada hijo es una ficha (de abajo hacia arriba), se pueden mezclar denominaciones. Una fila de pilas: <span class="stacks">…</span>.
+   .stack.drop: la última ficha cae con rebote al aparecer. Alto real de la pila = .56·sd + (n−1)·.12·sd + .1·sd.
+
+   FICHA VOLANDO (animación hecha con CSS, sin JS por frame)
+     <i class="chip flat v100 fly" style="left:120px;top:80px;--dx:140px;--dy:-60px;--dur:.7s;--delay:.1s"></i>
+   Va dentro de un contenedor con position:relative. left/top = punto de salida (centro de la ficha); --dx/--dy = desplazamiento
+   hasta el destino; --arc = altura del arco (28px); queda en el destino hasta que el JS la saque (animationend → remove()).
+   Respeta prefers-reduced-motion. Solo anima transform y opacity. */
+
+.chip{
+  --d:var(--cd,50px);--c:#2d6cdf;--c2:#f4f1e6;--tc:#fff;
+  --ce:color-mix(in srgb,var(--c) 40%,#000);
+  --edge:0 calc(var(--d)*.02) 0 color-mix(in srgb,var(--c2) 78%,var(--c)),
+    0 calc(var(--d)*.04) 0 var(--ce),0 calc(var(--d)*.06) 0 var(--ce),
+    0 calc(var(--d)*.08) 0 color-mix(in srgb,var(--ce) 78%,#000),0 calc(var(--d)*.1) 0 color-mix(in srgb,var(--ce) 78%,#000);
+  --amb:0 calc(var(--d)*.2) calc(var(--d)*.2) calc(var(--d)*-.05) #000a,0 calc(var(--d)*.05) calc(var(--d)*.08) #0006;
+  --ring:0 0 0 0 #0000;
+  display:inline-flex;align-items:center;justify-content:center;flex:none;position:relative;
+  width:var(--d);height:var(--d);padding:0;border:0;border-radius:50%;
+  font:800 calc(var(--d)*.28)/1 var(--sans);letter-spacing:-.02em;color:var(--tc);text-shadow:0 1px 1px #0009;
+  background:
+    radial-gradient(closest-side at 50% 50%,color-mix(in srgb,var(--c) 78%,#fff) 0,var(--c) 66%,color-mix(in srgb,var(--c) 70%,#000) 75.5%,#0000 76.5%),
+    repeating-conic-gradient(from -7.5deg,var(--c2) 0 15deg,color-mix(in srgb,var(--c) 92%,#000) 15deg 45deg);
+  box-shadow:var(--ring),var(--edge),var(--amb);
+  transition:transform .15s,box-shadow .15s}
+.chip::before{content:"";position:absolute;inset:11%;border-radius:50%;pointer-events:none;
+  border:max(1px,calc(var(--d)*.028)) solid color-mix(in srgb,var(--c2) 70%,#0000);box-shadow:0 0 0 1px #0003,inset 0 0 0 1px #0002}
+.chip::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:radial-gradient(ellipse 58% 36% at 32% 20%,#ffffff6e,#fff0 72%),linear-gradient(158deg,#ffffff30 0,#fff0 42%,#0000 56%,#0000003a 100%)}
+.chip:active{transform:translateY(2px);box-shadow:var(--ring),var(--edge),var(--amb)}
+.chip.sel{transform:translateY(-6px);--ring:0 0 0 3px var(--gold),0 0 14px 2px #f0cf6b88;filter:brightness(1.08)}
+.chip.mini{--cd:32px;font-size:calc(var(--d)*.3);pointer-events:none}
+
+/* denominaciones */
+.chip.v1{--c:#e6e2d3;--c2:#8a93a6;--tc:#2a2a2e;text-shadow:none}
+.chip.v5{--c:#d9558c;--c2:#fff}
+.chip.v10{--c:#2d6cdf}
+.chip.v25{--c:#1f9d55}
+.chip.v50{--c:#d23a3a}
+.chip.v100{--c:#2b2b30;--c2:#e9e4cf}
+.chip.v500{--c:#7b3fb8}
+.chip.v1000{--c:#d9a516;--c2:#fff4c8;--tc:#2a1c00;text-shadow:none}
+.chip.v5000{--c:#e2701c;--c2:#ffe9cf}
+.chip.v10000{--c:#13939c;--c2:#dffaf8}
+.chip.v25000{--c:#8e1f3a;--c2:#ffd9e2}
+.chip.v100000{--c:#ece2c6;--c2:#c9a227;--tc:#3a2a00;text-shadow:none}
+
+/* ficha plana (disco visto en perspectiva) */
+.chip.flat{height:calc(var(--d)*.56);font-size:0;text-shadow:none}
+.chip.flat::before{inset:12% 11%}
+
+/* pila 3D */
+.stack{--sd:34px;--n:1;position:relative;display:inline-block;flex:none;vertical-align:bottom;
+  width:var(--sd);height:calc(var(--sd)*(.66 + .12*(var(--n) - 1)))}
+.stack>.chip{--d:var(--sd);position:absolute;left:0;bottom:calc(var(--i,0)*var(--sd)*.12);transform:translateX(calc(var(--j,0)*var(--sd)));
+  height:calc(var(--sd)*.56)}
+.stack>.chip:not(:first-child){--amb:0 0 0 0 #0000}
+.stack>.chip:nth-child(1){--i:0;--j:0}.stack>.chip:nth-child(2){--i:1;--j:.012}.stack>.chip:nth-child(3){--i:2;--j:-.01}
+.stack>.chip:nth-child(4){--i:3;--j:.008}.stack>.chip:nth-child(5){--i:4;--j:-.014}.stack>.chip:nth-child(6){--i:5;--j:.01}
+.stack>.chip:nth-child(7){--i:6;--j:-.008}.stack>.chip:nth-child(8){--i:7;--j:.014}.stack>.chip:nth-child(9){--i:8;--j:-.012}
+.stack>.chip:nth-child(10){--i:9;--j:.01}.stack>.chip:nth-child(11){--i:10;--j:-.01}.stack>.chip:nth-child(12){--i:11;--j:.008}
+.stack.drop>.chip:last-child{animation:chipdrop .38s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes chipdrop{from{transform:translate(calc(var(--j,0)*var(--sd)),calc(var(--sd)*-1.1));opacity:0}to{transform:translateX(calc(var(--j,0)*var(--sd)));opacity:1}}
+.stacks{display:inline-flex;align-items:flex-end;gap:calc(var(--sd,34px)*.12)}
+
+/* ficha volando */
+.chip.fly{position:absolute;margin:0;z-index:50;pointer-events:none;
+  animation:chipfly var(--dur,.7s) var(--delay,0s) cubic-bezier(.45,.05,.25,1) both}
+@keyframes chipfly{
+  0%{transform:translate(-50%,-50%) scale(.8);opacity:0}
+  14%{opacity:1}
+  50%{transform:translate(calc(-50% + var(--dx,0px)*.5),calc(-50% + var(--dy,0px)*.5 - var(--arc,28px))) scale(1.14)}
+  100%{transform:translate(calc(-50% + var(--dx,0px)),calc(-50% + var(--dy,0px))) scale(.92);opacity:1}}
+
+/* mismas reglas de tamaño que app.css, ahora vía --cd (las de app.css fijaban width/height) */
+@media (orientation:landscape) and (max-height:540px){.chip{--cd:40px}.chip.mini{--cd:26px}}
+@media (orientation:portrait) and (max-height:700px){.chip{--cd:42px}.chip.mini{--cd:32px}}
+
+/* compat: marcas de la ruleta (.mks) y ficha ganadora */
+.mks .chip.won{--ring:0 0 0 3px var(--green),0 0 16px var(--green);box-shadow:var(--ring),var(--edge),var(--amb)}
+@media (prefers-reduced-motion:reduce){.chip.fly{animation-duration:.01s;animation-delay:0s}.stack.drop>.chip:last-child{animation:none}}

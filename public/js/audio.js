@@ -52,8 +52,8 @@ if (Voice.supported()) { speechSynthesis.onvoiceschanged = () => Voice.pick(); V
 // ---------- panel de sonido ----------
 function audioRow(k, ic, name, hint) {
   const v = Math.round(Snd.vol[k] * 100);
-  return `<div class="arow"><div class="al"><span>${ic} <b>${name}</b></span><span id="av-${k}">${v}%</span></div>
-    <input type="range" min="0" max="100" step="5" value="${v}" oninput="audioSet('${k}',this.value)" onchange="audioTest('${k}')" aria-label="${name}">${hint ? `<small>${hint}</small>` : ''}</div>`;
+  return `<div class="arow"><div class="al"><span><i class="aic">${ic}</i> <b>${name}</b></span><span id="av-${k}">${v}%</span></div>
+    <input type="range" min="0" max="100" step="5" value="${v}" style="--p:${v}%" oninput="audioSet('${k}',this.value)" onchange="audioTest('${k}')" aria-label="${name}">${hint ? `<small>${hint}</small>` : ''}</div>`;
 }
 function openAudio() {
   closeAudio();
@@ -61,8 +61,8 @@ function openAudio() {
   el.id = 'audio';
   el.onclick = (e) => { if (e.target === el) closeAudio(); };
   const vs = Voice.supported() ? (Voice.chosen ? '' : 'No encontré una voz en español en este celular: instalá "Servicios de voz de Google" o una voz en español en los ajustes de Android.') : 'Este navegador no tiene síntesis de voz.';
-  el.innerHTML = `<div class="abox"><div class="mhead"><b class="serif"><span class="em">🔊</span> <span class="gold">Sonido y voces</span></b><button class="sec sm" onclick="closeAudio()">✕ Cerrar</button></div>
-    ${audioRow('master', '🎚️', 'General', 'Manda sobre todo lo demás')}
+  el.innerHTML = `<div class="abox"><div class="mhead"><b class="serif"><span class="em">${Snd.on ? '🔊' : '🔇'}</span> <span class="gold">Sonido y voces</span></b><button class="sec sm" onclick="closeAudio()">✕ Cerrar</button></div>
+    ${audioRow('master', '🔊', 'General', 'Manda sobre todo lo demás')}
     ${audioRow('sfx', '🃏', 'Efectos', 'Cartas, fichas, campanas, vibración')}
     ${audioRow('voice', '🗣️', 'Voces', 'Los cantos y avisos en voz alta (¡Truco!, ¡UNO!…)')}
     ${typeof Chat !== 'undefined' ? audioRow('chat', '🎤', 'Chat de voz', 'Qué tan fuerte escuchás a los demás') : ''}
@@ -72,7 +72,7 @@ function openAudio() {
   document.body.appendChild(el);
 }
 function closeAudio() { const e = $('audio'); if (e) e.remove(); }
-function audioSet(k, v) { Snd.setVol(k, v / 100); const e = $('av-' + k); if (e) e.textContent = Math.round(v) + '%'; }
+function audioSet(k, v) { Snd.setVol(k, v / 100); const e = $('av-' + k); if (e) e.textContent = Math.round(v) + '%'; const r = e && e.closest('.arow').querySelector('input'); if (r) r.style.setProperty('--p', Math.round(v) + '%'); }
 function audioTest(k, force) {
   Snd.init();
   if (k === 'voice' || force) { Voice.stop(); Voice.say('¡Truco!', 0); }

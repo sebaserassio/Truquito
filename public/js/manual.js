@@ -129,45 +129,48 @@ const MANUAL = {
   rl: {
     ic: '🎡', t: 'Ruleta', s: [
       { h: 'Objetivo', p: [
-        'Apostar a dónde va a caer la bola. Ruleta europea: 37 casilleros, del 0 al 36 (un solo cero verde). La mesa es compartida: todos ven el mismo giro y cada uno juega con sus propias fichas.',
-        'El resultado lo sortea el servidor con un generador aleatorio seguro: cada número tiene exactamente 1 chance en 37 y los giros anteriores no influyen en el siguiente.'] },
+        'Apostar a dónde va a caer la bola. Ruleta americana: 38 casilleros, del 1 al 36 más el 0 y el 00 (los dos verdes). La mesa es compartida: todos ven el mismo giro y cada uno juega con sus propias fichas.',
+        'El resultado lo sortea el servidor con un generador aleatorio seguro: cada casillero (incluidos el 0 y el 00) tiene exactamente 1 chance en 38 y los giros anteriores no influyen en el siguiente. Con dos ceros la ventaja de la casa sube (5,26 %; la canasta, 7,89 %) respecto de la ruleta europea. La plata es ficticia.'] },
       { h: 'Cómo es una ronda', p: [
         '1) Apuestas: elegí una ficha (10, 50, 100, 500, 1K) y tocá la mesa. La cuenta regresiva de 20 segundos arranca con la primera ficha de cualquier jugador.',
-        '2) "¡No va más!": se cierran las apuestas y gira la rueda (unos 7 segundos).',
-        '3) Resultado: se resalta el número ganador, se paga al instante y se ve cuánto ganó o perdió cada uno. A los 7 segundos empieza otra ronda.',
+        '2) "¡No va más!": se cierran las apuestas y gira la rueda (unos 7 segundos): la bola sale contra el sentido de giro, rebota en los diamantes y cae en el casillero que sorteó el servidor.',
+        '3) Resultado: se resalta el número ganador, las fichas ganadoras viajan hacia tu saldo y las perdedoras se barren; se paga al instante y se ve cuánto ganó o perdió cada uno. A los 7 segundos empieza otra ronda.',
         'Si todos retiran sus apuestas antes de que termine la cuenta, no se gira.'] },
       { h: 'Apuestas y pagos', p: ['"Paga N a 1" significa que, además de recuperar tu ficha, cobrás N veces lo apostado.'], tbl: [
-        ['Pleno (1 número)', 'Paga 35 a 1'],
-        ['Caballo (2 números pegados)', 'Paga 17 a 1'],
+        ['Pleno (1 número, también el 0 y el 00)', 'Paga 35 a 1'],
+        ['Caballo (2 números pegados; también 0-00, 0-1, 0-2, 00-2, 00-3)', 'Paga 17 a 1'],
         ['Calle (3 números de una fila)', 'Paga 11 a 1'],
-        ['Trío con el 0 (0-1-2 o 0-2-3)', 'Paga 11 a 1'],
+        ['Trío con los ceros (0-1-2, 0-00-2 o 00-2-3)', 'Paga 11 a 1'],
         ['Cuadro (4 números en cuadrado)', 'Paga 8 a 1'],
-        ['Primeros cuatro (0-1-2-3)', 'Paga 8 a 1'],
         ['Línea (6 números: dos filas seguidas)', 'Paga 5 a 1'],
+        ['Canasta (0-00-1-2-3)', 'Paga 6 a 1'],
         ['Docena (1ª 12, 2ª 12, 3ª 12)', 'Paga 2 a 1'],
         ['Columna (2:1)', 'Paga 2 a 1'],
         ['Rojo / Negro', 'Paga 1 a 1'],
         ['Par / Impar', 'Paga 1 a 1'],
         ['1-18 (falta) / 19-36 (pasa)', 'Paga 1 a 1']] },
-      { h: 'El cero', p: ['Cuando sale el 0 (verde), pierden todas las apuestas externas: docenas, columnas, rojo/negro, par/impar y 1-18/19-36. No existe "la partage" ni "en prisión". Solo ganan las apuestas que incluyan el 0.'] },
-      { h: 'Cómo apostar a combinaciones', p: [
-        'Para pleno, docenas, columnas y chances simples, tocá el casillero.',
-        'Para caballo, calle, cuadro, línea y trío, activá "Combinar" y tocá los números pegados. El botón de abajo te dice cuánto paga la combinación; si no es válida, te avisa. Después apretá "Apostar" para poner la ficha elegida.',
-        'Combinaciones válidas: 2 números vecinos (en horizontal o vertical, incluido el 0 con el 1, 2 o 3), 3 de la misma fila, 4 en cuadrado, 6 de dos filas seguidas, 0-1-2, 0-2-3 y 0-1-2-3.',
-        'Tus fichas aparecen sobre la mesa en el lugar exacto de cada apuesta; las combinadas quedan en el cruce de los números.'] },
+      { h: 'El 0 y el 00', p: ['Cuando sale el 0 o el 00 (verdes), pierden todas las apuestas externas: docenas, columnas, rojo/negro, par/impar y 1-18/19-36. No existe "la partage" ni "en prisión". Solo ganan las apuestas que incluyan ese cero. En la mesa, el 0 está arriba sobre el 1 y la mitad del 2, y el 00 sobre la otra mitad del 2 y el 3.'] },
+      { h: 'Cómo apostar: tocar la mesa', p: [
+        'Tocá el centro de un número para el pleno. Tocá el borde entre dos números para el caballo, la esquina entre cuatro para el cuadro, el borde exterior (del lado de las docenas) de una fila para la calle y el de la línea entre dos filas para la línea; los puntos de arriba, entre el 0, el 00 y el 1-2-3, son los caballos y tríos de los ceros y, en la esquina, la canasta. La ficha queda apilada en el punto exacto, con el total visible.',
+        'En pantallas chicas (celular acostado) los bordes son muy finos: ahí se toca el número y se usa la lupa para el resto.',
+        'Las apuestas externas (docenas, columnas, rojo/negro, par/impar, 1-18/19-36) se tocan en su casillero.'] },
+      { h: 'La lupa y la corona', p: [
+        'Mantené apretado un número (o tocá "🔍 Lupa" y después el número) y se abre una vista ampliada con ese número y su entorno. Alrededor aparecen todas las posiciones tocables: el pleno en el centro, 4 caballos en los bordes, 4 cuadros en las esquinas y, más afuera, la calle y las 2 líneas (12 posiciones en un número del medio). En la fila de arriba (1, 2, 3) aparecen también los ceros y la canasta; la lupa de los ceros muestra todas las apuestas que los incluyen.',
+        'Cada posición indica cuántos números cubre (×1, ×2, ×3, ×4, ×6) y tus fichas puestas se ven encima. Al mantener apretada una posición se iluminan los números que cubre y se lee cuánto paga.',
+        '👑 Corona: pone de un toque una ficha en cada una de esas posiciones, con tantas unidades como números cubre (pleno 1, caballo 2, calle 3, cuadro 4, línea 6, canasta 5) × la ficha elegida. Cada posición se juega y se paga por separado, y "Deshacer" saca la corona entera de una vez. Si no alcanza el saldo, no se pone nada.'] },
       { h: 'Herramientas', tbl: [
-        ['↶ Deshacer', 'Saca la última ficha que pusiste y te la devuelve'], ['Limpiar', 'Retira todas tus apuestas'],
-        ['Repetir', 'Vuelve a poner las apuestas de la ronda anterior'], ['×2', 'Duplica todas tus apuestas actuales']] },
-      { h: 'Voces', p: ['La mesa la canta una voz con frases cortas: "Hagan sus juegos" al abrirse la ronda, "No va más" al cerrarse las apuestas, "Sale el 17, negro" cuando la bola se frena (nunca antes) y "Gana Ana 360" con lo que ganó cada uno (si son muchos, se resume). Se puede bajar o apagar desde el botón 🔊 sin tocar los efectos.'] },
+        ['↶ Deshacer', 'Saca la última jugada que hiciste (una ficha, o la corona entera) y te la devuelve'], ['Limpiar', 'Retira todas tus apuestas'],
+        ['Repetir', 'Vuelve a poner las apuestas de la ronda anterior'], ['×2', 'Duplica todas tus apuestas actuales'], ['🔍 Lupa', 'Modo lupa: tocar un número abre la vista ampliada']] },
+      { h: 'Voces', p: ['La mesa la canta una voz con frases cortas: "Hagan sus juegos" al abrirse la ronda, "No va más" al cerrarse las apuestas, "Sale el 17, negro" (o "Sale el cero" / "Sale el doble cero") cuando la bola se frena (nunca antes) y "Gana Ana 360" con lo que ganó cada uno (si son muchos, se resume). Se puede bajar o apagar desde el botón 🔊 sin tocar los efectos.'] },
       { h: 'Se puede', ok: [
         'Apostar a muchos casilleros en la misma ronda.',
         'Poner varias fichas en el mismo casillero (hasta 100.000 ahí y 1.000.000 en total por ronda).',
         'Deshacer, limpiar, repetir y doblar mientras las apuestas estén abiertas.',
         'Entrar o salir de la mesa cuando quieras: tus apuestas ya puestas igual se juegan y se pagan.',
-        'Ver el historial de los últimos 14 números sobre la mesa.'] },
+        'Ver el historial de los últimos 14 números y los calientes y fríos de los últimos 30 giros.'] },
       { h: 'No se puede', no: [
         'Apostar después de "¡No va más!".',
-        'Armar combinaciones que no existen en la mesa (por ejemplo, 1 y 5, o dos números lejanos).',
+        'Armar combinaciones que no existen en la mesa (por ejemplo, 1 y 5, 0 con el 3, o dos números lejanos).',
         'Apostar sin saldo suficiente para la ficha.',
         'Retirar apuestas una vez cerrada la ronda.',
         'Doblar o repetir si el saldo no alcanza.'] },
@@ -179,9 +182,9 @@ const MANUAL = {
       { h: 'Cómo es la partida', p: [
         'El host elige cuántas rondas se juegan (1, 2 o 3): en cada ronda todos dibujan una vez.',
         '1) Elección: el que dibuja ve 3 palabras y elige una (15 segundos; si no elige, se toma la primera).',
-        '2) Dibujo: 75 segundos. Los demás ven el dibujo en vivo y la palabra como guiones (uno por letra). A los 40% y 70% del tiempo se revela una letra como pista (en palabras muy cortas, la segunda pista puede no aparecer).',
+        '2) Dibujo: 75 segundos (los ves en el anillo del reloj). Los demás ven el dibujo en vivo y la palabra como casilleros vacíos (uno por letra). A los 40% y 70% del tiempo se revela una letra como pista (en palabras muy cortas, la segunda pista puede no aparecer). Cuando alguien acierta se ve una burbuja sobre el dibujo y sus puntos suben en la lista de jugadores.',
         '3) Fin del turno: termina cuando todos adivinaron o se acaba el tiempo. Se muestra la palabra y los puntos de ese turno.',
-        'Después de 6 segundos arranca el siguiente turno con otro dibujante.'] },
+        'Después de 6 segundos arranca el siguiente turno con otro dibujante. Al final de la partida se muestra el podio con todos los puntajes.'] },
       { h: 'Puntos', tbl: [
         ['Adivinar', '100 puntos + hasta 150 más según el tiempo que quedaba (cuanto antes, más)'],
         ['Ser el primero en adivinar', '+25 puntos'],
@@ -193,8 +196,8 @@ const MANUAL = {
         'Los intentos incorrectos los ven todos en el chat, así que sirven de pista.',
         'Cuando acertás, tu respuesta no se muestra en el chat para no spoilear a los demás.'] },
       { h: 'Herramientas del dibujante', tbl: [
-        ['Colores', '9 colores para elegir'], ['Grosor', '3 tamaños de trazo'], ['🧽 Goma', 'Borra pintando con el color del papel'],
-        ['↶ Deshacer', 'Quita el último trazo'], ['🗑 Borrar', 'Limpia toda la pizarra']] },
+        ['Colores', '12 colores para elegir'], ['Grosor', '3 tamaños de trazo'], ['Lápiz y goma', 'La goma borra hasta dejar el papel limpio'],
+        ['Deshacer (↶)', 'Quita el último trazo'], ['Borrar todo (🗑)', 'Limpia toda la pizarra: se toca dos veces ("¿Seguro?") para no perder el dibujo sin querer']] },
       { h: 'Apuesta', p: ['El host puede fijar una apuesta por jugador. Se descuenta al empezar y el pozo completo es para quien termine con más puntos (si hay empate, se reparte en partes iguales y, si no divide exacto, el resto va al primero). Si el host cancela la partida antes de terminar, se devuelven las apuestas.'] },
       { h: 'Voces', p: ['Una voz anuncia lo importante con frases cortas: "Dibuja Ana", "¡Beto acertó!", "Se acabó el tiempo, era perro" y "Ganó Caro". La palabra solo se dice cuando el turno ya terminó, nunca antes. Se puede bajar o apagar desde el botón 🔊 sin tocar los efectos.'] },
       { h: 'Se puede', ok: [

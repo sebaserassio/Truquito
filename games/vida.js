@@ -845,7 +845,7 @@ module.exports = function (db) {
     if (playing && me >= 0 && T.players[me].alive && STABLE.includes(T.tp)) v.can = perms(T, me);
     return v;
   }
-  const boardData = () => ({ board: BOARD, groups: GROUPS, salary: SALARY, fee: JAIL_FEE, unmort: BOARD.map((s, k) => (OWNABLE(k) ? unmortCost(k) : 0)) });
+  const boardData = () => ({ board: BOARD, groups: GROUPS, salary: SALARY, fee: JAIL_FEE, ms: { roll: ROLL_MS, step: STEP_MS, card: CARD_MS }, unmort: BOARD.map((s, k) => (OWNABLE(k) ? unmortCost(k) : 0)) });
   const state = (q, id) => (q && q.board ? boardData() : view(id));
 
   function send(res, data) { res.write(`data: ${JSON.stringify(data)}\n\n`); }

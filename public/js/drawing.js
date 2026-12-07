@@ -1,9 +1,16 @@
 // Pantalla de Dibuja y adivina. Canvas fijo de 1000x750 (coordenadas logicas), escalado por CSS.
 // El DOM de la partida se construye una vez; los mensajes del server solo actualizan partes.
 let D = null;
-const COLORS = ['#111111', '#e0243a', '#f08a24', '#f5d33b', '#2eab4f', '#2d6cdf', '#7b3fb8', '#8a5a2b', '#f06fb0'];
+const COLORS = ['#1c1917', '#e11d48', '#f97316', '#facc15', '#22c55e', '#14b8a6', '#0ea5e9', '#2563eb', '#7c3aed', '#db2777', '#92400e', '#94a3b8'];
+const PAPER = '#fffdf6'; // color del "borrador" en la red: se dibuja como goma (borra hasta el papel)
+const DR_IC = {
+  pen: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19l-4 1z"/><path d="M14 7l3 3"/></svg>',
+  eraser: '<svg viewBox="0 0 24 24"><path d="M8 20h12"/><path d="M5 13l8-8a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3l-8 8H9l-4-4a1.5 1.5 0 0 1 0-2z"/><path d="M9 9l6 6"/></svg>',
+  undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>',
+};
 const SIZES = [6, 14, 30];
-const dw = { ctx: null, chunks: [], last: new Map(), color: COLORS[0], size: SIZES[0], eraser: false, buf: [], sid: 0, flushT: 0, q: Promise.resolve(), ver: 0, mode: '', deadline: 0, lastMsg: 0, drawing: false, key: '', chatN: 0, tickS: -1, timer: 0 };
+const dw = { ctx: null, chunks: [], last: new Map(), color: COLORS[0], size: SIZES[0], eraser: false, buf: [], sid: 0, flushT: 0, q: Promise.resolve(), ver: 0, mode: '', deadline: 0, lastMsg: 0, drawing: false, key: '', chatN: 0, tickS: -1, timer: 0, wkey: '', ovKey: '', pkey: '', chatSig: '', armClear: 0 };
 
 function enterDr() {
   D = null; joinTried = false; dw.mode = ''; dw.chunks = []; dw.key = ''; dw.chatN = 0; Voice.reset('dr');
@@ -22,7 +29,11 @@ function drApply(d) {
     if (d.phase === 'drawing' && prev.phase !== 'drawing') Snd.bell();
     if (d.phase === 'reveal' && prev.phase !== 'reveal') (d.recap && d.recap.nobody ? Snd.lose() : Snd.win());
     const g = (x) => x.players.filter((p) => p.guessed).length;
-    if (d.phase === 'drawing' && g(d) > g(prev)) { const mine = d.you >= 0 && d.players[d.you].guessed && !(prev.you >= 0 && prev.players[prev.you].guessed); if (mine) { Snd.bigwin(); Snd.vib([60, 40, 120]); celebrate(18); } else Snd.tone(1175, 0.18, 'triangle', 0.08); }
+    if (d.phase === 'drawing' && g(d) > g(prev)) {
+      const mine = d.you >= 0 && d.players[d.you].guessed && !(prev.you >= 0 && prev.players[prev.you].guessed);
+      d.players.forEach((p, i) => { if (p.guessed && !(prev.players[i] && prev.players[i].guessed)) drBubble(p.name, p.gain, i === d.you); });
+      if (mine) { Snd.bigwin(); Snd.vib([60, 40, 120]); celebrate(18); } else Snd.tone(1175, 0.18, 'triangle', 0.08);
+    }
     if (d.phase === 'over' && prev.phase !== 'over') {
       if (d.final && d.you >= 0 && d.final.winners.includes(d.players[d.you].name)) { Snd.bigwin(); Snd.vib([60, 40, 60, 40, 160]); celebrate(40); } else Snd.win();
     }
@@ -42,10 +53,12 @@ POLLS.dr = async () => {
 };
 
 // ---------- trazos ----------
+// El lienzo es transparente sobre el papel (CSS): la goma (color PAPER en la red) borra con destination-out.
 function drCtx() { const cv = $('board'); dw.ctx = cv ? cv.getContext('2d') : null; return dw.ctx; }
-function drPaper() { const x = drCtx(); if (!x) return; x.fillStyle = '#fffdf6'; x.fillRect(0, 0, 1000, 750); }
+function drPaper() { const x = drCtx(); if (!x) return; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, 1000, 750); }
 function drLine(c, w, a, b) {
   const x = dw.ctx; if (!x) return;
+  x.globalCompositeOperation = c === PAPER ? 'destination-out' : 'source-over';
   x.strokeStyle = c; x.lineWidth = w; x.lineCap = 'round'; x.lineJoin = 'round';
   x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
 }
@@ -69,7 +82,7 @@ function drSend(body) {
 function drFlush(end) {
   clearTimeout(dw.flushT); dw.flushT = 0;
   if (!dw.buf.length) return;
-  const ch = { sid: dw.sid, c: dw.eraser ? '#fffdf6' : dw.color, w: dw.eraser ? dw.size * 1.6 : dw.size, p: dw.buf };
+  const ch = { sid: dw.sid, c: dw.eraser ? PAPER : dw.color, w: dw.eraser ? dw.size * 1.6 : dw.size, p: dw.buf };
   dw.buf = [];
   dw.chunks.push(ch); drSend(ch);
 }
@@ -83,14 +96,14 @@ function drBind() {
     if (!D || !D.isDrawer || D.phase !== 'drawing') return;
     e.preventDefault(); cv.setPointerCapture(e.pointerId);
     dw.drawing = true; dw.sid = (Date.now() % 100000000) * 10 + (dw.chunks.length % 10); dw.last.delete(dw.sid);
-    const p = drPt(e), c = dw.eraser ? '#fffdf6' : dw.color, w = dw.eraser ? dw.size * 1.6 : dw.size;
+    const p = drPt(e), c = dw.eraser ? PAPER : dw.color, w = dw.eraser ? dw.size * 1.6 : dw.size;
     dw.buf = [p]; drLine(c, w, p, p); dw.last.set(dw.sid, p);
     dw.flushT = setTimeout(drFlush, 60);
   };
   cv.onpointermove = (e) => {
     if (!dw.drawing) return;
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    const c = dw.eraser ? '#fffdf6' : dw.color, w = dw.eraser ? dw.size * 1.6 : dw.size;
+    const c = dw.eraser ? PAPER : dw.color, w = dw.eraser ? dw.size * 1.6 : dw.size;
     for (const ev of evs.length ? evs : [e]) {
       const p = drPt(ev), last = dw.last.get(dw.sid);
       if (last && Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) < 2) continue;
@@ -101,23 +114,29 @@ function drBind() {
   const up = () => { if (!dw.drawing) return; dw.drawing = false; drFlush(true); };
   cv.onpointerup = up; cv.onpointercancel = up;
 }
+const drTap = () => { Snd.click(); Snd.vib(8); };
 function drUndo() {
   drFlush();
-  if (!dw.chunks.length) return;
+  if (!dw.chunks.length) return drTap();
   const sid = dw.chunks[dw.chunks.length - 1].sid;
-  dw.chunks = dw.chunks.filter((c) => c.sid !== sid); dw.ver++; drRedraw(); Snd.click();
+  dw.chunks = dw.chunks.filter((c) => c.sid !== sid); dw.ver++; drRedraw(); drTap();
   drSend({ op: 'undo' });
 }
-function drClear() { drFlush(); dw.chunks = []; dw.ver++; drRedraw(); Snd.click(); drSend({ op: 'clear' }); }
-function drColor(c) { dw.color = c; dw.eraser = false; drTools(); Snd.click(); }
-function drSize(s) { dw.size = s; drTools(); Snd.click(); }
-function drEraser() { dw.eraser = !dw.eraser; drTools(); Snd.click(); }
+function drClear() { // dos toques (el primero arma, el segundo borra) para no perder el dibujo sin querer
+  if (!dw.armClear) { dw.armClear = setTimeout(() => { dw.armClear = 0; drTools(); }, 2200); drTap(); return drTools(); }
+  clearTimeout(dw.armClear); dw.armClear = 0;
+  drFlush(); dw.chunks = []; dw.ver++; drRedraw(); Snd.click(); Snd.vib([12, 30, 12]); drTools(); drSend({ op: 'clear' });
+}
+function drColor(c) { dw.color = c; dw.eraser = false; drTap(); drTools(); }
+function drSize(s) { dw.size = s; drTap(); drTools(); }
+function drEraser(on) { dw.eraser = on; drTap(); drTools(); }
 function drTools() {
   const el = $('drtools'); if (!el) return;
-  el.innerHTML = `<div class="swatches">${COLORS.map((c) => `<button class="sw ${!dw.eraser && dw.color === c ? 'sel' : ''}" style="--c:${c}" onclick="drColor('${c}')"></button>`).join('')}
-</div>
-    <div class="szs"><button class="sec sm ${dw.eraser ? 'sel' : ''}" onclick="drEraser()">🧽 Goma</button>${SIZES.map((s) => `<button class="sz ${dw.size === s ? 'sel' : ''}" onclick="drSize(${s})"><i style="width:${4 + s / 2.2}px;height:${4 + s / 2.2}px"></i></button>`).join('')}
-    <button class="sec sm" onclick="drUndo()">↶ Deshacer</button><button class="sec sm" onclick="drClear()">🗑 Borrar</button></div>`;
+  const sizeBtn = (s, i) => `<button class="sz ${dw.size === s ? 'sel' : ''}" onclick="drSize(${s})" aria-label="Grosor ${i + 1}"><i style="width:${5 + s * 0.52}px;height:${5 + s * 0.52}px"></i></button>`;
+  el.innerHTML = `<div class="swatches">${COLORS.map((c) => `<button class="sw ${!dw.eraser && dw.color === c ? 'sel' : ''}" style="--c:${c}" onclick="drColor('${c}')" aria-label="Color"></button>`).join('')}</div>
+    <div class="trow"><div class="szs">${SIZES.map(sizeBtn).join('')}</div>
+    <div class="tgrp"><button class="tb ${dw.eraser ? '' : 'sel'}" onclick="drEraser(false)" aria-label="Lápiz">${DR_IC.pen}</button><button class="tb ${dw.eraser ? 'sel' : ''}" onclick="drEraser(true)" aria-label="Goma">${DR_IC.eraser}</button></div>
+    <div class="tgrp"><button class="tb" onclick="drUndo()" aria-label="Deshacer">${DR_IC.undo}</button><button class="tb ${dw.armClear ? 'arm' : ''}" onclick="drClear()" aria-label="Borrar todo">${dw.armClear ? '¿Seguro?' : DR_IC.trash}</button></div></div>`;
 }
 
 // ---------- pantallas ----------
@@ -127,7 +146,9 @@ async function drGuess() {
   i.value = ''; i.focus();
   await drAct('guess', { text: t });
 }
+function drPick(i) { if (!D || !D.options || !D.options[i]) return; Snd.click(); Snd.vib(10); drAct('choose', { word: D.options[i] }); }
 async function leaveDr() { const j = await drAct('leave'); if (j) { clearInterval(dw.timer); home(); } }
+const drGo = () => { clearInterval(dw.timer); home(); };
 
 SCREENS.dr = (app) => {
   if (!D) return (app.innerHTML = '<div class="lobby">Conectando…</div>');
@@ -143,78 +164,175 @@ function drLobby(app) {
   let a = '', b = '';
   if (!D.joined) b = D.phase !== 'lobby' ? `<div class="box idle">Hay una partida en curso. Esperá a que termine.</div><button class="sec" onclick="home()">Inicio</button>` : `<div class="idle">Entrando…</div>`;
   else {
-    a = `<div class="box"><b>Jugadores (${D.players.length}/8)</b><br>${D.players.map((p) => esc(p.name) + (p.online ? '' : ' 💤')).join('<br>')}</div>
-      <div class="box" style="text-align:center;font-size:13px">Por turno, uno dibuja una palabra y el resto escribe para adivinarla.<br>Cuanto más rápido adivinás, más puntos. Cada uno dibuja ${D.rounds} vez${D.rounds > 1 ? 'es' : ''}.</div>`;
+    a = `<div class="box pbox"><div class="ph"><b class="serif">Jugadores</b><span class="cnt">${D.players.length}/12</span></div>
+      <div class="pgrid">${D.players.map((p, i) => `<div class="pj ${p.online ? '' : 'off'}" style="--i:${i}">${avatar(p.name, 'lg')}${i === 0 ? '<span class="hc" title="Host">👑</span>' : ''}<span class="pjn">${esc(p.name)}</span></div>`).join('')}${D.players.length < 12 ? '<div class="pj wait"><span class="av lg ghost">?</span><span class="pjn">esperando…</span></div>' : ''}</div></div>
+      <div class="box how"><b class="serif">Cómo se juega</b><div class="steps"><div><i>1</i>Por turno, uno dibuja una palabra.</div><div><i>2</i>El resto escribe para adivinarla: cuanto antes, más puntos.</div><div><i>3</i>Cada uno dibuja ${D.rounds} vez${D.rounds > 1 ? 'es' : ''}.</div></div></div>`;
     if (D.host) {
       const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(D.bet)) bets.push(D.bet);
       b = `<select onchange="drAct('rounds',{n:+this.value})">${[1, 2, 3].map((n) => `<option value="${n}" ${n === D.rounds ? 'selected' : ''}>${n} ronda${n > 1 ? 's' : ''} (cada uno dibuja ${n})</option>`).join('')}</select>
         <select onchange="drAct('bet',{amount:+this.value})">${bets.map((x) => `<option value="${x}" ${x === D.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u (gana el de más puntos)` : 'Sin apuesta'}</option>`).join('')}</select>
-        <button onclick="drAct('start')" ${D.players.length >= 2 ? '' : 'disabled'}>${D.players.length >= 2 ? 'Empezar' : 'Esperando jugadores (mín. 2)…'}</button>`;
-    } else b = `<div class="box idle">${D.bet ? `Apuesta: 🪙 ${fmt(D.bet)} c/u<br>` : ''}Esperando que el host empiece…</div>`;
+        <button class="big" onclick="drAct('start')" ${D.players.length >= 2 ? '' : 'disabled'}>${D.players.length >= 2 ? 'Empezar' : 'Esperando jugadores (mín. 2)…'}</button>`;
+    } else b = `<div class="box idle">${D.bet ? `Apuesta: 🪙 ${fmt(D.bet)} c/u<br>` : ''}Esperando que el host empiece<span class="dots"><i></i><i></i><i></i></span></div>`;
     b += `<button class="sec" onclick="leaveDr()">Salir</button>`;
   }
-  app.innerHTML = hdr(D.balance) + `<div class="lobby">${ttl('✏️', 'Dibuja y adivina')}<div class="lsplit"><div class="la">${a}</div><div class="lb">${b}</div></div></div>`;
+  app.innerHTML = hdr(D.balance) + `<div class="lobby drlobby">${ttl('✏️', 'Dibuja y adivina')}<div class="lsplit"><div class="la">${a}</div><div class="lb">${b}</div></div></div>`;
 }
 
 function drBuild(app) {
-  dw.mode = 'game'; dw.key = ''; dw.chatN = 0;
+  dw.mode = 'game'; dw.key = ''; dw.chatN = 0; dw.wkey = ''; dw.ovKey = ''; dw.pkey = ''; dw.chatSig = ''; dw.fkey = ''; dw.tickK = '';
+  const C = 2 * Math.PI * 19;
   app.innerHTML = `<div id="dr" class="split draw"><div id="drhdr" style="order:-1;grid-column:1/-1"></div>
-    <div class="sa"><div class="board o3"><canvas id="board" width="1000" height="750"></canvas><div class="over" id="drover"></div></div></div>
+    <div class="sa"><div class="board o3" id="drboard"><div class="paper"><canvas id="board" width="1000" height="750"></canvas></div><div class="bubs" id="drbubs"></div><div class="over" id="drover"></div></div><div class="final o3" id="drfinal"></div></div>
     <div class="sb">
-      <div class="status o1"><div id="drinfo"></div><div class="bar"><i id="drbar"></i></div></div>
+      <div class="status o1"><div class="ring" id="drring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="rb" cx="22" cy="22" r="19"/><circle class="rf" id="drrf" cx="22" cy="22" r="19" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="0"/></svg><b id="drsec"></b></div>
+        <div class="sinfo"><div id="drinfo" class="t1"></div><div id="drsub" class="t2"></div></div></div>
       <div class="wordbar o2" id="drword"></div>
-      <div class="tools o4" id="drtools"></div>
       <div class="scores o5" id="drscores"></div>
       <div class="chat o6" id="drchat"></div>
-      <div class="dock" id="drdock"><div class="guessrow" id="drguess"><input id="drin" placeholder="Tu respuesta…" maxlength="40" autocomplete="off" onkeydown="if(event.key==='Enter')drGuess()"><button onclick="drGuess()">Enviar</button></div><div class="me" id="drnote"></div></div>
+      <div class="dock" id="drdock"><div class="tools" id="drtools"></div><div class="guessrow" id="drguess"><input id="drin" placeholder="Tu respuesta…" maxlength="40" autocomplete="off" enterkeyhint="send" onkeydown="if(event.key==='Enter')drGuess()"><button onclick="drGuess()">Enviar</button></div><div class="me" id="drnote"></div></div>
     </div></div>`;
+  dw.ringC = C;
   drCtx(); drPaper(); dw.last.clear(); for (const c of dw.chunks) drDraw(c);
   drBind(); drTools();
 }
 
+// palabra: guiones que se van llenando (cada letra revelada aparece con un giro), o la palabra del dibujante
+function drWord() {
+  const w = $('drword');
+  const drawerName = D.drawer >= 0 && D.players[D.drawer] ? D.players[D.drawer].name : '';
+  if (D.phase === 'drawing' && !D.isDrawer && D.mask) {
+    const key = 'm' + D.turn + ':' + D.mask.length;
+    const fresh = dw.wkey !== key;
+    if (fresh) { dw.wkey = key; w.className = 'wordbar o2'; w.innerHTML = [...D.mask].map((c) => (c === ' ' ? '<span class="gap"></span>' : '<span class="lt"></span>')).join(''); }
+    [...D.mask].forEach((c, i) => {
+      if (c === ' ') return;
+      const el = w.children[i], shown = c === '_' ? '' : c.toUpperCase();
+      if (el.textContent === shown) return;
+      el.textContent = shown; el.classList.toggle('on', !!shown);
+      if (shown && !fresh) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); Snd.tone(1480, 0.14, 'triangle', 0.06); }
+    });
+    return;
+  }
+  const key = ['w', D.phase, D.turn, D.isDrawer, D.phase === 'drawing' ? D.word : ''].join(':');
+  if (dw.wkey === key) return;
+  dw.wkey = key;
+  if (D.phase === 'choosing') { w.className = 'wordbar o2 info'; w.innerHTML = D.isDrawer ? '<span>Los demás van a ver tu dibujo en vivo</span>' : `<span>Adiviná lo que dibuje ${esc(drawerName)}</span>`; }
+  else if (D.phase === 'drawing' && D.isDrawer) { w.className = 'wordbar o2 mine'; w.innerHTML = `<div class="myword"><small>Tu palabra</small><b>${esc(D.word)}</b></div>`; }
+  else { w.className = 'wordbar o2'; w.innerHTML = ''; }
+}
+
+// carteles encima del lienzo: elección de palabra (3 cartas) y cierre de turno
+function drOverlay() {
+  const ov = $('drover');
+  let key = '';
+  if (D.phase === 'choosing') key = 'c:' + D.turn + ':' + D.isDrawer;
+  else if (D.phase === 'reveal' && D.recap) key = 'r:' + D.turn;
+  if (key === dw.ovKey) return;
+  dw.ovKey = key;
+  if (!key) { ov.classList.remove('show'); return; }
+  const drawerName = D.drawer >= 0 && D.players[D.drawer] ? D.players[D.drawer].name : '';
+  if (D.phase === 'choosing') {
+    ov.className = 'over show pick';
+    ov.innerHTML = D.isDrawer
+      ? `<div class="pk-t">¿Qué vas a dibujar?</div><div class="pk-row">${D.options.map((o, i) => `<button class="wcard" style="--i:${i}" onclick="drPick(${i})"><b>${esc(o)}</b><small>${o.replace(/ /g, '').length} letras${o.includes(' ') ? ' · ' + (o.split(' ').length) + ' palabras' : ''}</small></button>`).join('')}</div><div class="pk-s">Si no elegís, se toma la primera</div>`
+      : `${avatar(drawerName, 'lg')}<div class="pk-t">${esc(drawerName)} está eligiendo</div><div class="pk-s">Preparate para adivinar<span class="dots"><i></i><i></i><i></i></span></div>`;
+  } else {
+    const r = D.recap;
+    ov.className = 'over show rev';
+    ov.innerHTML = `<div class="rv-l">${r.nobody ? 'Nadie la adivinó' : 'La palabra era'}</div><div class="rv-w">${[...r.word].map((c, i) => (c === ' ' ? '<span class="gap"></span>' : `<span class="lt on pop" style="--k:${i}">${esc(c.toUpperCase())}</span>`)).join('')}</div>
+      <div class="rv-g">${r.nobody ? '<span class="gain no">Sin puntos este turno</span>' : r.gains.map((g, i) => `<span class="gain" style="--i:${i}">${avatar(g.name, 'sm')}${esc(g.name)} <b>+${g.pts}</b></span>`).join('')}</div>`;
+  }
+}
+
+// podio final (reemplaza al lienzo cuando termina la partida)
+function drFinal() {
+  const fin = $('drfinal'), board = $('drboard');
+  if (D.phase !== 'over' || !D.final) { fin.style.display = 'none'; board.style.display = ''; dw.fkey = ''; return; }
+  board.style.display = 'none'; fin.style.display = 'block';
+  if (dw.fkey === 'over') return;
+  dw.fkey = 'over';
+  const f = D.final, mine = D.you >= 0 && f.winners.includes(D.players[D.you].name);
+  const top = f.ranking.slice(0, 3), rest = f.ranking.slice(3), order = [1, 0, 2].filter((i) => top[i]);
+  fin.innerHTML = `<div class="fin-t serif">${f.winners.length > 1 ? '¡Empate!' : '¡Tenemos campeón!'}</div>
+    <div class="podium big">${order.map((i) => { const r = top[i], win = f.winners.includes(r.name); return `<div class="pod p${i + 1}${win ? ' win' : ''}" style="--i:${i}">${win ? '<span class="crown">👑</span>' : ''}${avatar(r.name)}<b class="pn">${esc(r.name)}</b><span class="pb">${fmt(r.score)} pts</span><span class="step"><em>${i + 1}</em></span></div>`; }).join('')}</div>
+    ${rest.length ? `<div class="rest">${rest.map((r, i) => `<div class="rrow"><span class="rn">${i + 4}</span>${avatar(r.name, 'sm')}<span class="rnm">${esc(r.name)}</span><span class="rbal">${fmt(r.score)} pts</span></div>`).join('')}</div>` : ''}
+    ${f.payout ? `<div class="payout ${mine ? 'mine' : ''}">${mine ? '¡Cobraste' : 'Premio'} 🪙 ${fmt(f.payout)}${mine ? '!' : ''}</div>` : ''}
+    <div class="btns">${D.host ? `<button onclick="drAct('reset')">Volver al lobby</button>` : ''}<button class="sec" onclick="drGo()">Inicio</button></div>`;
+}
+
+// burbuja flotante sobre el lienzo + confeti chico cuando alguien acierta
+function drBubble(name, pts, mine) {
+  const host = $('drbubs'), board = $('drboard'); if (!host || !board || screen !== 'dr') return;
+  const b = document.createElement('div');
+  b.className = 'bub' + (mine ? ' mine' : '');
+  b.style.left = (12 + Math.random() * 46).toFixed(0) + '%';
+  b.innerHTML = `${avatar(name, 'sm')}<span>${esc(name)} acertó</span><b>+${pts}</b>`;
+  host.appendChild(b); setTimeout(() => b.remove(), 2100);
+  while (host.children.length > 4) host.firstChild.remove();
+  if (!mine && typeof window.confetti === 'function') {
+    const r = board.getBoundingClientRect();
+    window.confetti({ particleCount: 16, spread: 55, startVelocity: 20, gravity: 1.1, ticks: 70, scalar: 0.7, origin: { x: (r.left + r.width * 0.5) / innerWidth, y: (r.top + r.height * 0.85) / innerHeight }, colors: ['#f0cf6b', '#fff3c2', '#5ed17d', '#e11d48'], disableForReducedMotion: true });
+  }
+}
+
 function drUpdate() {
   $('drhdr').innerHTML = hdr(D.balance);
-  const drawerName = D.drawer >= 0 && D.players[D.drawer] ? D.players[D.drawer].name : '';
-  const key = D.phase + ':' + D.turn + ':' + D.isDrawer + ':' + (D.mask || '') + ':' + (D.options || []).join('|');
-  const w = $('drword');
-  if (key !== dw.key) {
-    dw.key = key;
-    if (D.phase === 'choosing') w.innerHTML = D.isDrawer ? D.options.map((o) => `<button onclick="Snd.click();drAct('choose',{word:'${esc(o)}'})">${esc(o)}</button>`).join('') : `<span style="opacity:.8">${esc(drawerName)} está eligiendo palabra…</span>`;
-    else if (D.phase === 'drawing') w.innerHTML = D.isDrawer ? `<span class="big">${esc(D.word)}</span>` : [...D.mask].map((c) => (c === ' ' ? '<span class="gap"></span>' : `<span class="lt">${c === '_' ? '' : esc(c)}</span>`)).join('');
-    else w.innerHTML = D.word ? `<span class="big">${esc(D.word)}</span>` : '';
-  }
   const isDrawing = D.phase === 'drawing';
-  $('drtools').style.display = D.isDrawer && isDrawing ? '' : 'none';
-  $('board').style.cursor = D.isDrawer && isDrawing ? 'crosshair' : 'default';
+  drWord(); drOverlay(); drFinal();
   const canGuess = isDrawing && !D.isDrawer && !D.players[D.you].guessed;
+  const tools = D.isDrawer && isDrawing;
+  $('drtools').style.display = tools ? '' : 'none';
   $('drguess').style.display = canGuess ? '' : 'none';
-  $('drnote').textContent = D.isDrawer ? (isDrawing ? '🎨 Dibujá la palabra sin escribirla ni hablar' : '') : isDrawing && !canGuess ? '✅ ¡Adivinaste! Esperá a los demás' : '';
-  $('drscores').innerHTML = D.players.map((p, i) => `<div class="sc ${p.drawer ? 'dw' : ''} ${p.guessed ? 'ok' : ''}">${esc(p.name)}${p.drawer ? ' ✏️' : p.guessed ? ' ✅' : ''}${p.online ? '' : ' 💤'}<b>${p.score}</b>${p.gain ? `<small class="win">+${p.gain}</small>` : ''}</div>`).join('');
-  const chat = $('drchat');
-  if (dw.chatN !== D.chat.length || D.chat.length === 0) {
-    dw.chatN = D.chat.length;
-    chat.innerHTML = D.chat.map((c) => c.k === 'sys' ? `<div class="sys">${esc(c.t)}</div>` : c.k === 'close' ? `<div class="cl">${esc(c.t)}</div>` : `<div><b>${esc(c.n)}:</b> ${esc(c.t)}</div>`).join('');
-    chat.scrollTop = chat.scrollHeight;
+  $('board').style.cursor = tools ? 'crosshair' : 'default';
+  const note = D.isDrawer ? (isDrawing ? 'Dibujá la palabra sin escribirla ni hablar' : '') : isDrawing && !canGuess ? '✅ ¡Adivinaste! Esperá a los demás' : '';
+  const nt = $('drnote'); nt.textContent = note; nt.style.display = note ? '' : 'none';
+  $('drdock').style.display = tools || canGuess || note ? '' : 'none';
+  // jugadores: se arman una vez y después solo cambian puntos y estado (los puntos "suben" contando)
+  const pk = D.players.map((p) => p.name).join('|'), sc = $('drscores');
+  if (dw.pkey !== pk) {
+    dw.pkey = pk;
+    sc.innerHTML = D.players.map((p, i) => `<div class="pc" id="pc${i}">${avatar(p.name)}<i class="bdg"></i><div class="pt"><span class="pn">${esc(p.name)}</span><span class="pr"><b class="psc" data-v="${p.score}">${fmt(p.score)}</b><small class="pg"></small></span></div></div>`).join('');
   }
-  const ov = $('drover');
-  if (D.phase === 'reveal' && D.recap) {
-    ov.innerHTML = `<div>La palabra era</div><div class="w">${esc(D.recap.word)}</div>${D.recap.nobody ? '<div class="lose">Nadie la adivinó</div>' : D.recap.gains.map((g) => `<div class="win">${esc(g.name)} +${g.pts}</div>`).join('')}`;
-    ov.classList.add('show');
-  } else if (D.phase === 'over' && D.final) {
-    const f = D.final, mine = D.you >= 0 && f.winners.includes(D.players[D.you].name);
-    ov.innerHTML = `<div class="serif" style="font-size:22px;color:var(--gold)">🏆 ${esc(f.winners.join(' y '))}</div>${f.ranking.map((r, i) => `<div>${i + 1}. ${esc(r.name)} · <b>${r.score}</b></div>`).join('')}${f.payout ? `<div class="${mine ? 'win' : ''}">${mine ? '¡Cobraste' : 'Premio'} 🪙 ${fmt(f.payout)}${mine ? '!' : ''}</div>` : ''}
-      <div class="btns">${D.host ? `<button onclick="drAct('reset')">Volver al lobby</button>` : ''}<button class="sec" onclick="clearInterval(dw.timer);home()">Inicio</button></div>`;
-    ov.classList.add('show');
-  } else ov.classList.remove('show');
+  const top = Math.max(0, ...D.players.map((p) => p.score));
+  D.players.forEach((p, i) => {
+    const el = $('pc' + i); if (!el) return;
+    el.classList.toggle('dw', p.drawer); el.classList.toggle('ok', p.guessed); el.classList.toggle('off', !p.online); el.classList.toggle('me', i === D.you); el.classList.toggle('lead', top > 0 && p.score === top);
+    el.querySelector('.bdg').textContent = p.drawer ? '✏️' : p.guessed ? '✓' : '';
+    animNum(el.querySelector('.psc'), p.score, 900);
+    const g = el.querySelector('.pg'), t = p.gain ? '+' + p.gain : '';
+    if (g.textContent !== t) { g.textContent = t; if (t) { g.classList.remove('pop'); void g.offsetWidth; g.classList.add('pop'); el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); } }
+  });
+  // intentos: burbujas con avatar; solo se rearma cuando cambia el último mensaje (el server manda siempre los últimos 30)
+  const chat = $('drchat'), last = D.chat[D.chat.length - 1], sig = D.chat.length + '|' + (last ? last.k + (last.n || '') + last.t : '');
+  if (dw.chatSig !== sig) {
+    const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
+    dw.chatSig = sig;
+    chat.innerHTML = D.chat.map((c, i) => `<div class="${c.k === 'sys' ? 'sys' : c.k === 'close' ? 'cl' : 'msg'}${i === D.chat.length - 1 ? ' new' : ''}">${c.k === 'guess' ? `${avatar(c.n, 'sm')}<span><b>${esc(c.n)}</b> ${esc(c.t)}</span>` : esc(c.t)}</div>`).join('') || '<div class="empty">Acá aparecen los intentos</div>';
+    if (stick) chat.scrollTop = chat.scrollHeight;
+  }
+  drTick(); // reloj y textos de estado
 }
 
 function drTick() {
   if (screen !== 'dr') return clearInterval(dw.timer);
   if (!D || dw.mode !== 'game' || !$('drinfo')) return;
-  const left = dw.deadline ? Math.max(0, dw.deadline - performance.now()) : 0;
-  const s = Math.ceil(left / 1000);
+  const left = dw.deadline ? Math.max(0, dw.deadline - performance.now()) : 0, s = Math.ceil(left / 1000);
   const drawerName = D.drawer >= 0 && D.players[D.drawer] ? D.players[D.drawer].name : '';
-  $('drinfo').textContent = D.phase === 'over' ? 'Fin de la partida' : `Turno ${D.turn}/${D.total} · dibuja ${drawerName}${D.phase === 'choosing' ? '' : ` · ${s} s`}`;
-  $('drbar').style.width = D.durMs && D.phase !== 'over' ? (left / D.durMs) * 100 + '%' : '0';
-  if (D.phase === 'drawing' && s <= 10 && s > 0 && s !== dw.tickS) { dw.tickS = s; Snd.tick(0.06); }
+  const over = D.phase === 'over', timed = !over && D.durMs && dw.deadline;
+  const ring = $('drring');
+  $('drrf').style.strokeDashoffset = timed ? (dw.ringC * (1 - Math.min(1, left / D.durMs))).toFixed(2) : dw.ringC;
+  ring.classList.toggle('low', timed && D.phase === 'drawing' && s <= 10 && s > 0);
+  ring.classList.toggle('off', !timed);
+  const tk = s + ':' + !!timed;
+  if (tk !== dw.tickK) {
+    dw.tickK = tk;
+    $('drsec').textContent = timed ? s : '🏁';
+    if (D.phase === 'drawing' && timed && s <= 10 && s > 0 && s !== dw.tickS) Snd.tick(0.06);
+    dw.tickS = s;
+    const pk = $('drpks'); if (pk) pk.textContent = s;
+  }
+  const t1 = over ? 'Fin de la partida' : `Turno ${D.turn} de ${D.total}`;
+  const t2 = over ? 'Gracias por jugar' : D.phase === 'choosing' ? (D.isDrawer ? 'Elegí tu palabra' : `${drawerName} elige palabra`) : D.phase === 'drawing' ? (D.isDrawer ? 'Estás dibujando' : `Dibuja ${drawerName}`) : 'Fin del turno';
+  if ($('drinfo').textContent !== t1) $('drinfo').textContent = t1;
+  if ($('drsub').textContent !== t2) $('drsub').textContent = t2;
 }

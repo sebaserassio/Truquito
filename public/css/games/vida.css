@@ -203,3 +203,50 @@
   .vdboard{translate:0 -4cqw}
   .vdscene{margin-bottom:1cqw}
 }
+
+/* ===== Tablero 3D (three.js): un canvas + capas HTML encima ===== */
+.vdstage.gl{width:100%;max-width:780px;margin-inline:auto;aspect-ratio:1/.96;max-height:calc(100dvh - 58px);border-radius:18px;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 42%,#0f5a45 0,#0a3b2d 55%,#06241b 100%);box-shadow:0 0 0 1px #f0cf6b33,0 10px 30px #0009,inset 0 0 60px #000a}
+.vdgl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation;-webkit-tap-highlight-color:transparent;outline:none}
+.vdcambtn{position:absolute;right:8px;top:8px;z-index:6;width:44px;height:44px;border-radius:50%;padding:0;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;
+  background:#06241bcc;color:#fff;border:1px solid #f0cf6b66;box-shadow:0 2px 8px #0008;backdrop-filter:blur(4px)}
+.vdcambtn.off{opacity:.55;background:#3a1010cc}
+.vdcambtn.off::after{content:"";position:absolute;left:9px;right:9px;top:50%;height:2px;background:#ff9a9a;transform:rotate(-40deg);border-radius:2px}
+.vdstage.gl .vdfloats{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:7}
+.vdfl2{position:absolute;transform:translate(-50%,-50%);font:900 clamp(15px,4.6cqw,24px)/1 var(--sans);white-space:nowrap;color:var(--c,#5ed17d);
+  text-shadow:0 2px 3px #000,0 0 10px #000c;animation:vdfl2 1.6s cubic-bezier(.2,.7,.3,1) forwards}
+.vdfl2.dn{--c:#ff8a8a}
+@keyframes vdfl2{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}12%{opacity:1;transform:translate(-50%,-70%) scale(1.15)}25%{transform:translate(-50%,-90%) scale(1)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}
+.vdstage.gl .vddeed{left:50%;bottom:2.5%;width:min(62%,300px);margin-left:0;transform:translateX(-50%);z-index:5;pointer-events:none}
+.vdstage.gl .vddeed.show{translate:none;animation:vddeedin .42s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes vddeedin{from{opacity:0;transform:translate(-50%,40px) scale(.9)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+.vdstage.gl .vdover{z-index:8}
+.vdstage.gl .vddc{font-size:max(9px,2.6cqw)}
+
+/* estado del turno y paneles */
+#vdst>span{display:flex;align-items:center;gap:6px;min-width:0}
+.vdstatus{background:linear-gradient(180deg,#0a3a2dcc,#06241bcc)}
+.vdstatus.mine{animation:vdmine 1.8s ease-in-out infinite alternate}
+@keyframes vdmine{from{box-shadow:0 0 0 2px #f0cf6b33,0 0 10px #f0cf6b22}to{box-shadow:0 0 0 2px #f0cf6b77,0 0 22px #f0cf6b55}}
+.vdpl{position:relative;transition:border-color .25s,box-shadow .25s,background .25s}
+.vdpl.turn{background:linear-gradient(180deg,#14543f,#0a3a2d)}
+.vdpl.turn::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--gold)}
+.vdpl .cash{font-size:15px}
+.vdpl .cash.up{animation:vdcup .9s ease-out}.vdpl .cash.dn{animation:vdcdn .9s ease-out}
+@keyframes vdcup{0%{color:#7dffa6;transform:scale(1.18)}100%{color:var(--gold);transform:scale(1)}}
+@keyframes vdcdn{0%{color:#ff8a8a;transform:scale(1.18)}100%{color:var(--gold);transform:scale(1)}}
+.vdots{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.vdot{display:block;width:11px;height:11px;border-radius:3px;background:var(--gc);box-shadow:inset 0 -2px 0 #0004,0 0 0 1px #0007}
+.vdot.f{box-shadow:inset 0 -2px 0 #0004,0 0 0 1.5px var(--gold),0 0 6px #f0cf6b88}
+.vdot.m{opacity:.4;background-image:repeating-linear-gradient(45deg,#000b 0 2px,transparent 2px 4px)}
+.vdpawn[data-s="3"]::after{border-radius:0;height:1.05em;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+
+/* acciones a una mano: botones grandes */
+.vddock .vdroll{font-size:19px;padding:15px;min-height:54px;letter-spacing:.01em}
+.vddock .btns button{min-height:46px}
+.vddock .btns button.ok,.vddock .btns button.no{font-size:15px}
+
+/* ventanas e intercambio */
+.vdsheet{background:linear-gradient(#0f4a39,#082e22);animation:pop .3s cubic-bezier(.3,1.4,.5,1)}
+.vdsheet .me{grid-column:1/-1}
+@media (min-width:480px){.vdsheet .vdscroll:has(.vdtcol){display:grid;grid-template-columns:1fr 1fr;gap:8px}}

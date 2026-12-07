@@ -7,12 +7,31 @@ const fmt = (n) => Number(n).toLocaleString('es-AR');
 const $ = (i) => document.getElementById(i);
 
 // ---------- aviso no bloqueante ----------
+// toast(texto, tipo?): tipo 'ok' | 'err' | (vacio = info). Un solo aviso a la vez; el nuevo reemplaza al anterior.
 let toastT = 0;
-function toast(t) {
+const TOAST_IC = { ok: '✓', err: '!', '': '✦' };
+function toast(t, kind = '') {
   const el = $('toast');
-  el.textContent = t; el.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600);
+  el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+  el.className = ''; void el.offsetWidth; // reinicia la animacion si ya habia uno
+  el.innerHTML = `<i class="ti ${kind}">${TOAST_IC[kind] || TOAST_IC['']}</i><span>${esc(t)}</span>`;
+  el.className = 'show ' + kind;
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2800);
 }
+const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
+// numero que "corre" hasta su valor nuevo (saldo, puntos). Guarda el valor mostrado en data-v.
+function animNum(el, to, ms = 800) {
+  if (!el) return;
+  const from = +el.dataset.v || 0; el.dataset.v = to; cancelAnimationFrame(el._r);
+  if (from === to || reduceMotion() || document.hidden) { el.textContent = fmt(to); return; }
+  const t0 = performance.now();
+  const step = (t) => { const k = Math.min(1, (t - t0) / ms); el.textContent = fmt(Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)))); if (k < 1) el._r = requestAnimationFrame(step); };
+  el._r = requestAnimationFrame(step);
+}
+// avatar: circulo con la inicial y un color propio de cada nombre (siempre el mismo)
+const AV_HUES = [4, 24, 42, 78, 142, 168, 192, 214, 252, 280, 312, 338];
+const avHue = (name) => { let h = 0; for (const c of String(name)) h = (h * 31 + c.codePointAt(0)) >>> 0; return AV_HUES[h % AV_HUES.length]; };
+const avatar = (name, cls = '') => `<span class="av ${cls}" style="--h:${avHue(name)}">${esc([...String(name).trim()][0] || '?').toUpperCase()}</span>`;
 
 // ---------- sonido (WebAudio, sin archivos) ----------
 // Tres volúmenes (0 a 1) que guarda cada usuario: general (master), efectos y voces (+ chat de voz). `on` = silenciar todo.
@@ -107,10 +126,10 @@ async function api(path, body) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
       if (r.status === 401 && id) { logout(); return null; }
-      toast(j.error || 'Error'); return null;
+      toast(j.error || 'Error', 'err'); return null;
     }
     return j;
-  } catch (e) { toast('Sin conexión con el host'); return null; }
+  } catch (e) { toast('Sin conexión con el host', 'err'); return null; }
 }
 const act = (a, extra = {}) => api('/act', { a, ...extra });
 
@@ -136,32 +155,74 @@ async function home() { if (screen === 'rl') await api('/rl/act', { a: 'leave' }
 
 const SCREENS = {}; // nombre -> render(app)
 const POLLS = {};   // nombre -> poll de respaldo (cuando SSE no llega)
+let shown = '';     // pantalla que se dibujó la última vez (para la transición entre pantallas)
 function render() {
   const app = $('app');
+  if (screen !== shown) { // cambio de pantalla: entra con un fundido corto (la animación corre sola y no frena nada)
+    shown = screen; document.body.dataset.scr = screen; app.dataset.home = ''; app.dataset.login = ''; clearTimeout(fxT); if (screen === 'login' || screen === 'home') homeFx();
+    if (!reduceMotion()) { app.classList.remove('xin'); void app.offsetWidth; app.classList.add('xin'); }
+  }
   if (screen === 'login') return renderLogin(app);
   if (screen === 'home') return renderHome(app);
   if (screen === 'admin') return renderAdmin(app);
   if (SCREENS[screen]) return SCREENS[screen](app);
 }
+// fondo vivo (login e inicio): palos flotando + destellos, todo con transform/opacity; se pausa con la pestaña oculta
+function ambient() {
+  if (document.getElementById('ambient')) return;
+  const el = document.createElement('div'); el.id = 'ambient'; el.setAttribute('aria-hidden', 'true');
+  const S = ['♠', '♥', '♦', '♣'], rnd = (a, b) => a + Math.random() * (b - a);
+  let h = '<b class="glow g1"></b><b class="glow g2"></b>';
+  for (let i = 0; i < 12; i++) h += `<i class="fs ${i % 4 === 1 || i % 4 === 2 ? 'r' : ''}" style="left:${rnd(2, 96).toFixed(1)}%;--s:${rnd(22, 54).toFixed(0)}px;--d:${rnd(22, 40).toFixed(1)}s;--dl:${(-rnd(0, 36)).toFixed(1)}s;--dx:${rnd(-40, 40).toFixed(0)}px;--rot:${rnd(-40, 40).toFixed(0)}deg">${S[i % 4]}</i>`;
+  for (let i = 0; i < 10; i++) h += `<u class="sp" style="left:${rnd(4, 96).toFixed(1)}%;top:${rnd(4, 92).toFixed(1)}%;--d:${rnd(3, 6).toFixed(1)}s;--dl:${(-rnd(0, 6)).toFixed(1)}s;--s:${rnd(6, 13).toFixed(0)}px"></u>`;
+  el.innerHTML = h; document.body.prepend(el);
+}
+ambient();
+// brillos esporádicos (el logo y UNA tarjeta por vez): animaciones de una sola vez, sin nada infinito que mantenga ocupado al navegador
+let fxT = 0;
+function homeFx() {
+  clearTimeout(fxT);
+  const step = (n) => {
+    if (document.hidden || (screen !== 'home' && screen !== 'login')) return; // se reanuda sola al volver (visibilitychange / render)
+    if (!reduceMotion()) {
+      const b = document.querySelector('.logo .brand');
+      if (b && n % 4 === 0) { b.classList.remove('sweep'); void b.offsetWidth; b.classList.add('sweep'); }
+      const t = document.querySelectorAll('#tiles .tile');
+      if (t.length) { const e = t[n % t.length]; e.classList.remove('shine'); void e.offsetWidth; e.classList.add('shine'); }
+    }
+    fxT = setTimeout(() => step(n + 1), 2200);
+  };
+  fxT = setTimeout(() => step(0), 900);
+}
+document.addEventListener('visibilitychange', () => { document.body.classList.toggle('hid', document.hidden); if (!document.hidden) homeFx(); });
 
 // ---------- login ----------
+const brandHtml = (sub) => `<div class="logo"><div class="suits" aria-hidden="true"><span>♠</span><span class="r">♥</span><span class="r">♦</span><span>♣</span></div><h1 class="brand gold" data-t="Truquito">Truquito</h1><div class="tag">${sub}</div></div>`;
 function renderLogin(app) {
-  app.innerHTML = `<div class="lobby"><h1 class="gold">♠ Truquito ♥</h1>
-  <div class="box" style="text-align:center">Entrá con tu usuario y un PIN.<br><small style="opacity:.7">Si el usuario no existe, se crea con saldo inicial.</small></div>
-  <input id="u" placeholder="Usuario" maxlength="12" autocomplete="username" value="${esc(localStorage.getItem('truco_name') || '')}">
-  <input id="p" placeholder="PIN" type="password" maxlength="12" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
-  <button onclick="doLogin()">Entrar</button></div>`;
+  if ($('u') && app.dataset.login) return; // ya está dibujado: no pisar lo que se está escribiendo
+  app.dataset.login = '1';
+  app.innerHTML = `<div class="lobby login">${brandHtml('Casino entre amigos')}
+  <div class="box card">
+    <div class="lead">Entrá con tu usuario y un PIN</div>
+    <label class="fld"><span>Usuario</span><input id="u" placeholder="Tu nombre" maxlength="12" autocomplete="username" value="${esc(localStorage.getItem('truco_name') || '')}"></label>
+    <label class="fld"><span>PIN</span><input id="p" placeholder="• • • •" type="password" maxlength="12" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></label>
+    <button class="big" onclick="doLogin()">Entrar</button>
+    <small class="fine">Si el usuario no existe, se crea con saldo inicial.</small>
+  </div>
+  <div class="perks"><span>♠ Truco</span><span>♥ Blackjack</span><span>♦ Ruleta</span><span>♣ Póker y más</span></div>
+  <div class="fine2">🪙 Dinero 100% ficticio · solo para divertirse</div></div>`;
 }
 async function doLogin() {
   const name = $('u').value, pin = $('p').value;
   try {
     const r = await fetch('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pin }) });
     const j = await r.json();
-    if (!r.ok) return toast(j.error || 'Error');
+    if (!r.ok) return toast(j.error || 'Error', 'err');
     id = j.id; localStorage.setItem('truco_id', id); localStorage.setItem('truco_name', name.trim());
-    if (j.created) toast('¡Cuenta creada! Ya tenés saldo para jugar.');
+    if (j.created) toast('¡Cuenta creada! Ya tenés saldo para jugar.', 'ok');
+    $('app').dataset.login = '';
     boot();
-  } catch (e) { toast('Sin conexión con el host'); }
+  } catch (e) { toast('Sin conexión con el host', 'err'); }
 }
 
 // ---------- inicio ----------
@@ -179,38 +240,70 @@ function registerGame(g) {
   if (g.poll) POLLS[g.k] = g.poll;
 }
 
+// Inicio: el esqueleto se arma una vez; los refrescos (cada 3 s) solo actualizan saldo, ranking y "en juego" para no cortar animaciones.
+const rankHtml = (rk, fresh) => {
+  const top = rk.slice(0, 3), rest = rk.slice(3), pos = [1, 0, 2].filter((i) => top[i]); // podio: 2º, 1º, 3º
+  const pod = pos.map((i) => { const u = top[i]; return `<div class="pod p${i + 1}${u.name === me.name ? ' mine' : ''}" style="--i:${i}">${i === 0 ? '<span class="crown">👑</span>' : ''}${avatar(u.name)}<b class="pn">${esc(u.name)}</b><span class="pb">🪙 ${fmt(u.balance)}</span><span class="step"><em>${i + 1}</em></span></div>`; }).join('');
+  return `<b class="serif rk-t">🏆 Ranking</b><div class="podium ${fresh ? 'fresh' : ''}">${pod}</div>${rest.map((u, i) => `<div class="rrow${u.name === me.name ? ' mine' : ''}"><span class="rn">${i + 4}</span>${avatar(u.name, 'sm')}<span class="rnm">${esc(u.name)}</span><span class="rbal">🪙 ${fmt(u.balance)}</span></div>`).join('')}`;
+};
 function renderHome(app) {
   if (!me) return;
-  app.innerHTML = `${hdr(me.balance)}<div class="split home"><div class="sa">
-    <h1 class="gold brand o1">♠ Truquito ♥</h1>
-    <div class="box wallet o2"><span>Hola <b>${esc(me.name)}</b></span><div class="balbig">🪙 ${fmt(me.balance)}</div></div>
-    <div class="box rank o5"><b class="serif">🏆 Ranking</b>${me.ranking.map((u, i) => `<div><span>${i + 1}. ${esc(u.name)}</span><span>🪙 ${fmt(u.balance)}</span></div>`).join('')}</div></div>
-    <div class="sb"><div class="tiles o3">${GAMES.map((g) => `<button class="tile ${g.cls}" onclick="${g.go}"><span class="ic">${g.ic}</span><span><b>${g.t}${me.in === g.k ? ' · en juego' : ''}</b><small>${g.d}</small></span></button>`).join('')}</div>
+  const sig = [me.name, me.admin, Snd.on && Snd.vol.master > 0, GAMES.length, typeof Chat !== 'undefined' && Chat.active].join('|');
+  if (app.dataset.home === sig && $('balnum')) return homeUpdate();
+  const fresh = !app.dataset.home;
+  app.dataset.home = sig;
+  app.innerHTML = `${hdr(me.balance)}<div class="split home ${fresh ? 'fresh' : ''}"><div class="sa">
+    ${brandHtml('Casino entre amigos').replace('class="logo"', 'class="logo o1"')}
+    <div class="box wallet o2">${avatar(me.name, 'lg')}<div class="wl"><small>Hola, <b>${esc(me.name)}</b></small><div class="balbig"><i class="coin"></i><span id="balnum" data-v="0">${fmt(0)}</span></div></div></div>
+    <div class="box rank o5" id="rank">${rankHtml(me.ranking, fresh)}</div></div>
+    <div class="sb"><div class="tiles o3" id="tiles">${GAMES.map((g, i) => `<button class="tile ${g.cls}" style="--i:${i}" onclick="${g.go}"><span class="tbg"></span><span class="ic">${g.ic}</span><span class="tt"><b>${g.t}</b><small>${g.d}</small></span><em class="live">en juego</em></button>`).join('')}</div>
     <div class="btns o4"><button class="wa" onclick="openInvite()">📲 Invitar amigos</button>${me.admin ? `<button class="sec" onclick="openAdmin()">⚙️ Panel admin</button>` : ''}<button class="sec" onclick="logout()">Cerrar sesión</button></div></div></div>`;
+  homeTilt($('tiles'));
+  if (!fresh) $('balnum').dataset.v = me.balance;
+  homeUpdate(fresh);
+}
+function homeUpdate(first) {
+  animNum($('balnum'), me.balance, first ? 1100 : 800);
+  const w = document.querySelector('.hdr .pill.wal'); if (w) w.textContent = '🪙 ' + fmt(me.balance);
+  const rk = $('rank'), key = me.ranking.map((u) => u.name + ':' + u.balance).join('|');
+  if (rk && rk.dataset.k !== key) { rk.innerHTML = rankHtml(me.ranking, false); rk.dataset.k = key; }
+  document.querySelectorAll('#tiles .tile').forEach((t, i) => t.classList.toggle('on', me.in === GAMES[i].k));
+}
+// inclinar la tarjeta (3D) hacia donde se toca o apunta el mouse; el brillo sigue al dedo. Solo cambia 4 variables CSS.
+function homeTilt(box) {
+  if (!box) return;
+  const set = (t, e) => {
+    const r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    t.style.setProperty('--rx', ((0.5 - y) * 16).toFixed(1) + 'deg'); t.style.setProperty('--ry', ((x - 0.5) * 18).toFixed(1) + 'deg');
+    t.style.setProperty('--mx', (x * 100).toFixed(0) + '%'); t.style.setProperty('--my', (y * 100).toFixed(0) + '%');
+  };
+  const off = (e) => { const t = e.target.closest && e.target.closest('.tile'); if (t) { t.classList.remove('tilt'); t.style.removeProperty('--rx'); t.style.removeProperty('--ry'); } };
+  box.addEventListener('pointerdown', (e) => { const t = e.target.closest('.tile'); if (t) { t.classList.add('tilt'); set(t, e); } });
+  box.addEventListener('pointermove', (e) => { const t = e.target.closest('.tile'); if (!t) return; if (e.pointerType === 'mouse' || t.classList.contains('tilt')) { t.classList.add('tilt'); set(t, e); } });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerout']) box.addEventListener(ev, off);
 }
 
 // ---------- admin ----------
 async function openAdmin() {
   const r = await fetch('/admin/users?id=' + id, { cache: 'no-store' });
-  if (!r.ok) return toast('Solo admin');
+  if (!r.ok) return toast('Solo admin', 'err');
   adm = await r.json(); screen = 'admin'; render();
 }
 function renderAdmin(app) {
   if (!adm) return;
   const time = (t) => new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
-  app.innerHTML = hdr(me.balance) + `<div class="lobby">${ttl('⚙️', 'Panel admin')}
-  ${adm.users.map((u, i) => `<div class="urow"><div class="l1"><b>${esc(u.name)}${u.admin ? ' ⭐' : ''}</b><span>🪙 ${fmt(u.balance)}</span></div>
-    <div class="l2"><input id="amt${i}" type="number" inputmode="numeric" placeholder="monto">
-    <button class="ok" onclick="admAct('add',${i},1)">＋</button><button class="no" onclick="admAct('add',${i},-1)">−</button><button class="sec" onclick="admAct('set',${i})">=</button></div>
-    <div class="l2" style="margin-top:6px"><button class="sec sm" onclick="admPin(${i})">🔑 PIN</button><button class="sec sm" onclick="admAdmin(${i})">${u.admin ? 'Quitar admin' : 'Hacer admin'}</button></div></div>`).join('')}
-  <button class="no" style="width:100%" onclick="admShutdown()">🔌 Terminar la juntada (apagar el servidor)</button>
-  <a href="/admin/backup?id=${id}" download><button class="sec" style="width:100%">⬇️ Descargar backup (data.json)</button></a>
-  <div class="box led"><b>Últimos movimientos</b><br>${adm.ledger.map((l) => `${time(l.t)} · ${esc(l.u)} · ${l.d > 0 ? '+' : ''}${l.d} → ${fmt(l.b)} · ${esc(l.w)}`).join('<br>') || '—'}</div>
+  app.innerHTML = hdr(me.balance) + `<div class="lobby adm">${ttl('⚙️', 'Panel admin')}
+  <div class="alist">${adm.users.map((u, i) => `<div class="urow" style="--i:${Math.min(i, 12)}"><div class="l1">${avatar(u.name)}<b class="un">${esc(u.name)}${u.admin ? ' <span class="star" title="Admin">⭐</span>' : ''}</b><span class="ub">🪙 ${fmt(u.balance)}</span></div>
+    <div class="l2"><input id="amt${i}" type="number" inputmode="numeric" placeholder="Monto">
+    <button class="ok" onclick="admAct('add',${i},1)" title="Sumar">＋</button><button class="no" onclick="admAct('add',${i},-1)" title="Restar">−</button><button class="sec" onclick="admAct('set',${i})" title="Fijar saldo">＝</button></div>
+    <div class="l2 l3"><button class="sec sm" onclick="admPin(${i})">🔑 Cambiar PIN</button><button class="sec sm" onclick="admAdmin(${i})">${u.admin ? 'Quitar admin' : 'Hacer admin'}</button></div></div>`).join('')}</div>
+  <div class="btns adm-act"><a href="/admin/backup?id=${id}" download><button class="sec">⬇️ Descargar backup</button></a><button class="no" onclick="admShutdown()">🔌 Apagar el servidor</button></div>
+  <div class="box led"><b class="serif">Últimos movimientos</b><div class="lrows">${adm.ledger.map((l) => `<div class="lr"><span class="lt">${time(l.t)}</span><span class="lu">${esc(l.u)}</span><b class="${l.d > 0 ? 'win' : 'lose'}">${l.d > 0 ? '+' : ''}${fmt(l.d)}</b><span class="lb2">→ ${fmt(l.b)}</span><span class="lw">${esc(l.w)}</span></div>`).join('') || '<div class="idle">—</div>'}</div></div>
   <button class="sec" onclick="home()">Volver</button></div>`;
 }
 async function admAct(a, i, sign = 1) {
   const v = $('amt' + i).value;
-  if (v === '') return toast('Ingresá un monto');
+  if (v === '') return toast('Ingresá un monto', 'err');
   const j = await api('/admin/act', { a, user: adm.users[i].name, amount: Math.abs(+v) * (a === 'add' ? sign : 1) });
   if (j) { adm = j; render(); }
 }
@@ -221,5 +314,5 @@ async function admShutdown() {
   closeStreams(); screen = 'off';
   $('app').innerHTML = '<div class="lobby"><div style="font-size:54px">🔌</div><h1 class="gold">Servidor apagado</h1><div class="box" style="text-align:center">Listo, terminó la juntada. Los saldos quedaron guardados.<br>Para volver a jugar, prendelo con el ícono de Truquito.</div></div>';
 }
-async function admPin(i) { const pin = prompt('Nuevo PIN para ' + adm.users[i].name); if (!pin) return; const j = await api('/admin/act', { a: 'pin', user: adm.users[i].name, pin }); if (j) { toast('PIN cambiado'); adm = j; render(); } }
+async function admPin(i) { const pin = prompt('Nuevo PIN para ' + adm.users[i].name); if (!pin) return; const j = await api('/admin/act', { a: 'pin', user: adm.users[i].name, pin }); if (j) { toast('PIN cambiado', 'ok'); adm = j; render(); } }
 async function admAdmin(i) { const u = adm.users[i]; const j = await api('/admin/act', { a: 'admin', user: u.name, value: !u.admin }); if (j) { adm = j; render(); } }

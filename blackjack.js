@@ -15,6 +15,7 @@ module.exports = function (db) {
   const T = { phase: 'betting', seats: [], dealer: [], reveal: false, turn: -1, deck: [], log: [] };
   const clients = new Map(); // id -> Set(res)
   let turnTimer = null, nextTimer = null;
+  let turnEnds = 0, nextEnds = 0, resN = 0; // para la vista: ms que quedan de turno / hasta la ronda siguiente, y desde qué frase empiezan las del resultado (el cliente las dice cuando se ve el resultado)
 
   const log = (t) => { T.log.push(t); if (T.log.length > 30) T.log.shift(); };
   const cardVal = (c) => (c.r === 'A' ? 11 : ['10', 'J', 'Q', 'K'].includes(c.r) ? 10 : +c.r);
@@ -63,6 +64,7 @@ module.exports = function (db) {
   function arm(i) {
     clearTimeout(turnTimer);
     const id = T.seats[i].id, my = ++tick;
+    turnEnds = Date.now() + TURN_MS;
     turnTimer = setTimeout(() => {
       const s = T.seats[i];
       if (T.phase === 'playing' && T.turn === i && s && s.id === id && tick === my) {
@@ -111,8 +113,10 @@ module.exports = function (db) {
       s.state = 'done';
     }
     T.phase = 'done';
+    const fl = feed.list(); resN = (fl.length ? fl[fl.length - 1].n : 0) + 1;
     sayResults(d, dbj, stood);
     clearTimeout(nextTimer);
+    nextEnds = Date.now() + NEXT_MS;
     nextTimer = setTimeout(() => { if (T.phase === 'done') { newRound(); broadcast(); } }, NEXT_MS);
   }
 
@@ -215,6 +219,8 @@ module.exports = function (db) {
     const dealerCards = T.reveal ? T.dealer : T.dealer.map((c, i) => (i === 0 ? c : null));
     return {
       phase: T.phase, me, balance: u ? u.balance : 0, turn: T.turn, opts, log: T.log.slice(-6), say: feed.list(),
+      left: T.phase === 'playing' && T.turn >= 0 ? Math.max(0, turnEnds - Date.now()) : null, durMs: TURN_MS,
+      next: T.phase === 'done' ? Math.max(0, nextEnds - Date.now()) : null, resN: T.phase === 'done' ? resN : 0,
       dealer: { cards: dealerCards, score: T.dealer.length ? (T.reveal ? score(T.dealer) : cardVal(T.dealer[0])) : 0 },
       seats: T.seats.map((x) => ({
         name: x.name, bet: x.bet, lastBet: x.lastBet, hand: x.hand, score: x.hand.length ? score(x.hand) : 0,
