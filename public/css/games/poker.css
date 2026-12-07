@@ -7,7 +7,7 @@
 
 /* ---- escena ---- */
 .pkh{flex:none}
-.pkt{position:relative;width:100%;container-type:size;flex:none;height:clamp(300px,calc(100dvh - 262px),150vw)}
+.pkt{position:relative;width:100%;container-type:size;overflow-x:clip;flex:none;height:clamp(300px,calc(100dvh - 262px),150vw)}
 .pkt::before{content:"";position:absolute;inset:-6% -4% -2%;pointer-events:none;
   background:radial-gradient(ellipse 62% 50% at 50% 44%,#2fb98a30,#0000 72%)}
 .pkin{position:absolute;inset:0;
@@ -200,8 +200,8 @@
 .pq .chip{--cd:44px}
 .pq small{font-size:10.5px;line-height:1;opacity:.85;font-variant-numeric:tabular-nums}
 .pkbtns{flex-wrap:nowrap;gap:8px}
-.pkbtns.wrap{flex-wrap:wrap}.pkbtns.wrap button{flex:1 1 30%;white-space:normal;line-height:1.1;padding-left:3px;padding-right:3px}.pkbtns.wrap button.full{flex-basis:100%}
-.pkbtns button{flex:1;min-width:0;padding:12px 6px;font-size:14px;line-height:1.1;overflow:hidden}
+.pkbtns.wrap{flex-wrap:wrap}.pkdock .pkbtns.wrap button{flex:1 1 30%;white-space:normal;line-height:1.1;padding-left:3px;padding-right:3px}.pkdock .pkbtns.wrap button.full{flex-basis:100%}
+.pkdock .pkbtns button{flex:1;min-width:0;padding:12px 6px;font-size:14px;line-height:1.1;overflow:hidden;min-height:38px}
 .pkmsg{font-size:13px}
 .pkdock .btns{width:100%}
 .pkdock .ok,.pkdock .no{font-size:14px}
@@ -220,10 +220,9 @@
 /* celular acostado (poca altura) */
 @media (orientation:landscape) and (max-height:540px){
   #pk .pkt{height:calc(100dvh - 52px)}
-  .pkbtns button{font-size:12.5px}
   .pkdock{gap:4px}
   .pq .chip{--cd:34px}.pq small{font-size:9.5px}
-  .pkbtns button{padding:8px 6px;font-size:13px}
+  .pkdock .pkbtns button{padding:9px 6px;font-size:13px;min-height:36px}
   .pkamt b{font-size:16px}
   .pkslide input[type=range]{height:26px}
   .pkslide input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-8px}
@@ -233,9 +232,9 @@
 }
 /* celular de pie bajo (360x640) */
 @media (orientation:portrait) and (max-height:700px){
-  #pk .pkt{height:clamp(280px,calc(100dvh - 252px),150vw)}
+  #pk .pkt{height:clamp(280px,calc(100dvh - 264px),150vw)}
   .pq .chip{--cd:38px}
-  .pkbtns button{padding:9px 6px;font-size:13px}
+  .pkdock .pkbtns button{padding:10px 6px;font-size:13px;min-height:36px}
   .pklog{display:none}
   #pk.pklb .pkt{height:clamp(250px,calc(100dvh - 450px),120vw)}
 }
