@@ -148,8 +148,8 @@
         <div class="box" style="text-align:center;font-size:13px">Sé el primero en quedarte sin cartas. Cantá <b>UNO</b> cuando te quede una, o te cazan y robás 2.${U.bet ? `<br>Pozo: 🪙 ${fmt(U.pot)}` : ''}</div>`;
       if (U.host) {
         const bets = [0, 10, 50, 100, 500, 1000]; if (!bets.includes(U.bet)) bets.push(U.bet);
-        b = `<select onchange="unoSet('bots',+this.value)">${Array.from({ length: slots + 1 }, (_, k) => `<option value="${k}" ${k === U.bots ? 'selected' : ''}>${k ? k + ' bot' + (k > 1 ? 's' : '') + ' 🤖' : 'Sin bots'}</option>`).join('')}</select>
-          <select onchange="unoSet('bet',+this.value)">${bets.map((x) => `<option value="${x}" ${x === U.bet ? 'selected' : ''}>${x ? `Apuesta: 🪙 ${fmt(x)} c/u` : 'Sin apuesta'}</option>`).join('')}</select>
+        b = `<div class="usel2"><select onchange="unoSet('bots',+this.value)">${Array.from({ length: slots + 1 }, (_, k) => `<option value="${k}" ${k === U.bots ? 'selected' : ''}>${k ? k + ' bot' + (k > 1 ? 's' : '') + ' 🤖' : 'Sin bots'}</option>`).join('')}</select>
+          <select onchange="unoSet('bet',+this.value)">${bets.map((x) => `<option value="${x}" ${x === U.bet ? 'selected' : ''}>${x ? `Apuesta 🪙 ${fmt(x)}` : 'Sin apuesta'}</option>`).join('')}</select></div>
           <select onchange="unoSet('pace',this.value)" title="Ritmo de los bots">${PACES.map(([k, t]) => `<option value="${k}" ${k === U.pace ? 'selected' : ''}>Ritmo: ${t} · ${PACE_HINT[k]}</option>`).join('')}</select>
           <div class="rules"><b>Reglas de la casa</b>${RULES.map(([k, t, d]) => `<button class="rule ${U.rules[k] ? 'on' : ''}" onclick="unoRule('${k}',${!U.rules[k]})"><span>${t}<small>${d}</small></span><i>${U.rules[k] ? 'Sí' : 'No'}</i></button>`).join('')}</div>
           <button onclick="call_uno('start')" ${U.players.length + U.bots >= 2 ? '' : 'disabled'}>${U.players.length + U.bots >= 2 ? 'Empezar' : 'Sumá un jugador o un bot'}</button>`;

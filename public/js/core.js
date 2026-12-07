@@ -231,8 +231,12 @@ const GAMES = [
   { k: 'dr', cls: 'dr', ic: '✏️', t: 'Dibuja y adivina', d: 'Uno dibuja, el resto adivina', go: 'enterDr()' },
 ];
 // Registro de juegos plugin (public/js/games/<k>.js llama a esto). screen(app) dibuja; poll() es el respaldo sin SSE.
+// Orden fijo de los juegos en el inicio y en el manual (los plugins cargan por orden alfabético, no por importancia).
+const GAME_ORDER = ['general', 'truco', 'bj', 'rl', 'dr', 'chinchon', 'poker', 'uno', 'vida'];
+const gameOrder = (k) => { const i = GAME_ORDER.indexOf(k); return i < 0 ? 99 : i; };
 function registerGame(g) {
   GAMES.push({ k: g.k, cls: g.cls || g.k, ic: g.ic, t: g.t, d: g.d, go: g.go });
+  GAMES.sort((a, b) => gameOrder(a.k) - gameOrder(b.k)); // estable: los nuevos sin lugar quedan al final
   if (g.manual) MANUAL[g.k] = g.manual;
   SCREENS[g.k] = g.screen;
   if (g.poll) POLLS[g.k] = g.poll;

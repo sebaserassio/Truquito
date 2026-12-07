@@ -191,7 +191,7 @@ function mSection(sec, terms, forceOpen) {
 function mRender() {
   mState.q = $('mq').value;
   const terms = mFold(mState.q).split(/\s+/).filter(Boolean);
-  const keys = mState.tab === 'all' ? Object.keys(MANUAL) : [mState.tab];
+  const keys = mState.tab === 'all' ? Object.keys(MANUAL).sort((a, b) => gameOrder(a) - gameOrder(b)) : [mState.tab];
   let html = '', n = 0;
   for (const k of keys) {
     const g = MANUAL[k];
@@ -211,7 +211,7 @@ function openManual(tab) {
   el.id = 'manual';
   el.innerHTML = `<div class="mwrap"><div class="mhead"><b class="serif"><span class="em">📖</span> <span class="gold">Manual de reglas</span></b><button class="sec sm" onclick="closeManual()">✕ Cerrar</button></div>
     <input id="mq" type="search" placeholder="Buscar en el manual…" oninput="mRender()" autocomplete="off">
-    <div class="mtabs" id="mtabs"><button data-t="all" onclick="mTab('all')">Todos</button>${Object.entries(MANUAL).map(([k, g]) => `<button data-t="${k}" onclick="mTab('${k}')">${g.ic} ${g.t}</button>`).join('')}</div>
+    <div class="mtabs" id="mtabs"><button data-t="all" onclick="mTab('all')">Todos</button>${Object.entries(MANUAL).sort((a, b) => gameOrder(a[0]) - gameOrder(b[0])).map(([k, g]) => `<button data-t="${k}" onclick="mTab('${k}')">${g.ic} ${g.t}</button>`).join('')}</div>
     <div class="me" id="mcount" style="min-height:16px"></div><div id="mres"></div></div>`;
   document.body.appendChild(el);
   document.body.classList.add('noscroll');

@@ -524,7 +524,7 @@ function rlLoop(ts) {
 // tiempo de frame medido (solo con la rueda en movimiento y frames seguidos) para que Gfx pase a modo liviano si el celular no da abasto
 function rlFrameReport(ts, moving) {
   const dt = ts - rl.lastTs; rl.lastTs = moving ? ts : 0;
-  if (!moving || !(dt > 0) || dt > 250 || !window.Gfx || !Gfx.report) return;
+  if (!moving || !(dt > 0) || dt > 250 || !rlHasGfx() || !Gfx.report) return;
   const f = rl.frames; f.push(dt); if (f.length > 6) f.shift();
   if (f.length >= 4) { Gfx.report(f.reduce((a, b) => a + b, 0) / f.length); rlGfxCheck(); }
 }
@@ -547,8 +547,9 @@ function rlWheelFree() {
 
 // ================================================================ rueda 3D (three.js)
 const rlRoot = (a, r) => [r * Math.sin(a), -r * Math.cos(a)]; // ángulo desde las 12 en sentido horario -> x, z
-// Gráficos (selector del panel 🔊): 'auto'/'high' = 3D completo, 'low' = 3D liviano, '2d' = sin three.js. Gfx puede no existir todavía.
-const rlGfx = () => ({ use3d: !window.Gfx || Gfx.use3d !== false, low: !!(window.Gfx && Gfx.low) });
+// Gráficos (selector del panel 🔊): 'auto'/'high' = 3D completo, 'low' = 3D liviano, '2d' = sin three.js.
+const rlHasGfx = () => typeof Gfx !== 'undefined'; // `Gfx` es un const global de audio.js (no cuelga de window)
+const rlGfx = () => ({ use3d: !rlHasGfx() || Gfx.use3d !== false, low: rlHasGfx() && !!Gfx.low });
 const rlGfxSig = () => { const g = rlGfx(); return (g.use3d ? '3d' : '2d') + (g.low ? 'L' : 'H'); };
 async function rlWheelInit(bid) {
   const wrap = $('rlcv'), gx = rlGfx();
@@ -568,7 +569,7 @@ function rlGfxCheck() {
   rlWheelFree(); rlWheelInit(++rl.buildId);
 }
 let rlGfxHooked = false;
-function rlGfxHook() { if (!rlGfxHooked && window.Gfx && Gfx.onChange) { rlGfxHooked = true; Gfx.onChange(rlGfxCheck); } }
+function rlGfxHook() { if (!rlGfxHooked && rlHasGfx() && Gfx.onChange) { rlGfxHooked = true; Gfx.onChange(rlGfxCheck); } }
 function rlResize() {
   const wrap = $('rlcv'); if (!wrap) return;
   const w = Math.round(wrap.clientWidth), h = Math.round(wrap.clientHeight);
@@ -654,9 +655,9 @@ async function rl3Build(wrap, bid, low) {
   const ts = (n) => Math.round(n * Q.tex);
   const woodT = tex(rlWoodTex(ts(512), ts(512), '#4a230f', 7), [3, 1]), woodT2 = tex(rlWoodTex(ts(512), ts(512), '#4a2612', 19)), rotorT = tex(rlRotorTex(ts(1024))), trackT = tex(rlTrackTex(ts(512)));
   const Phys = (o) => { if (!Q.phys) { delete o.clearcoat; delete o.clearcoatRoughness; } return new (Q.phys ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(o); }; // el clearcoat cuesta un pase extra de sombreado por pixel
-  const wood = Phys({ map: woodT, roughness: 0.4, metalness: 0.0, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 0.32 });
-  const wood2 = Phys({ map: woodT2, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.32 });
-  const track = Phys({ map: trackT, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.9, side: T.DoubleSide });
+  const wood = Phys({ map: woodT, emissive: low ? 0x3a1d0c : 0, roughness: 0.4, metalness: 0.0, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 0.32 });
+  const wood2 = Phys({ map: woodT2, emissive: low ? 0x3a1d0c : 0, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.32 });
+  const track = Phys({ map: trackT, emissive: low ? 0x1c130b : 0, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.9, side: T.DoubleSide });
   const brass = new T.MeshStandardMaterial({ color: 0xe0b455, metalness: low ? 0.55 : 1, roughness: low ? 0.4 : 0.26, emissive: low ? 0x3a2a08 : 0, envMapIntensity: 1.25, side: T.DoubleSide });
   const brassDark = new T.MeshStandardMaterial({ color: 0xb98a2e, metalness: low ? 0.55 : 1, roughness: low ? 0.45 : 0.36, emissive: low ? 0x2a1c05 : 0, envMapIntensity: 1.1, side: T.DoubleSide });
   const pockets = new T.MeshStandardMaterial({ map: rotorT, roughness: 0.34, metalness: 0.08, emissive: 0xffffff, emissiveMap: rotorT, emissiveIntensity: 0.28, envMapIntensity: 0.6, side: T.DoubleSide });
@@ -710,7 +711,7 @@ async function rl3Build(wrap, bid, low) {
   const shadow = new T.Mesh(new T.PlaneGeometry(0.14, 0.14), new T.MeshBasicMaterial({ map: shT, transparent: true, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);
 
   // ---- luces: cálida arriba, un contraluz frío y un punto para los brillos del bronce
-  scene.add(new T.HemisphereLight(0xfff0d8, 0x2a1608, 0.55));
+  scene.add(new T.HemisphereLight(0xfff0d8, 0x2a1608, low ? 0.95 : 0.55));
   const key = new T.DirectionalLight(0xffd9a2, 2.1); key.position.set(-1.4, 2.6, 1.6); scene.add(key);
   const rim = new T.DirectionalLight(0x9db8ff, 0.7); rim.position.set(1.8, 1.4, -1.2); scene.add(rim);
   if (!low) { const glint = new T.PointLight(0xffe2b0, 1.1, 4); glint.position.set(0.2, 1.2, 0.4); scene.add(glint); } // la luz puntual suma un cálculo por pixel
