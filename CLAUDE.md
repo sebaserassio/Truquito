@@ -98,6 +98,7 @@ test/              tests de reglas con node:test, sin dependencias (`node --test
 1. Migrar el truco al molde de módulos (`truco.js` en el server).
 2. Medir fps, calor y batería del 3D (ruleta, La Vida) en un celular real (S20 FE).
 3. Probar el chat de voz entre celulares reales por internet (NAT sin TURN).
+4. Detalles cosméticos abiertos tras el QA táctil (ruleta en 667×375 solo pleno directo, botones del header de 28 px en horizontal bajo, etc.): lista completa en `docs/decisiones.md` → "Abierto".
 
 ## Cómo probar
 - Levantar con datos descartables: `PORT=3111 DATA_FILE=/tmp/x.json BOT_SPEED=0.02 node server.js`.
