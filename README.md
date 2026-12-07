@@ -13,6 +13,7 @@ Mini casino y juegos de cartas para amigos, cada uno desde su celular. Dinero **
 | [docs/audio-voces-y-chat.md](docs/audio-voces-y-chat.md) | Volúmenes (general / efectos / voces), voces narradas, chat de voz |
 | [docs/diseno-y-3d.md](docs/diseno-y-3d.md) | Tokens de diseño, fichas, baraja, three.js y reglas de rendimiento |
 | [docs/pruebas.md](docs/pruebas.md) | Cómo correr los tests y verificar la interfaz |
+| [docs/qa-tactil.md](docs/qa-tactil.md) | Protocolo de QA de posiciones y toques (celular táctil) y trampas conocidas |
 | [docs/decisiones.md](docs/decisiones.md) | Qué se decidió y por qué, qué falta verificar y qué le toca al dueño |
 | [CLAUDE.md](CLAUDE.md) | Reglas del proyecto y decisiones del dueño (para quien programe, humano o IA) |
 | [public/vendor/LICENSES.md](public/vendor/LICENSES.md) | Licencias de lo copiado de terceros |

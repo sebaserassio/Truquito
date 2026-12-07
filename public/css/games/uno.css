@@ -194,7 +194,7 @@
 
 /* ---------- responsive ---------- */
 .utable{--ya:17%;--yb:36%}
-@media (orientation:portrait){.utable.dense{--pcy:68%}.uopps.m7 .uopp,.uopps.m8 .uopp,.uopps.m9 .uopp{left:var(--bx);top:var(--by)}}
+@media (orientation:portrait){.utable.dense{--pcy:64%}.uopps.m7 .uopp,.uopps.m8 .uopp,.uopps.m9 .uopp{left:var(--bx);top:var(--by)}}
 @media (max-width:370px){.uno{--cw:56px}}
 @media (min-width:400px) and (orientation:portrait){.uno{--cw:68px}}
 @media (orientation:portrait) and (max-height:700px){.uno{--cw:58px}.ubtns{min-height:40px}.ubtns button{padding:8px 14px}.utable{height:clamp(250px,calc(100dvh - 160px - var(--cw)*1.97),700px)}}

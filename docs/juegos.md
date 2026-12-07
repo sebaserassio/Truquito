@@ -22,11 +22,11 @@ En todos, el host (el primero en entrar) arma la partida en el lobby; las apuest
 - **Apuesta:** cada humano pone la apuesta; cada humano del equipo ganador cobra el doble (contra bots, 1×).
 
 ## Blackjack
-Mesa única contra la banca, hasta 8 jugadores. Blackjack paga 3:2, la banca se planta en 17 (también 17 blando), se puede doblar con 2 cartas; sin split ni seguro. 30 s por jugada (si no, se planta); la ronda siguiente arranca sola a los 15 s.
+Mesa única contra la banca, hasta 8 jugadores. Blackjack paga 3:2, la banca se planta en 17 (también 17 blando), se puede doblar con 2 cartas; sin split ni seguro. 30 s por jugada (si no, se planta); la ronda siguiente arranca sola a los 15 s. Tu mano se ve grande en la barra de abajo para que las cartas se lean con 8 jugadores.
 
 ## Ruleta americana (0 y 00)
 38 casilleros. Mesa única, ventana de apuestas de 20 s desde la primera ficha, giro de 7,5 s. Pagos (incluyen lo apostado): pleno 36 · caballo 18 · calle/trío 12 · cuadro 9 · línea 6 · **canasta 0-00-1-2-3: 7 (6 a 1)** · docenas y columnas 3 · rojo/negro, par/impar, 1-18/19-36: 2. El 0 y el 00 pierden todas las apuestas externas.
-- **Cómo se apuesta:** tocar el centro de un número = pleno; el borde entre dos números = caballo; la esquina entre cuatro = cuadro; el borde exterior de una fila de tres = calle, entre dos filas = línea. Con celular chico, mantener apretado un número abre la **lupa** con las 12 posiciones a su alrededor, grandes y tocables.
+- **Cómo se apuesta:** tocar el centro de un número (también de los ceros) = pleno; el borde entre dos números = caballo; la esquina entre cuatro = cuadro; el borde exterior de una fila de tres = calle, entre dos filas = línea. Con celular chico, mantener apretado un número abre la **lupa** con las 12 posiciones a su alrededor, grandes y tocables. Las fichas de calle, línea y canasta se ven (y se tocan) sobre el borde izquierdo de la mesa.
 - **Corona:** botón que pone de una vez las 12 posiciones alrededor de un número, con tantas unidades como números cubre cada una (1, 2, 4, 3 y 6). Un solo Deshacer la saca entera.
 - Acciones: apostar, deshacer, limpiar, repetir, doblar.
 

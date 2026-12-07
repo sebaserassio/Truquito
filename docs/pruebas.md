@@ -100,6 +100,9 @@ const r = await page.evaluate(() => window.__speechReport());
 
 Criterio de CLAUDE.md para una partida normal: `queuedWhileSpeaking` = 0, ningún descarte (`dropped`) y latencia de las frases importantes (`maxLatencyImportantMs`) menor a 2,5 s.
 
+## QA de interfaz con toque real
+Para cambios visuales o de interacción, el protocolo obligatorio está en [qa-tactil.md](qa-tactil.md) (celular de referencia 412×915 táctil, chequeos numéricos de posiciones y toques, trampas conocidas). Scripts de apoyo en `test/support/`: `speech-stub.js`, `ui-ruleta-fichas.js`, `ui-carga-limpia.js`.
+
 ## Ver también
 
 - [Arquitectura](arquitectura.md): cómo llega el estado al cliente, y el molde de plugin que los tests validan.

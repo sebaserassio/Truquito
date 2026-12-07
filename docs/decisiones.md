@@ -23,6 +23,30 @@ Bitácora para quien retome el proyecto (persona o agente) sin haber estado en l
 | 3D | three.js copiado en `public/vendor` (MIT) para rueda de ruleta y tablero/dados de La Vida; el resto con CSS 3D. Con respaldo 2D si no hay WebGL. | "Celulares viejos no hay, todo en navegador; si no es un consumo grande, dale a lo mejor." El servidor no dibuja nada: solo sirve archivos. |
 | Permisos del dueño | Autorizó librerías externas y crear/borrar/cambiar ramas. | Aun así, en el entorno de la nube el proxy solo deja llegar a npm y GitHub (Kenney, Poly Haven, OpenGameArt, jsDelivr y Google Fonts están bloqueados) y rechaza borrar ramas y cambiar la rama por defecto. Si hace falta otro host, se pide abrirlo con permiso explícito. |
 
+## Ronda de QA táctil (2026-12-07, después de que el dueño probó en el S20 FE)
+Reportó: la ruleta con fichas mal puestas y el selector de ritmo que "no se nota". Se corrigió, y como los rediseños no se habían verificado con toque real, se hizo una pasada de QA por juego (protocolo en [qa-tactil.md](qa-tactil.md)). Lo que se encontró y arregló:
+- **Ritmo:** funcionaba pero la diferencia era mínima (Normal ×1,7 ≈ +0,6 s sobre Rápido). Ahora ×1 / ×2 / ×3,2 y el selector muestra cuánto tardan los bots.
+- **Ruleta:** fichas corridas (regla vieja de `app.css`); el centro del 0/00 apostaba caballo; calle/línea/canasta apostaban la docena; la lupa abierta con "mantener apretado" ponía una apuesta fantasma al soltar y saltaba 10 px al tocar; círculos que se pisaban en la lupa; rueda 2D cortada. Verificado: 161 posiciones de ficha, 161/161 toques y 363 posiciones de la lupa correctos en 6 tamaños.
+- **Truco/Chinchón:** ficha central "espejada" (`.coin` de `app.css`), historial ilegible, las cartas tapaban los botones de canto al repartir, tap con 9–14 px de movimiento no jugaba, nombres y mesa de 6 en 360×640, botones de <32 px.
+- **Uno:** nombres de oponentes invisibles (`max-width` en `em`), el `click` ajustado por Chrome jugaba la carta vecina (ahora se resuelve con las coordenadas del dedo), solapes con 7–10 jugadores en horizontal.
+- **Blackjack:** las fichas ganadoras volaban a la esquina (0,0) (destino `display:none`); cartas chicas con 8 jugadores: ahora tu mano se ve grande en el dock; z-order de chapas y totales.
+- **Póker:** scroll horizontal en 412 px, botones de acción de 25 px (regla de `app.css`), apuesta tapada, fichas ganadoras corridas 3–7 px, etiqueta detrás del dock en 360×640.
+- **La Vida:** tocar un casillero del 3D no abría la ficha en táctil (el `click` sintetizado cerraba el modal; ahora 160/160 correctos) y la ventana abierta se redibujaba 18 veces en 12 s.
+- **Dibuja:** 12 colores de 21 px en horizontal (el dock en fila los encogía).
+- **Inicio/header:** nombre de 12 letras + saldo de 7 cifras se cortaba sin puntos suspensivos; panel 📲 en horizontal.
+
+## Abierto (cosmético; ningún bug de toque conocido)
+- Ruleta en 667×375: la mesa es chica (casillero de 25×36 px), por toque directo solo se apuesta pleno; el resto va por la **lupa** (es el diseño actual). Más precisión pediría más ancho de mesa.
+- Header en horizontal bajo: los botones miden 36×28 px (`app.css`, `.mute{height:28px}`); subirlos mueve cálculos de alto de otros juegos. Con 4 botones a 360 px un nombre largo queda "Maximili…".
+- Truco con 6 jugadores en 360×640: el pie de las cartas de la mano queda ~10 px fuera de pantalla hasta hacer scroll.
+- Blackjack con 8 jugadores en 360×640: cartas de la mesa de 24–35 px (el total y tu mano grande son legibles).
+- Uno: en horizontal con 10 jugadores una chapa pisa 6–16 % el abanico vecino; en el 2–3 % inferior de la franja de una carta levantada, el segundo toque puede caer en la vecina (11 de ~370 casos extremos); el lobby a 412×915 pide ~125 px de scroll para llegar a "Empezar".
+- La Vida: con la cámara "deed" y un casillero de la fila inferior (49° de elevación) el marco de madera tapa la parte baja del nombre y el precio; rótulos "SUERTI"/"IMPREV" recortados en el tablero de respaldo CSS.
+- Un HTTP 400 en consola, visto una sola vez en tablet con movimiento reducido, no reproducido.
+
+## Cómo actualizar el celular del dueño (Termux)
+Su copia está en `~/truquito` (minúscula; el widget `~/.shortcuts/Truquito.sh` hace `cd ~/truquito && bash run.sh`) y ya está en la rama `main`. Para traer cambios: `cd ~/truquito && git pull`, apagar el servidor (widget "Truquito-apagar" o `bash stop.sh`), tocar el widget y recargar la app. No hace falta correr `instalar.sh` salvo que cambie ese script. Los saldos viven en `data.json` (Git lo ignora).
+
 ## Pendiente del dueño (no lo puede hacer un agente desde la nube)
 1. En GitHub → Settings → Branches: poner `main` como rama por defecto y borrar `ccr-3f06e81f-74h1qc`, `ccr-3269e22e-axnw6c` y `ccr-a3ef7b03-2sq6pq`. Todo su contenido ya está en `main`.
 2. En el celular: pasar la copia local a `main` (ver "Actualizar en el celular" en el [README](../README.md)).
