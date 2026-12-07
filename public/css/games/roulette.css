@@ -147,6 +147,42 @@
   .lens-side .chips{gap:4px;flex-wrap:nowrap}.lens-side .chips .chip{--cd:36px}
   .lens-hd{margin-bottom:4px}
 }
+/* celular acostado (hasta 540 px de alto): la mesa tiene que medir >= ~560 px de largo para que los bordes y esquinas (caballo, cuadro,
+   calle, línea) se toquen directo con el dedo (franja de ~24 px). Desde 880 px de ancho (S20 FE: 915x412) alcanza con darle más columna;
+   por debajo (667x375) ocupa todo el ancho y abajo quedan la rueda a la izquierda y el estado, el historial y las fichas */
+@media (orientation:landscape) and (min-width:880px) and (max-height:540px){
+  #rl.split{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr)}
+  .rt{aspect-ratio:2.6}
+}
+@media (orientation:landscape) and (min-width:600px) and (max-width:879px) and (max-height:540px){
+  #rl.split{--rlht:clamp(150px,45dvh,210px);--rlww:clamp(120px,calc((100dvh - 72px - var(--rlht))/.88),240px);flex:1 1 auto;min-height:0;
+    grid-template-columns:var(--rlww) minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr) minmax(0,1fr);row-gap:4px;column-gap:10px;align-content:stretch}
+  #rl .sa,#rl .sb{display:contents}
+  #rl .rtw{grid-column:1/-1;grid-row:2;box-sizing:border-box;width:100%;max-width:900px;justify-self:center;padding:8px}
+  #rl .rt{height:var(--rlht);aspect-ratio:auto;container-type:size}
+  #rl .rc{font-size:8.6cqh}
+  #rl .rc.out{font-size:5.8cqh}
+  #rl .rc.out[data-k^=dozen] b{font-size:6.2cqh}
+  #rl .rc.out[data-k^=col] b{font-size:6cqh}
+  #rl .mks{--ms:clamp(22px,15cqh,30px)}
+  #rl .wheelwrap{grid-column:1;grid-row:3/span 2;align-self:stretch;width:auto;height:auto;min-height:0;max-width:none;margin:0;aspect-ratio:auto}
+  #rl .status{grid-column:2;grid-row:3;align-self:end;padding:4px 8px;font-size:12px;line-height:1.25;display:flex;flex-direction:column;justify-content:center}
+  #rl .status .bar{margin-top:3px}
+  #rl .hist{grid-column:3;grid-row:3;flex-wrap:nowrap;gap:3px;min-height:0;align-self:end}
+  #rl .hist span{width:22px;height:22px;font-size:10px}
+  #rl .hist span:nth-last-child(n+9){display:none}
+  #rl .dock{grid-column:2/-1;grid-row:4;align-self:start;padding:0;border:0;gap:6px 8px;justify-content:flex-start}
+  #rl .dock .chips{gap:5px}
+  #rl .dock .chips .chip{--cd:38px}
+  #rl .dock .btns{flex:1 1 0;min-width:0}
+  #rl .dock .btns button{padding:6px 4px;font-size:12px}
+  #rl .dock .btns .bl{display:none}
+  #rl .dock .btns button:first-child,#rl .dock .btns button:last-child{flex:0 0 40px}
+  #rl .dock .me{font-size:11px;line-height:1.2}
+  #rl .led{display:none}
+  #rlbanner{position:fixed;left:calc(8px + var(--rlww) + 10px);right:8px;bottom:6px;top:auto}
+  #rl .resbig{width:clamp(30px,22%,44px);font-size:16px;border-width:2px}
+}
 @media (max-height:540px){
   .rlnote{top:-30px}
   .lens-act button{padding:7px 6px;font-size:12.5px}

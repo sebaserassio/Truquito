@@ -1,14 +1,16 @@
 // Reglas del truco: jerarquía, parda, envido, cadena de truco, mazo, apuestas (escrow) y permisos del lobby.
-// Parte 1: lógica pura y flujo de mano en el mismo proceso (server.js exporta las funciones de reglas).
-// Parte 2: integración contra `node server.js` como proceso hijo (lobby, permisos, escrow, premio).
+// Parte 1: lógica pura y flujo de mano en el mismo proceso (games/truco.js exporta las reglas puras y, en `internals`, la sala).
+// Parte 2: integración contra `node server.js` como proceso hijo (rutas /g/truco/*, lobby, permisos, escrow, premio).
 process.env.BOT_SPEED = '0.001'; // las demoras (reparto de la mano siguiente, bots) se reducen al mínimo
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { inProcessDb, startServer, until, sleep } = require('./helpers');
 
 const db = inProcessDb('truco-unit');
-const S = require('../server');
-const { room, power, envidoPts, handWinner, envidoRaises, envidoValue, options, act, deal } = S;
+const factory = require('../games/truco');
+const S = factory(db);
+const { power, envidoPts, handWinner, envidoRaises } = factory;
+const { room, envidoValue, options, deal, seatAct: act } = S.internals;
 
 const C = (id) => { const m = /^(\d+)(espada|basto|oro|copa)$/.exec(id); return { n: +m[1], s: m[2], id }; };
 const H = () => room.hand;
@@ -588,14 +590,14 @@ test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devoluci
   const names = ['Ana', 'Beto', 'Caro', 'Dani', 'Eli', 'Fede', 'Gus'];
   const id = {};
   for (const n of names) id[n] = await login(n);
-  const tr = (who, a, x = {}) => post('/act', { id: id[who], a, ...x });
-  const st = async (who) => (await get('/state?id=' + id[who])).j;
+  const tr = (who, a, x = {}) => post('/g/truco/act', { id: id[who], a, ...x });
+  const st = async (who) => (await get('/g/truco/state?id=' + id[who])).j;
 
   await t.test('unirse requiere sesión y es idempotente; el primero es host', async () => {
-    assert.equal((await post('/join', { id: 'falso' })).s, 401);
-    assert.equal((await post('/join', { id: id.Ana })).s, 200);
-    assert.equal((await post('/join', { id: id.Ana })).s, 200);
-    assert.equal((await post('/join', { id: id.Beto })).s, 200);
+    assert.equal((await post('/g/truco/act', { id: 'falso', a: 'join' })).s, 400); // las acciones del plugin devuelven 400 con el texto del error
+    assert.equal((await post('/g/truco/act', { id: id.Ana, a: 'join' })).s, 200);
+    assert.equal((await post('/g/truco/act', { id: id.Ana, a: 'join' })).s, 200);
+    assert.equal((await post('/g/truco/act', { id: id.Beto, a: 'join' })).s, 200);
     const s = await st('Ana');
     assert.equal(s.n, 2);
     assert.equal(s.host, true);
@@ -630,19 +632,19 @@ test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devoluci
   });
 
   await t.test('no se empieza con equipos desparejos ni con menos de 2', async () => {
-    await post('/join', { id: id.Caro });
+    await post('/g/truco/act', { id: id.Caro, a: 'join' });
     assert.match((await tr('Ana', 'start')).j.error, /misma cantidad/);
     await tr('Caro', 'leave');
     await tr('Ana', 'leave'); // el host se va: queda Beto de host
     assert.match((await tr('Beto', 'start')).j.error, /misma cantidad/);
     assert.equal((await st('Beto')).host, true, 'el host pasa al siguiente humano');
-    await post('/join', { id: id.Ana });
+    await post('/g/truco/act', { id: id.Ana, a: 'join' });
   });
 
   await t.test('máximo 6 jugadores (humanos + bots), 7º rechazado', async () => {
-    for (const n of ['Caro', 'Dani', 'Eli', 'Fede']) assert.equal((await post('/join', { id: id[n] })).s, 200);
-    const r = await post('/join', { id: id.Gus });
-    assert.equal(r.s, 403);
+    for (const n of ['Caro', 'Dani', 'Eli', 'Fede']) assert.equal((await post('/g/truco/act', { id: id[n], a: 'join' })).s, 200);
+    const r = await post('/g/truco/act', { id: id.Gus, a: 'join' });
+    assert.equal(r.s, 400);
     assert.match(r.j.error, /Sala llena/);
     assert.match((await tr('Beto', 'addbot', { t: 0 })).j.error, /Sala llena/);
   });
@@ -675,8 +677,8 @@ test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devoluci
   });
 
   await t.test('con la partida en curso no se entra, no se sale, no se cambia equipo ni se vuelve a empezar', async () => {
-    assert.equal((await post('/join', { id: id.Gus })).s, 403);
-    assert.equal((await post('/join', { id: id.Gus })).j.error, 'Partida en curso');
+    assert.equal((await post('/g/truco/act', { id: id.Gus, a: 'join' })).s, 400);
+    assert.equal((await post('/g/truco/act', { id: id.Gus, a: 'join' })).j.error, 'Partida en curso');
     for (const [who, a] of [['Caro', 'leave'], ['Caro', 'team'], ['Caro', 'teamname'], ['Beto', 'addbot'], ['Beto', 'rmbot'], ['Beto', 'bet'], ['Beto', 'start']]) {
       assert.equal((await tr(who, a, { amount: 5 })).s, 400, a);
     }
@@ -749,13 +751,13 @@ test('truco (HTTP): lobby, permisos, escrow, premio, reinicio de mano y devoluci
   await t.test('humano contra bot con apuesta: se cobra una sola vez y reset devuelve', async () => {
     await tr('Beto', 'leave');
     const host = id.Ana;
-    await post('/act', { id: host, a: 'addbot', t: 1 });
-    await post('/act', { id: host, a: 'bet', amount: 200 });
+    await post('/g/truco/act', { id: host, a: 'addbot', t: 1 });
+    await post('/g/truco/act', { id: host, a: 'bet', amount: 200 });
     const b0 = await balance(host);
-    assert.equal((await post('/act', { id: host, a: 'start', target: 15 })).s, 200);
+    assert.equal((await post('/g/truco/act', { id: host, a: 'start', target: 15 })).s, 200);
     assert.equal(await balance(host), b0 - 200);
-    await post('/act', { id: host, a: 'reset' });
+    await post('/g/truco/act', { id: host, a: 'reset' });
     assert.equal(await balance(host), b0);
-    await post('/act', { id: host, a: 'bet', amount: 0 });
+    await post('/g/truco/act', { id: host, a: 'bet', amount: 0 });
   });
 });

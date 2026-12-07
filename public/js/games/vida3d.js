@@ -1,10 +1,15 @@
 // La Vida · tablero 3D con three.js (un solo canvas WebGL, render a demanda).
 // Solo dibuja y anima: el estado lo manda el server y lo traduce vida.js (VG.syncBoard, VG.pawnTo, VG.roll, VG.card...).
-// Presupuesto: el tablero entero es UNA textura de canvas (2048², nombres/íconos/precios) sobre geometría única; barrios,
+// Presupuesto: el tablero entero es UNA textura de canvas (2048², o 1024² en low; nombres/íconos/precios) sobre geometría única; barrios,
 // casas, hoteles, dueños y marcas de hipoteca son InstancedMesh; ~30 draw calls en total. En reposo no se renderiza nada.
 const VG = (() => {
   'use strict';
-  const TEX = 2048, S = 168, YT = 0.1, BAND = 0.3, GAP = 0.018; // textura (px por unidad), alto de los casilleros, franja de barrio, ranura
+  const TEX = 2048, S = 168, YT = 0.1, BAND = 0.3, GAP = 0.018; // textura lógica (px por unidad), alto de los casilleros, franja de barrio, ranura
+  // Gráficos (selector 🔊 → Gfx, audio.js): en `low` el tablero pinta a 1024² (mismas coordenadas lógicas, se escala el lienzo), sin pasada de sombras,
+  // pixelRatio 1, entorno de reflejos chico, menos segmentos y 30 fps tope. Gfx puede no existir: siempre defensivo.
+  const gfxLow = () => typeof Gfx !== 'undefined' && !!Gfx.low;
+  let TEXPX = TEX, KS = 1; // tamaño real del lienzo del tablero y escala de sombras del lienzo (shadowBlur no se escala con la transformación)
+  const SEG = (hi, lo) => (R && R.low ? lo : hi);
   const SANS = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   const SERIF = '"Playfair Display", Georgia, serif';
   const EMOJI = '"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif';
@@ -37,6 +42,7 @@ const VG = (() => {
     for (let s = px; s > 8; s -= 2) { g.font = `${weight} ${s}px ${family}`; if (g.measureText(text).width <= maxW) return s; }
     return 8;
   }
+  const mkScaled = (w, h) => { const sc = R && R.low ? 0.5 : 1, c = mkCanvas(w * sc, h * sc), g = c.getContext('2d'); g.scale(sc, sc); return [c, g]; }; // en low: mitad de resolución, mismas coordenadas
   const tex = (canvas, opts = {}) => {
     const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = R ? R.aniso : 1;
     if (opts.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -56,7 +62,7 @@ const VG = (() => {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = `900 ${1.05 * S}px ${SERIF}`;
     const lg = g.createLinearGradient(0, 2.1 * S, 0, 3.4 * S); lg.addColorStop(0, '#fff3c2'); lg.addColorStop(0.5, '#f0cf6b'); lg.addColorStop(1, '#b8902c');
-    g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 14; g.shadowOffsetY = 6; g.fillStyle = lg; g.fillText('La Vida', cx, 2.75 * S); g.shadowColor = 'transparent';
+    g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 14 * KS; g.shadowOffsetY = 6 * KS; g.fillStyle = lg; g.fillText('La Vida', cx, 2.75 * S); g.shadowColor = 'transparent';
     g.fillStyle = 'rgba(240,207,107,.75)'; g.font = `600 ${0.2 * S}px ${SANS}`;
     if ('letterSpacing' in g) g.letterSpacing = '5px';
     g.fillText('PROPIEDADES · NEGOCIOS · SUERTE', cx, 3.65 * S);
@@ -100,28 +106,29 @@ const VG = (() => {
     }
     const isz = Math.min(cw, ch) * 0.38;
     g.font = `${isz}px ${EMOJI}`; g.fillStyle = '#000';
-    g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 5; g.shadowOffsetY = 3;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 5 * KS; g.shadowOffsetY = 3 * KS;
     g.fillText(s.ic, mx, cy + ch * 0.3); g.restore();
     const ab = s.ab, fs = fitText(g, ab, cw * 0.92, Math.min(cw, ch) * 0.17, '800', SANS);
     g.font = `800 ${fs}px ${SANS}`; g.fillStyle = ink; g.fillText(ab, mx, cy + ch * 0.62);
     if (price) { g.font = `700 ${Math.min(fs * 0.9, cw * 0.16)}px ${SANS}`; g.fillStyle = 'rgba(42,33,19,.78)'; g.fillText(price, mx, cy + ch * 0.83); }
   }
   function paintBoard(board, groups) {
-    const c = mkCanvas(TEX, TEX), g = c.getContext('2d');
+    const c = mkCanvas(TEXPX, TEXPX), g = c.getContext('2d');
+    g.scale(TEXPX / TEX, TEXPX / TEX); // todo se pinta en coordenadas de 2048²; en `low` el lienzo es de 1024²
     g.fillStyle = '#17100a'; g.fillRect(0, 0, TEX, TEX);
     paintFelt(g);
     for (let sq = 0; sq < 40; sq++) paintTile(g, sq, board[sq], groups);
     return c;
   }
   function paintWood() {
-    const c = mkCanvas(512, 128), g = c.getContext('2d'), rn = rng(3);
+    const sc = R.low ? 0.5 : 1, c = mkCanvas(512 * sc, 128 * sc), g = c.getContext('2d'), rn = rng(3); g.scale(sc, sc);
     const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#7a4c28'); gr.addColorStop(0.5, '#5e3820'); gr.addColorStop(1, '#6e4425');
     g.fillStyle = gr; g.fillRect(0, 0, 512, 128);
     for (let i = 0; i < 90; i++) { const y = rn() * 128, a = 0.05 + rn() * 0.12; g.strokeStyle = rn() < 0.5 ? `rgba(30,15,5,${a})` : `rgba(210,150,90,${a * 0.6})`; g.lineWidth = 0.6 + rn() * 1.8; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(150, y + (rn() - 0.5) * 8, 350, y + (rn() - 0.5) * 8, 512, y + (rn() - 0.5) * 6); g.stroke(); }
     return c;
   }
   function paintBack(deck) { // dorso del mazo
-    const sue = deck === 'suerte', c = mkCanvas(512, 768), g = c.getContext('2d');
+    const sue = deck === 'suerte', [c, g] = mkScaled(512, 768);
     const a = sue ? '#1f7a42' : '#c76a1a', b = sue ? '#17623a' : '#a2540f';
     g.fillStyle = '#fff'; rrect(g, 0, 0, 512, 768, 36); g.fill();
     g.save(); rrect(g, 18, 18, 476, 732, 24); g.clip();
@@ -160,7 +167,7 @@ const VG = (() => {
     R.cardFront.needsUpdate = true;
   }
   function paintDice() { // 6 caras en un atlas de 4x2
-    const c = mkCanvas(1024, 512), g = c.getContext('2d');
+    const [c, g] = mkScaled(1024, 512);
     const pips = { 1: [[2, 2]], 2: [[1, 1], [3, 3]], 3: [[1, 1], [2, 2], [3, 3]], 4: [[1, 1], [1, 3], [3, 1], [3, 3]], 5: [[1, 1], [1, 3], [2, 2], [3, 1], [3, 3]], 6: [[1, 1], [1, 3], [2, 1], [2, 3], [3, 1], [3, 3]] };
     for (let v = 1; v <= 6; v++) {
       const ox = ((v - 1) % 4) * 256, oy = Math.floor((v - 1) / 4) * 256;
@@ -252,12 +259,12 @@ const VG = (() => {
     return merge(parts);
   }
   function frameWood() { // marco de madera: dos barras largas y dos cortas (sin superposición)
-    const long = new THREE.RoundedBoxGeometry(13.6, 0.5, 0.8, 2, 0.1), short = new THREE.RoundedBoxGeometry(12, 0.5, 0.8, 2, 0.1);
+    const sg = SEG(2, 1), long = new THREE.RoundedBoxGeometry(13.6, 0.5, 0.8, sg, 0.1), short = new THREE.RoundedBoxGeometry(12, 0.5, 0.8, sg, 0.1);
     const mk = (g, x, z, ry) => { const c = g.clone(); c.applyMatrix4(M4(x, 0, z, 0, ry, 0)); return c; };
     return merge([mk(long, 0, -6.4, 0), mk(long, 0, 6.4, 0), mk(short, -6.4, 0, Math.PI / 2), mk(short, 6.4, 0, Math.PI / 2)]);
   }
   function inlayGeometry() {
-    const parts = [], y = 0.175, gold = '#e8b93a';
+    const parts = [], y = 0.132, gold = '#e8b93a'; // casi al ras del marco: de lado no tapa el pie de los casilleros de abajo
     const bx = (w, d, x, z) => parts.push(colored(new THREE.BoxGeometry(w, 0.02, d), gold, M4(x, y, z)));
     bx(12.14, 0.06, 0, -6.02); bx(12.14, 0.06, 0, 6.02); bx(0.06, 12.14, -6.02, 0); bx(0.06, 12.14, 6.02, 0);
     bx(13.3, 0.04, 0, -6.72); bx(13.3, 0.04, 0, 6.72); bx(0.04, 13.3, -6.72, 0); bx(0.04, 13.3, 6.72, 0);
@@ -273,7 +280,7 @@ const VG = (() => {
     // Comisaría: celda con rejas
     const [jx, jz] = tc(10); const cx = jx - 0.28, cz = jz - 0.28;
     parts.push(colored(new THREE.BoxGeometry(0.86, 0.03, 0.86), '#4a525c', M4(cx, YT + 0.015, cz)));
-    for (let i = 0; i < 6; i++) { const o = -0.4 + i * 0.16; parts.push(colored(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8), '#b9c2cc', M4(cx + o, YT + 0.33, cz - 0.4)), colored(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8), '#b9c2cc', M4(cx + o, YT + 0.33, cz + 0.4))); if (i > 0 && i < 5) parts.push(colored(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8), '#b9c2cc', M4(cx - 0.4, YT + 0.33, cz + o)), colored(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8), '#b9c2cc', M4(cx + 0.4, YT + 0.33, cz + o))); }
+    for (let i = 0; i < 6; i++) { const o = -0.4 + i * 0.16; parts.push(colored(new THREE.CylinderGeometry(0.018, 0.018, 0.62, SEG(8, 5)), '#b9c2cc', M4(cx + o, YT + 0.33, cz - 0.4)), colored(new THREE.CylinderGeometry(0.018, 0.018, 0.62, SEG(8, 5)), '#b9c2cc', M4(cx + o, YT + 0.33, cz + 0.4))); if (i > 0 && i < 5) parts.push(colored(new THREE.CylinderGeometry(0.018, 0.018, 0.62, SEG(8, 5)), '#b9c2cc', M4(cx - 0.4, YT + 0.33, cz + o)), colored(new THREE.CylinderGeometry(0.018, 0.018, 0.62, SEG(8, 5)), '#b9c2cc', M4(cx + 0.4, YT + 0.33, cz + o))); }
     parts.push(colored(new THREE.BoxGeometry(0.88, 0.04, 0.04), '#d6dde4', M4(cx, YT + 0.66, cz - 0.4)), colored(new THREE.BoxGeometry(0.88, 0.04, 0.04), '#d6dde4', M4(cx, YT + 0.66, cz + 0.4)), colored(new THREE.BoxGeometry(0.04, 0.04, 0.88), '#d6dde4', M4(cx - 0.4, YT + 0.66, cz)), colored(new THREE.BoxGeometry(0.04, 0.04, 0.88), '#d6dde4', M4(cx + 0.4, YT + 0.66, cz)));
     // Feriado: sombrilla de rayas
     const [fx, fz0] = tc(20), fz = fz0 - 0.2;
@@ -283,12 +290,12 @@ const VG = (() => {
     for (let i = 0; i < cp.count; i += 3) { const ax = (cp.getX(i) + cp.getX(i + 1) + cp.getX(i + 2)) / 3, az = (cp.getZ(i) + cp.getZ(i + 1) + cp.getZ(i + 2)) / 3, k = Math.floor(((Math.atan2(az, ax) + Math.PI) / (2 * Math.PI)) * 10) % 2 ? c1 : c2; for (let j = 0; j < 3; j++) { cc[(i + j) * 3] = k.r; cc[(i + j) * 3 + 1] = k.g; cc[(i + j) * 3 + 2] = k.b; } }
     can.applyMatrix4(M4(fx + 0.05, YT + 0.76, fz + 0.18)); can.deleteAttribute('uv'); can.setAttribute('color', new THREE.BufferAttribute(cc, 3)); parts.push(can);
     parts.push(colored(new THREE.SphereGeometry(0.035, 8, 6), '#ffd45a', M4(fx + 0.05, YT + 0.88, fz + 0.18)));
-    parts.push(colored(new THREE.CylinderGeometry(0.2, 0.22, 0.05, 20), '#5ec6e8', M4(fx - 0.3, YT + 0.025, fz - 0.28))); // pileta/pelota
+    parts.push(colored(new THREE.CylinderGeometry(0.2, 0.22, 0.05, SEG(20, 12)), '#5ec6e8', M4(fx - 0.3, YT + 0.025, fz - 0.28))); // pileta/pelota
     // Operativo: baliza de patrullero
     const [ox, oz0] = tc(30), oz = oz0 - 0.3;
-    parts.push(colored(new THREE.CylinderGeometry(0.3, 0.34, 0.1, 20), '#1d2228', M4(ox, YT + 0.05, oz + 0.24)));
-    parts.push(colored(new THREE.SphereGeometry(0.27, 18, 10, 0, Math.PI, 0, Math.PI / 2), '#e63946', M4(ox, YT + 0.1, oz + 0.24, 0, Math.PI / 2, 0)));
-    parts.push(colored(new THREE.SphereGeometry(0.27, 18, 10, 0, Math.PI, 0, Math.PI / 2), '#2d7dd2', M4(ox, YT + 0.1, oz + 0.24, 0, -Math.PI / 2, 0)));
+    parts.push(colored(new THREE.CylinderGeometry(0.3, 0.34, 0.1, SEG(20, 12)), '#1d2228', M4(ox, YT + 0.05, oz + 0.24)));
+    parts.push(colored(new THREE.SphereGeometry(0.27, SEG(18, 10), SEG(10, 6), 0, Math.PI, 0, Math.PI / 2), '#e63946', M4(ox, YT + 0.1, oz + 0.24, 0, Math.PI / 2, 0)));
+    parts.push(colored(new THREE.SphereGeometry(0.27, SEG(18, 10), SEG(10, 6), 0, Math.PI, 0, Math.PI / 2), '#2d7dd2', M4(ox, YT + 0.1, oz + 0.24, 0, -Math.PI / 2, 0)));
     return merge(parts);
   }
   function houseGeometry() {
@@ -302,11 +309,11 @@ const VG = (() => {
     return merge(p);
   }
   function pawnGeometry(shape) {
-    const lathe = (pts) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 28);
+    const lathe = (pts) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), SEG(28, 14));
     const parts = [];
     if (shape === 0) { // clásico: base, cuello y cabeza
       parts.push(lathe([[0, 0], [0.27, 0], [0.28, 0.05], [0.22, 0.1], [0.14, 0.26], [0.09, 0.42], [0.14, 0.47], [0.1, 0.5], [0, 0.5]]));
-      parts.push(new THREE.SphereGeometry(0.17, 20, 14).translate(0, 0.66, 0));
+      parts.push(new THREE.SphereGeometry(0.17, SEG(20, 12), SEG(14, 8)).translate(0, 0.66, 0));
     } else if (shape === 1) parts.push(lathe([[0, 0], [0.28, 0], [0.29, 0.05], [0.24, 0.08], [0.1, 0.62], [0.04, 0.9], [0, 0.94]])); // cono
     else if (shape === 2) parts.push(lathe([[0, 0], [0.27, 0], [0.27, 0.05], [0.2, 0.08], [0.2, 0.6], [0.24, 0.66], [0.24, 0.72], [0.17, 0.78], [0.08, 0.8], [0, 0.8]])); // torre
     else { // diamante
@@ -316,7 +323,7 @@ const VG = (() => {
     return parts.length > 1 ? merge(parts.map((g) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; })) : parts[0];
   }
   function diceGeometry(size) { // cubo redondeado con UV al atlas (un solo material)
-    const g = new THREE.RoundedBoxGeometry(size, size, size, 4, size * 0.13), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+    const g = new THREE.RoundedBoxGeometry(size, size, size, SEG(4, 2), size * 0.13), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
     const FACE = [[3, 'z', 'y'], [4, 'z', 'y'], [1, 'x', 'z'], [6, 'x', 'z'], [2, 'x', 'y'], [5, 'x', 'y']]; // +x -x +y -y +z -z
     for (let i = 0; i < p.count; i++) {
       const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
@@ -373,26 +380,28 @@ const VG = (() => {
   function init(o) {
     dispose();
     QLIE = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)));
-    const host = o.host, canvas = document.createElement('canvas'); canvas.className = 'vdgl';
+    const host = o.host, canvas = document.createElement('canvas'), low = gfxLow(); canvas.className = 'vdgl';
+    TEXPX = low ? TEX / 2 : TEX; KS = TEXPX / TEX;
     host.insertBefore(canvas, host.firstChild);
     let renderer;
-    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 1.75, alpha: true, powerPreference: 'high-performance' }); } catch (e) { canvas.remove(); return false; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // low: pixelRatio 1 (4× menos píxeles) y antialias por hardware (barato a esa resolución); high: pixelRatio ≤ 2 y antialias solo si la pantalla es de baja densidad
+    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: low || (window.devicePixelRatio || 1) < 1.75, alpha: true, powerPreference: 'high-performance' }); } catch (e) { canvas.remove(); return false; }
+    renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setClearColor(0x000000, 0); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.enabled = !low; renderer.shadowMap.type = THREE.PCFShadowMap;
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, 0.5, 120);
     R = {
-      host, canvas, renderer, scene, camera, fitCam: new THREE.PerspectiveCamera(32, 1, 0.5, 120), o, board: o.board, groups: o.groups, anims: [], raf: 0, last: 0, w: 1, h: 1, mode: 'view', follow: 0, fit: 28,
-      cam: { tx: 0, ty: 0, tz: 0.1, dist: 28, elev: VIEW_ELEV, vs: 0, g: {} }, pawns: [], pl: [], st: null, aniso: Math.min(4, renderer.capabilities.getMaxAnisotropy()), disposables: [],
-      stat: { frames: 0, ms: 0, max: 0 }, reduced: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), pawnMoving: false, dice: [], diceVals: [1, 1], tokens: {},
+      low, host, canvas, renderer, scene, camera, fitCam: new THREE.PerspectiveCamera(32, 1, 0.5, 120), o, board: o.board, groups: o.groups, anims: [], raf: 0, last: 0, w: 1, h: 1, mode: 'view', follow: 0, fit: 28,
+      cam: { tx: 0, ty: 0, tz: 0.1, dist: 28, elev: VIEW_ELEV, vs: 0, g: {} }, pawns: [], pl: [], st: null, aniso: low ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy()), disposables: [],
+      stat: { frames: 0, ms: 0, max: 0 }, chain: false, lastTick: 0, ft: [], reduced: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), pawnMoving: false, dice: [], diceVals: [1, 1], tokens: {},
     };
     const track = (x) => { R.disposables.push(x); return x; };
     try {
       // luces y reflejos
-      const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromScene(new THREE.RoomEnvironment(), 0.04); track(env.texture); pm.dispose();
+      const pm = new THREE.PMREMGenerator(renderer); const envScene = new THREE.RoomEnvironment(), env = pm.fromScene(envScene, 0.04, 0.1, 100, { size: low ? 64 : 256 }); if (envScene.dispose) envScene.dispose(); track(env.texture); pm.dispose();
       scene.environment = env.texture; scene.environmentIntensity = 0.42;
       scene.add(new THREE.HemisphereLight(0xfff4dc, 0x3a2a1a, 0.62));
-      const sun = new THREE.DirectionalLight(0xfff0d6, 2.1); sun.position.set(-5, 12, 8); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+      const sun = new THREE.DirectionalLight(0xfff0d6, 2.1); sun.position.set(-5, 12, 8); sun.castShadow = !low; if (!low) sun.shadow.mapSize.set(1024, 1024);
       Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 2, far: 32 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 2.5;
       scene.add(sun); scene.add(sun.target);
       // mesa: sombra del tablero
@@ -405,7 +414,7 @@ const VG = (() => {
       const base = new THREE.Mesh(track(new THREE.BoxGeometry(12.1, 0.5, 12.1)), track(new THREE.MeshStandardMaterial({ color: 0x1c130a, roughness: 0.9 }))); base.position.y = -0.26; base.receiveShadow = true; scene.add(base);
       const bands = new THREE.Mesh(track(bandsGeometry(o.board, o.groups)), track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.12, envMapIntensity: 0.9 }))); bands.castShadow = bands.receiveShadow = true; scene.add(bands);
       const woodT = track(tex(paintWood(), { repeat: true })); woodT.repeat.set(1, 1);
-      const frame = new THREE.Mesh(track(frameWood()), track(new THREE.MeshStandardMaterial({ map: woodT, roughness: 0.42, metalness: 0.05, envMapIntensity: 0.8 }))); frame.position.y = -0.08; frame.castShadow = frame.receiveShadow = true; scene.add(frame);
+      const frame = new THREE.Mesh(track(frameWood()), track(new THREE.MeshStandardMaterial({ map: woodT, roughness: 0.42, metalness: 0.05, envMapIntensity: 0.8 }))); frame.position.y = -0.13; frame.castShadow = frame.receiveShadow = true; scene.add(frame);
       const inlay = new THREE.Mesh(track(inlayGeometry()), track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.9, envMapIntensity: 1.4 }))); scene.add(inlay);
       const decor = new THREE.Mesh(track(cornerDecor()), track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.35, envMapIntensity: 1.0, side: THREE.DoubleSide }))); decor.castShadow = decor.receiveShadow = true; scene.add(decor);
       buildInstances(track);
@@ -487,7 +496,7 @@ const VG = (() => {
   }
   function buildPawns(o, track) {
     R.pawnGeos = [0, 1, 2, 3].map((s) => track(pawnGeometry(s)));
-    R.ring = new THREE.Mesh(track(new THREE.RingGeometry(0.36, 0.46, 40).rotateX(-Math.PI / 2)), track(new THREE.MeshBasicMaterial({ color: 0xffb300, transparent: true, opacity: 0.95, depthWrite: false })));
+    R.ring = new THREE.Mesh(track(new THREE.RingGeometry(0.36, 0.46, SEG(40, 24)).rotateX(-Math.PI / 2)), track(new THREE.MeshBasicMaterial({ color: 0xffb300, transparent: true, opacity: 0.95, depthWrite: false })));
     R.ring.visible = false; R.ring.renderOrder = 4; R.scene.add(R.ring);
     R.cols = o.cols; R.badgeTex = o.cols.map((c, k) => track(tex(paintBadge(k + 1, c.c, c.t))));
   }
@@ -498,7 +507,7 @@ const VG = (() => {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: R.badgeTex[R.pl[k].col], depthTest: false, depthWrite: false, transparent: true })); R.disposables.push(sp.material);
     sp.scale.set(0.5, 0.5, 1); sp.position.y = 1.18; sp.renderOrder = 10; g.add(body, sp);
     R.scene.add(g);
-    return { g, body, sp, m, x: 0, z: 0, s: 1, tok: 0, sq: -1, vis: 1 };
+    return { g, body, sp, m, x: 0, z: 0, s: 1, bx: 0, by: 1.25, bs: 0.5, tok: 0, sq: -1, vis: 1 };
   }
   function buildDice(track) {
     const geo = track(diceGeometry(1.0)), map = track(tex(paintDice())), mat = track(new THREE.MeshStandardMaterial({ map, roughness: 0.28, metalness: 0.02, envMapIntensity: 0.85 }));
@@ -516,7 +525,7 @@ const VG = (() => {
       g.add(stack, top); g.position.copy(R.deckPos[deck]); g.rotation.y = deck === 'suerte' ? 0.09 : -0.09; R.scene.add(g); decks[deck] = { g, backT, top: stackH };
     }
     R.decks = decks;
-    R.cardFrontCanvas = mkCanvas(512, 768); R.cardFront = track(tex(R.cardFrontCanvas));
+    R.cardFrontCanvas = mkScaled(512, 768)[0]; R.cardFront = track(tex(R.cardFrontCanvas));
     const card = new THREE.Group(), front = new THREE.Mesh(R.cardGeo, track(new THREE.MeshStandardMaterial({ map: R.cardFront, roughness: 0.45, transparent: true, alphaTest: 0.5, envMapIntensity: 0.4 })));
     const backM = track(new THREE.MeshStandardMaterial({ map: decks.suerte.backT, roughness: 0.45, transparent: true, alphaTest: 0.5 }));
     const back = new THREE.Mesh(R.cardGeo, backM); back.rotation.y = Math.PI; front.position.z = 0.012; back.position.z = -0.012;
@@ -525,7 +534,7 @@ const VG = (() => {
     R.card = { g: card, back: backM, deck: null, tok: 0 };
   }
   function buildCoins(track) {
-    const geo = track(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 22)), mat = track(new THREE.MeshStandardMaterial({ color: 0xf0c13a, roughness: 0.25, metalness: 0.95, envMapIntensity: 1.6 }));
+    const geo = track(new THREE.CylinderGeometry(0.17, 0.17, 0.04, SEG(22, 12))), mat = track(new THREE.MeshStandardMaterial({ color: 0xf0c13a, roughness: 0.25, metalness: 0.95, envMapIntensity: 1.6 }));
     R.coins = new THREE.InstancedMesh(geo, mat, 16); R.coins.castShadow = true; R.coins.frustumCulled = false; R.coinFree = [];
     const d = R.dummy; for (let i = 0; i < 16; i++) { d.position.set(0, -9, 0); d.scale.setScalar(1e-4); d.updateMatrix(); R.coins.setMatrixAt(i, d.matrix); R.coinFree.push(i); }
     R.scene.add(R.coins);
@@ -533,9 +542,20 @@ const VG = (() => {
 
   // ---------- bucle (a demanda) ----------
   function want() { if (R && !R.raf && !document.hidden) { R.last = performance.now(); R.raf = requestAnimationFrame(tick); } }
+  // Tiempo de frame real para el selector de gráficos: solo entre frames CONSECUTIVOS de una animación (no cuenta el reposo ni la pestaña oculta)
+  // y se informa el promedio de los últimos 6. En `low` ya no hace falta medir (y el tope de 30 fps taparía la medición).
+  function gfxReport(now) {
+    if (R.low) return;
+    const g = typeof Gfx !== 'undefined' ? Gfx : null;
+    if (R.chain && R.lastTick) { const d = now - R.lastTick; if (d < 400) { R.ft.push(d); if (R.ft.length > 6) R.ft.shift(); if (R.ft.length === 6 && g && g.report) g.report(R.ft.reduce((a, b) => a + b, 0) / 6); } else R.ft.length = 0; }
+    else R.ft.length = 0;
+    R.lastTick = now;
+  }
   function tick() {
     if (!R) return; R.raf = 0; const now = performance.now();
-    if (document.hidden) return;
+    if (document.hidden) { R.chain = false; return; }
+    if (R.low && R.chain && now - R.last < 28) { R.raf = requestAnimationFrame(tick); return; } // low: tope ~30 fps (menos calor y batería)
+    gfxReport(now);
     const dt = Math.min(0.1, Math.max(0.001, (now - R.last) / 1000)); R.last = now;
     for (let i = R.anims.length - 1; i >= 0; i--) {
       const a = R.anims[i]; if (!a) continue;
@@ -548,7 +568,8 @@ const VG = (() => {
     if (R.ring.visible && R.pawns[R.turn]) R.ring.position.set(R.pawns[R.turn].g.position.x, YT + 0.02, R.pawns[R.turn].g.position.z);
     const t0 = performance.now(); R.renderer.render(R.scene, R.camera); const ms = performance.now() - t0;
     R.stat.frames++; R.stat.ms += ms; R.stat.max = Math.max(R.stat.max, ms);
-    if (R.anims.length || camMoving) R.raf = requestAnimationFrame(tick);
+    R.chain = !!(R.anims.length || camMoving);
+    if (R.chain) R.raf = requestAnimationFrame(tick);
   }
   const anim = (dur, f, end) => { if (!R) return null; const a = { t0: performance.now(), dur: Math.max(1, dur), f, end }; R.anims.push(a); want(); return a; };
   const after = (ms, fn) => anim(ms, () => {}, fn);
@@ -626,16 +647,23 @@ const VG = (() => {
   }
 
   // ---------- peones ----------
-  function slotOf(k) { // posición de reposo (x, z, escala) del peón k según quién comparte casillero
+  // Peones en reposo: posición (x, z), escala y la insignia numerada [bx, by, bs] (desplazamiento horizontal, altura y tamaño del sprite).
+  // Con varios en el mismo casillero se acomodan en 1 o 2 filas y las insignias se reparten en una "rejilla" aparte, más separada que los peones,
+  // con la fila de atrás más alta: con 8 peones ninguna insignia pisa a otra (se verifica por código en el QA).
+  const PAWN_DZ = -0.18; // el peón se para en la mitad de atrás del casillero: de frente no tapa el nombre ni el precio
+  function slotOf(k) {
     const P = R.pl[k], sq = P.sq, jailed = sq === 10 && P.jail;
     const same = R.pl.map((q, j) => j).filter((j) => R.pl[j].alive && R.pl[j].sq === sq && (R.pl[j].jail && sq === 10) === jailed);
     const idx = Math.max(0, same.indexOf(k)), cnt = Math.max(1, same.length);
     let [cx, cz] = tileCenter(sq);
-    if (sq === 10) { if (jailed) { cx = -5.53; cz = 4.97; } else { cx = -4.8; cz = 5.3; } }
+    if (sq === 10) { if (jailed) { cx = -5.53; cz = 4.97; } else { cx = -4.8; cz = 5.3; } } else if (sq % 10 !== 0) cz += PAWN_DZ;
     const cols = Math.min(cnt, 4), rows = Math.ceil(cnt / cols), col = idx % cols, row = Math.floor(idx / cols), sp = jailed ? 0.24 : 0.3;
     const s = cnt === 1 ? 1 : cnt === 2 ? 0.85 : 0.72;
-    return [cx + (cnt > 1 ? (col - (cols - 1) / 2) * sp : 0), cz + (rows > 1 ? (row - (rows - 1) / 2) * 0.3 : 0), s];
+    const bsp = cnt === 1 ? 0 : jailed ? 0.3 : 0.38, bs = cnt === 1 ? 0.5 : cnt === 2 ? 0.36 : 0.34;
+    return [cx + (cnt > 1 ? (col - (cols - 1) / 2) * sp : 0), cz + (rows > 1 ? (row - (rows - 1) / 2) * 0.3 : 0), s,
+      cnt > 1 ? (col - (cols - 1) / 2) * (bsp - sp) : 0, 0.95 + 0.3 * s + (rows > 1 ? (rows - 1 - row) * 0.15 : 0), bs];
   }
+  const lerpV = (a, b, u) => a.map((v, i) => lerp(v, b[i], u));
   function setPlayers(players) { // crea/actualiza los peones (alive, jail, pos)
     if (!R) return;
     players.forEach((p, k) => {
@@ -650,14 +678,14 @@ const VG = (() => {
   function reslot(skip = -1) { // los peones quietos se acomodan (deslizan) si cambió quién comparte casillero
     R.pawns.forEach((P, k) => {
       if (!P || k === skip || P.moving) return;
-      const [x, z, s] = slotOf(k);
-      if (Math.abs(P.x - x) < 1e-3 && Math.abs(P.z - z) < 1e-3 && Math.abs(P.s - s) < 1e-3 && P.placed) return;
-      if (!P.placed || R.reduced) { P.placed = true; place(P, x, z, s); return; }
-      const x0 = P.x, z0 = P.z, s0 = P.s, tok = ++P.tok;
-      anim(240, (u) => { if (P.tok === tok) place(P, lerp(x0, x, easeOut(u)), lerp(z0, z, easeOut(u)), lerp(s0, s, easeOut(u))); });
+      const v = slotOf(k), cur = [P.x, P.z, P.s, P.bx, P.by, P.bs];
+      if (P.placed && v.every((q, i) => Math.abs(cur[i] - q) < 1e-3)) return;
+      if (!P.placed || R.reduced) { P.placed = true; place(P, v); return; }
+      const tok = ++P.tok;
+      anim(240, (u) => { if (P.tok === tok) place(P, lerpV(cur, v, easeOut(u))); });
     });
   }
-  function place(P, x, z, s, y = 0) { P.x = x; P.z = z; P.s = s; P.g.position.set(x, YT + y, z); P.body.scale.setScalar(s); P.sp.position.y = 0.95 + 0.3 * s; P.sp.scale.setScalar(0.34 + 0.16 * s); }
+  function place(P, v, y = 0) { P.x = v[0]; P.z = v[1]; P.s = v[2]; P.bx = v[3]; P.by = v[4]; P.bs = v[5]; P.g.position.set(v[0], YT + y, v[1]); P.body.scale.setScalar(v[2]); P.sp.position.set(v[3], v[4], 0); P.sp.scale.setScalar(v[5]); }
   function setTurn(k, on) { // anillo dorado bajo el peón que juega
     if (!R) return; const vis = !!on && !!R.pawns[k] && R.pl[k].alive;
     if (R.turn === k && R.ring.visible === vis) return;
@@ -668,18 +696,18 @@ const VG = (() => {
   function pawnTo(k, sq, jump, ms, jail, last, onDone) {
     if (!R || !R.pawns[k]) return;
     const P = R.pawns[k], pl = R.pl[k]; pl.sq = sq; if (jail !== undefined) pl.jail = jail;
-    const [x1, z1, s1] = slotOf(k), x0 = P.x, z0 = P.z, s0 = P.s, tok = ++P.tok;
-    if (R.reduced) { place(P, x1, z1, s1); reslot(); if (onDone) onDone(); return; }
+    const v1 = slotOf(k), v0 = [P.x, P.z, P.s, P.bx, P.by, P.bs], tok = ++P.tok;
+    if (R.reduced) { place(P, v1); reslot(); if (onDone) onDone(); return; }
     P.moving = true; R.pawnMoving = true;
-    const dur = jump ? 720 : Math.max(60, ms), h = jump ? 3.0 : 0.42 + Math.min(0.3, Math.hypot(x1 - x0, z1 - z0) * 0.05);
+    const dur = jump ? 720 : Math.max(60, ms), h = jump ? 3.0 : 0.42 + Math.min(0.3, Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) * 0.05);
     anim(dur, (u) => {
       if (P.tok !== tok) return;
       const e = jump ? easeInOut(u) : u, y = 4 * h * u * (1 - u);
-      place(P, lerp(x0, x1, e), lerp(z0, z1, e), lerp(s0, s1, e), y);
+      place(P, lerpV(v0, v1, e), y);
       if (jump) P.body.rotation.y = u * Math.PI * 2; else if (!last) P.body.scale.y = P.s * (1 + 0.12 * Math.sin(u * Math.PI));
     }, () => {
       if (P.tok !== tok) return;
-      P.body.rotation.y = 0; place(P, x1, z1, s1); P.moving = false; R.pawnMoving = R.pawns.some((q) => q && q.moving);
+      P.body.rotation.y = 0; place(P, v1); P.moving = false; R.pawnMoving = R.pawns.some((q) => q && q.moving);
       if (last || jump) squash(P, jump ? 0.3 : 0.22);
       reslot(); if (onDone) onDone();
     });
@@ -786,7 +814,9 @@ const VG = (() => {
     R.sel.visible = true; R.sel.position.set((t.x0 + t.x1) / 2 - 6, YT + 0.19, (t.z0 + t.z1) / 2 - 6);
     R.sel.rotation.set(0, rot ? Math.PI / 2 : 0, 0); R.sel.scale.set(rot ? d : w, 1, rot ? w : d); want();
   }
-  const stats = () => (R ? { calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles, geos: R.renderer.info.memory.geometries, texs: R.renderer.info.memory.textures, frames: R.stat.frames, msAvg: R.stat.frames ? R.stat.ms / R.stat.frames : 0, msMax: R.stat.max, raf: !!R.raf, anims: R.anims.length } : null);
+  // Memoria de texturas estimada (RGBA + mipmaps) de lo que el tablero tiene cargado; sirve para comparar high y low.
+  const texBytes = () => { const seen = new Set(); R.scene.traverse((o) => { (o.material ? [].concat(o.material) : []).forEach((m) => { if (m.map && m.map.image) seen.add(m.map); }); }); let n = 0; seen.forEach((t) => { n += t.image.width * t.image.height * 4 * 1.33; }); return Math.round(n); };
+  const stats = () => (R ? { low: R.low, px: R.renderer.getPixelRatio(), shadows: R.renderer.shadowMap.enabled, texBytes: texBytes(), calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles, geos: R.renderer.info.memory.geometries, texs: R.renderer.info.memory.textures, frames: R.stat.frames, msAvg: R.stat.frames ? R.stat.ms / R.stat.frames : 0, msMax: R.stat.max, raf: !!R.raf, anims: R.anims.length } : null);
   const resetStats = () => { if (R) R.stat = { frames: 0, ms: 0, max: 0 }; };
   const ok = () => !!R;
   return { init, dispose, ok, render, resize, syncBoard, setPlayers, setTurn, pawnTo, setJail, pawnPos, setDice, roll, card, coins, cam, select, pick, pawnScreen, stats, resetStats, reslot, flat: tileCenter, get R() { return R; } };

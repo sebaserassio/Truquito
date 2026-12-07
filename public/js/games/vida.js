@@ -27,13 +27,31 @@ async function enterVida() {
   if (!vd.board) {
     try { const b = await (await fetch(`/g/vida/state?id=${id}&board=1`, { cache: 'no-store' })).json(); vd.board = b.board; vd.groups = b.groups; vd.unmort = b.unmort; if (b.ms) vd.ms = b.ms; } catch (e) { return toast('Sin conexión con el host'); }
   }
-  // tablero 3D (three.js) si el navegador tiene WebGL; si no, el tablero CSS de respaldo. localStorage.vdcss = '1' fuerza el de respaldo.
   vd.camFix = localStorage.getItem('vdcam') === 'fix';
-  vd.gl = localStorage.getItem('vdcss') !== '1' && typeof VG !== 'undefined' && (await need3d());
-  if (vd.gl) { try { await Promise.race([Promise.all([document.fonts.load('900 60px "Playfair Display"'), document.fonts.load('800 30px Inter')]), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* sin fuentes: usa las de respaldo */ } }
+  vd.gl = await vdPick3d();
+  if (!vd.gfxHook && typeof Gfx !== 'undefined' && Gfx.onChange) { vd.gfxHook = true; Gfx.onChange(vdGfxChanged); } // el selector de gráficos del panel 🔊
   if (screen !== 'vida') return;
   openStream('vida', '/g/vida/events?id=' + id, vdApply);
   clearInterval(vd.timer); vd.timer = setInterval(vdTick, 250);
+}
+// Tablero 3D (three.js) si el navegador tiene WebGL y el selector de gráficos (Gfx, audio.js) no pidió 2D; si no, el tablero CSS de respaldo.
+// localStorage.vdcss = '1' fuerza el de respaldo. En modo 2D ni siquiera se descarga three.js. Gfx puede no existir.
+async function vdPick3d() {
+  const g = typeof Gfx !== 'undefined' ? Gfx : null;
+  const gl = localStorage.getItem('vdcss') !== '1' && typeof VG !== 'undefined' && !(g && g.use3d === false) && (await need3d());
+  if (gl) { try { await Promise.race([Promise.all([document.fonts.load('900 60px "Playfair Display"'), document.fonts.load('800 30px Inter')]), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* sin fuentes: usa las de respaldo */ } }
+  return gl;
+}
+// Cambió el modo de gráficos (panel 🔊, o el automático pasó a liviana por lentitud): se rearma SOLO el tablero; el estado de la partida es el del server (VD),
+// así que posiciones, propiedades, plata y turno quedan como estaban (una caminata en curso salta a su casillero final).
+async function vdGfxChanged() {
+  if (screen !== 'vida') return;
+  const tok = (vd.gfxTok = (vd.gfxTok || 0) + 1);
+  const gl = await vdPick3d();
+  if (tok !== vd.gfxTok || screen !== 'vida') return;
+  vd.gl = gl;
+  if (vd.mode !== 'game') return; // en el lobby alcanza con recordarlo: el tablero se arma al empezar
+  VG.dispose(); vd.mode = ''; render();
 }
 async function vdPoll() {
   if (performance.now() - vd.lastMsg < 2500) return;
@@ -178,6 +196,7 @@ function vdBuild(app) {
     if (ok) {
       vd.useGL = true;
       VG.setPlayers(VD.players); VG.syncBoard(VD, (o) => VPC[VD.players[o].col], true); VG.setDice(VD.dice || [1, 1], VD.rid); VG.setTurn(VD.cur, VD.phase === 'playing'); vdCamPolicy();
+      if (vd.modal && vd.modal.kind === 'card') VG.select(vd.modal.arg);
     } else vd.gl = false;
   }
   if (!vd.useGL) {
@@ -194,8 +213,20 @@ function vdBuild(app) {
     <div class="vdover" id="vdover"></div></div>`);
     $('vdboard').onclick = (e) => { const c = e.target.closest('.vdcell'); if (c) { Snd.click(); vdModal('card', +c.dataset.sq); } };
     vdDiceSet(VD.dice || [1, 1], false);
+    vdFitLabels(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(vdFitLabels);
   }
   VD.players.forEach((p, k) => { vd.shown[k] = p.pos; vd.queue[k] = []; });
+}
+// Tablero de respaldo: el rótulo de cada casillero (SUERTE, IMPREV, COL 60…) se achica lo justo para entrar entero. Va en cqw, así que la
+// proporción que se mide acá vale para cualquier tamaño de pantalla.
+function vdFitLabels() {
+  const st = $('vdstage'); if (!st || !st.clientWidth) return;
+  const cqw = st.clientWidth / 100;
+  document.querySelectorAll('#vdboard .vdcell .vdab').forEach((el) => {
+    el.style.fontSize = '';
+    const cell = el.parentElement, cs = getComputedStyle(cell), avail = cell.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 3, need = el.scrollWidth;
+    if (need > avail && avail > 0) el.style.fontSize = Math.max(1.3, (parseFloat(getComputedStyle(el).fontSize) / cqw) * (avail / need)).toFixed(2) + 'cqw';
+  });
 }
 function vdCamToggle() {
   vd.camFix = !vd.camFix; localStorage.setItem('vdcam', vd.camFix ? 'fix' : 'auto'); Snd.click();
@@ -372,13 +403,16 @@ function vdPlacePawn(k, jump, gap, last) {
   el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop');
   vdSlots();
 }
-// separa los peones que comparten casillero
+// separa los peones que comparten casillero (tablero de respaldo). Cuantos más son, más chicos y con más separación entre insignias:
+// 1 → 3,6cqw; 2 → 2,6; 3-8 → 2,2 (hasta 2 filas de 4). La separación es la del diámetro de la insignia (1,46 em) para que no se pisen.
 function vdSlots() {
   VD.players.forEach((_, k) => {
     const el = $('vpw' + k); if (!el) return;
     const same = VD.players.map((_, j) => j).filter((j) => vd.shown[j] === vd.shown[k] && VD.players[j].alive), slot = same.indexOf(k), cnt = same.length;
     const cols = Math.min(cnt, 4), rows = Math.ceil(cnt / cols), col = slot % cols, row = Math.floor(slot / cols);
-    el.style.setProperty('--ox', (cnt > 1 ? (col - (cols - 1) / 2) * 2.5 : 0) + 'cqw'); el.style.setProperty('--oy', (rows > 1 ? (row - (rows - 1) / 2) * 2.8 : 0) + 'cqw');
+    const ps = cnt === 1 ? 3.6 : cnt === 2 ? 2.6 : cnt <= 4 ? 2.2 : 2.2, sx = ps * 1.6, sy = ps * 1.7;
+    el.style.setProperty('--ps', ps + 'cqw'); el.classList.toggle('dense', cnt > 2);
+    el.style.setProperty('--ox', (cnt > 1 ? (col - (cols - 1) / 2) * sx : 0) + 'cqw'); el.style.setProperty('--oy', (rows > 1 ? (row - (rows - 1) / 2) * sy : 0) + 'cqw');
     el.style.zIndex = row + (k === VD.cur ? 5 : 2);
   });
 }
@@ -559,7 +593,7 @@ registerGame({
       { h: 'El tablero en 3D', p: [
         'Los dados ruedan y rebotan sobre la mesa y siempre terminan mostrando lo que sorteó el server. Los peones saltan casillero por casillero; cada uno tiene color, número y forma (para distinguirlos sin depender del color).',
         'La cámara sigue al peón que se mueve y se acerca cuando hay que decidir una compra; el botón 🎥 la deja fija en la vista general. Los barrios completos brillan en dorado, las casas y edificios crecen al construir y las hipotecadas se ven rayadas con un candado. Las monedas viajan de quien paga a quien cobra, y el dinero de cada jugador sube o baja en su tarjeta.',
-        'Si tu celular no tiene WebGL se usa un tablero plano en perspectiva con las mismas reglas.'] },
+        'Si tu celular no tiene WebGL se usa un tablero plano en perspectiva con las mismas reglas. Si el 3D va lento o el celular se calienta, en 🔊 → Gráficos elegí “Liviana” (menos resolución y sin sombras) o “Sin 3D”: el tablero se rearma al instante y la partida sigue igual. En “Automática” pasa solo a liviana si detecta que va lento.'] },
       { h: 'Casilleros', tbl: [
         ['Salida', 'Cobrás $200 al pasar o caer'],
         ['Propiedades (22)', '8 barrios de colores: Sur, Oeste, Centro, Villas, Norte, Histórico, Costa y Premium (de $60 a $400)'],

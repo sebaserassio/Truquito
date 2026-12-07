@@ -10,6 +10,7 @@
 .vdpawn[data-s="1"]::after{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%)}
 .vdpawn[data-s="2"]::after{border-radius:.3em .3em .1em .1em;width:.84em;left:.08em}
 .vdpawn[data-s="3"]::after{border-radius:0;height:.95em;clip-path:polygon(50% 0,100% 45%,100% 100%,0 100%,0 45%)}
+.vdpw.dense .vdpawn::before{font-size:.64em} /* con 3+ peones juntos el número va más grande */
 .vdpawn.mini{--ps:14px;margin-right:2px;filter:drop-shadow(0 0 1px #fffc)}
 
 /* ---- lobby ---- */

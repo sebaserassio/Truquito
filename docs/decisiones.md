@@ -35,10 +35,15 @@ Reportó: la ruleta con fichas mal puestas y el selector de ritmo que "no se not
 - **Dibuja:** 12 colores de 21 px en horizontal (el dock en fila los encogía).
 - **Inicio/header:** nombre de 12 letras + saldo de 7 cifras se cortaba sin puntos suspensivos; panel 📲 en horizontal.
 
+## Truco migrado al molde de plugin (2026-12-07)
+- El Truco ya no vive en `server.js`: es `games/truco.js` (server) + `public/js/games/truco.js` (cliente, `registerGame` con `k:'truco'`, manual incluido) + `public/css/games/truco.css`. Rutas `/g/truco/events|state|act`; unirse es la acción `join` de `act`. Las rutas viejas `/events`, `/state`, `/act`, `/join` ya no existen. Comportamiento (reglas, bots, ritmo, voces, escrow) idéntico; los errores de `join` ahora salen como 400 con texto (antes 401/403).
+- Efecto visible: el tile del Truco ya no es el primero del inicio ni la primera pestaña del manual (los plugins se cargan por orden alfabético de archivo, después de Blackjack, Ruleta y Dibuja).
+- `/audio/` (clips de voz mp3) se sirve con caché de 7 días y el service worker lo cachea como `/vendor` e `/img`.
+- Cosmético resuelto: con 6 jugadores en 360×640 la mano del Truco ahora entra sin scroll (el escenario toma el alto que sobra en vertical bajo).
+
 ## Abierto (cosmético; ningún bug de toque conocido)
 - Ruleta en 667×375: la mesa es chica (casillero de 25×36 px), por toque directo solo se apuesta pleno; el resto va por la **lupa** (es el diseño actual). Más precisión pediría más ancho de mesa.
 - Header en horizontal bajo: los botones miden 36×28 px (`app.css`, `.mute{height:28px}`); subirlos mueve cálculos de alto de otros juegos. Con 4 botones a 360 px un nombre largo queda "Maximili…".
-- Truco con 6 jugadores en 360×640: el pie de las cartas de la mano queda ~10 px fuera de pantalla hasta hacer scroll.
 - Blackjack con 8 jugadores en 360×640: cartas de la mesa de 24–35 px (el total y tu mano grande son legibles).
 - Uno: en horizontal con 10 jugadores una chapa pisa 6–16 % el abanico vecino; en el 2–3 % inferior de la franja de una carta levantada, el segundo toque puede caer en la vecina (11 de ~370 casos extremos); el lobby a 412×915 pide ~125 px de scroll para llegar a "Empezar".
 - La Vida: con la cámara "deed" y un casillero de la fila inferior (49° de elevación) el marco de madera tapa la parte baja del nombre y el precio; rótulos "SUERTI"/"IMPREV" recortados en el tablero de respaldo CSS.

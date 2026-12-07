@@ -16,7 +16,7 @@ Los tests no tocan `data.json` ni `data-vida.json`. Cada servidor de prueba usa 
 | Archivo | Tests | Cubre |
 |---|---|---|
 | `accounts.test.js` | 14 | Login (nombre de 2 a 12, PIN de 3 a 12, único sin distinguir mayúsculas), primer usuario admin, `/me` sin PIN ni token, ranking top 10, panel admin (solo admin; sumar, restar, fijar saldo, cambiar PIN, dar o quitar admin). |
-| `truco-rules.test.js` | 48 | Jerarquía de cartas, tantos de envido (las 9880 manos contra una cuenta independiente), quién gana cada mano según las bazas, parda. Importa `server.js` directamente. |
+| `truco-rules.test.js` | 48 | Jerarquía de cartas, tantos de envido (las 9880 manos contra una cuenta independiente), quién gana cada mano según las bazas, parda. Importa `games/truco.js` directamente (reglas puras e `internals`) y prueba el lobby, permisos y escrow por HTTP en `/g/truco/act`. |
 | `blackjack-rules.test.js` | 48 | Pagos 1:1 y 3:2 (con redondeo hacia abajo), blackjack contra 21 de tres cartas, blackjack de la banca, reglas de la banca. |
 | `roulette-rules.test.js` | 36 | Las 149 apuestas internas válidas de la mesa americana, geometría de 0 y 00, pagos, ventaja de la casa, corona, apuestas externas, orden de la rueda. |
 | `drawing-rules.test.js` | 33 | Host, rondas de 1 a 3, de 2 a 12 jugadores, apuesta de 0 a 100, elección de palabra y tiempos, privacidad de la palabra. |

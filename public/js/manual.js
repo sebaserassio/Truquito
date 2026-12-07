@@ -28,67 +28,6 @@ const MANUAL = {
         'Jugar dos partidas de truco a la vez (una sala por server).'] },
     ] },
 
-  truco: {
-    ic: '🃏', t: 'Truco', s: [
-      { h: 'Objetivo', p: [
-        'Llegar primero a 15 o 30 puntos (lo elige el host al empezar). Se juega 1 contra 1, 2 contra 2 o 3 contra 3. Los equipos tienen que ser parejos; los bots (🤖) pueden completar equipos.',
-        'Baraja española de 40 cartas (sin 8, 9 ni comodines). Cada jugador recibe 3 cartas. No se juega con flor.'] },
-      { h: 'Cómo se juega una mano', p: [
-        'Cada mano tiene hasta 3 bazas. En cada baza cada jugador tira una carta y gana la más alta; quien la gana empieza la siguiente. Gana la mano el equipo que gane 2 bazas.',
-        'El "mano" es quien juega primero; va rotando en cada mano.',
-        'Parda (empate de cartas en una baza): si la primera es parda, gana quien gane la segunda; si la segunda también es parda, decide la tercera; si todas son pardas, gana el equipo del mano. Si ganaste la primera y la segunda es parda, ganás la mano. Si cada equipo ganó una baza y la tercera es parda, gana quien ganó la primera.'] },
-      { h: 'Valor de las cartas (de mayor a menor)', tbl: [
-        ['1º', 'Ancho de espada (1 de espada)'], ['2º', 'Ancho de basto (1 de basto)'], ['3º', '7 de espada'], ['4º', '7 de oro'],
-        ['5º', 'Todos los 3'], ['6º', 'Todos los 2'], ['7º', '1 de oro y 1 de copa (los "falsos")'], ['8º', 'Todos los 12'],
-        ['9º', 'Todos los 11'], ['10º', 'Todos los 10'], ['11º', '7 de copa y 7 de basto'], ['12º', 'Todos los 6'], ['13º', 'Todos los 5'], ['14º', 'Todos los 4']] },
-      { h: 'Truco, Retruco y Vale cuatro', p: [
-        'Truco vale 2 puntos, Retruco 3 y Vale cuatro 4. Sin canto, la mano vale 1.',
-        'Quien recibe el canto puede: Quiero (se juega por esos puntos), No quiero (el que cantó suma el valor anterior: 1 por un Truco, 2 por un Retruco, 3 por un Vale cuatro) o subir al canto siguiente.',
-        'Solo puede subir el equipo que dijo "quiero" al canto anterior. Si cantaste vos, no podés volver a subir hasta que el rival lo haga.',
-        'Se canta en tu turno.'] },
-      { h: 'Envido', p: [
-        'Se juega durante la primera baza, antes de que todos hayan tirado su primera carta. Los cantos son Envido (2 puntos), Real Envido (3) y Falta Envido (los puntos que le faltan al que va ganando para llegar a la meta, mínimo 1).',
-        'Subidas permitidas: Envido puede repetirse hasta 2 veces y subirse a Real o Falta; Real solo sube a Falta; Falta no se sube.',
-        'No quiero: quien cantó suma 1 punto si fue un solo canto; si hubo subidas, suma lo que valían, juntos, los cantos anteriores (ej.: Envido + Envido + Real y no quiero: 4 puntos).',
-        'Tantos: con dos cartas del mismo palo valen 20 + la suma de ambas (las figuras 10, 11 y 12 valen 0). Si no tenés dos del mismo palo, valés la carta más alta (las figuras valen 0). Se cuentan las cartas originales de la mano aunque ya las hayas tirado.',
-        'Gana el equipo con el mejor tanto individual. Si hay empate, gana el primero en orden de juego a partir del mano.'] },
-      { h: 'El envido "va primero"', p: [
-        'Si te cantan Truco (solo el primer canto, no Retruco ni Vale cuatro) y todavía no se jugó la primera baza, podés responder cantando Envido antes de contestar el truco. Una vez aceptado el truco ya no se puede cantar envido.'] },
-      { h: 'Irse al mazo', p: ['En tu turno podés irte al mazo: abandonás la mano y el equipo rival suma los puntos que estaban en juego (1 si no hubo truco; 2, 3 o 4 según el truco aceptado).'] },
-      { h: 'Puntaje y fin de la partida', p: ['Los puntos se acumulan corridos (sin "malas" ni "buenas"). Gana el primer equipo que llega a 15 o 30. Si pasa del límite también gana.'] },
-      { h: 'Cómo se juega una carta', p: [
-        'Tocá una carta y mantenela: se levanta. Soltala sin moverla (toque corto) para jugarla. Para jugarla arrastrándola, llevala hacia arriba (a la mesa). Si te arrepentís, arrastrala hacia abajo y soltala sin llegar a la mesa.',
-        'El marcador muestra los puntos con fósforos agrupados de a cinco.'] },
-      { h: 'Ritmo y voces', p: [
-        'El host elige el ritmo en el lobby: Rápido (esperas cortas), Normal o Animado (los bots piensan más y el reparto de la mano siguiente tarda un poco más), para que la partida no pase volando.',
-        'Cada canto se dice en voz alta (¡Truco!, ¡Quiero!, Me voy al mazo…) con la voz de tu celular. Podés bajarla o apagarla sin tocar los efectos desde el botón 🔊.'] },
-      { h: 'Apuestas en el truco', p: [
-        'El host puede fijar una apuesta por jugador en el lobby. Se descuenta al empezar. Cada humano del equipo ganador cobra el doble de lo que puso.',
-        'Contra bots se gana o se pierde 1 vez la apuesta (los bots son "la casa" y no tienen saldo).',
-        'Si el host termina la partida a medias, se devuelven todas las apuestas.'] },
-      { h: 'Se puede', ok: [
-        'Cantar envido en la primera baza y subirlo.',
-        'Cantar truco en tu turno y subirlo si aceptaste el anterior.',
-        'Irte al mazo en tu turno.',
-        'Cambiar de equipo y ponerle nombre a los equipos en el lobby.',
-        'Agregar o quitar bots (solo el host, en el lobby).',
-        'Reiniciar la mano (🔄): se reparte de nuevo y se pierde lo jugado, sin sumar puntos. Cualquier jugador puede, pensado para arreglar errores.',
-        'Terminar la partida (solo el host): se devuelven las apuestas.',
-        'Reconectarte: si cerrás la app volvés a la partida desde el inicio.'] },
-      { h: 'No se puede', no: [
-        'Jugar una carta fuera de tu turno.',
-        'Cantar envido una vez terminada la primera baza o con el truco ya aceptado.',
-        'Subir un canto que hiciste vos o responder uno de tu propio equipo.',
-        'Cantar flor: no existe en esta versión.',
-        'Empezar con equipos desparejos (1v1, 2v2 o 3v3).',
-        'Pasar de 6 jugadores en total.',
-        'Unirte con la partida ya empezada, ni salirte a mitad (solo el host puede terminarla).',
-        'Empezar la partida si algún jugador no tiene saldo para cubrir la apuesta.'] },
-      { h: 'Glosario', tbl: [
-        ['Mano', 'El jugador que abre la baza; rota en cada mano'], ['Baza', 'Una ronda en la que cada uno tira una carta'],
-        ['Parda', 'Empate de cartas en una baza'], ['Tanto', 'Los puntos de envido de una mano'], ['Mazo', 'Abandonar la mano'], ['Ancho', 'El 1']] },
-    ] },
-
   bj: {
     ic: '♠️', t: 'Blackjack', s: [
       { h: 'Objetivo', p: ['Sumar más que la banca sin pasarte de 21. Se juega contra la banca (no contra los demás): en la mesa podés sentarte hasta 8 jugadores y todos juegan su mano a la vez.'] },

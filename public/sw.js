@@ -12,7 +12,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(r).catch(() => caches.match('/offline.html')));
     return;
   }
-  if (!/^\/(vendor|img)\//.test(u.pathname) && !/^\/icon.*\.png$/.test(u.pathname)) return; // solo recursos estáticos pesados
+  if (!/^\/(vendor|img|audio)\//.test(u.pathname) && !/^\/icon.*\.png$/.test(u.pathname)) return; // solo recursos estáticos pesados
   e.respondWith(caches.open(CACHE).then(async (c) => {
     const hit = await c.match(r);
     if (hit) return hit;

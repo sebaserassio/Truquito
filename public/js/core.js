@@ -131,7 +131,6 @@ async function api(path, body) {
     return j;
   } catch (e) { toast('Sin conexión con el host', 'err'); return null; }
 }
-const act = (a, extra = {}) => api('/act', { a, ...extra });
 
 // ---------- navegacion ----------
 function closeStreams() { for (const k of Object.keys(streams)) { streams[k].close(); delete streams[k]; } }
@@ -227,7 +226,6 @@ async function doLogin() {
 
 // ---------- inicio ----------
 const GAMES = [
-  { k: 'truco', cls: 'truco', ic: '🃏', t: 'Truco', d: '1v1, 2v2 o 3v3 · con apuesta y bots', go: 'enterTruco()' },
   { k: 'bj', cls: 'bj', ic: '<svg class="ic-svg" viewBox="84 134 72 78"><path d="M120 138 C146 160 156 170 140 186 C132 193 124 190 122 184 C123 196 126 202 132 208 H108 C114 202 117 196 118 184 C116 190 108 193 100 186 C84 170 94 160 120 138 Z" fill="#f0cf6b" stroke="#8a6a14" stroke-width="3"/></svg>', t: 'Blackjack', d: 'Contra la banca · hasta 8 jugadores', go: 'enterBj()' },
   { k: 'rl', cls: 'rl', ic: '<span class="ic-wheel"></span>', t: 'Ruleta', d: 'Americana (0 y 00) · mesa compartida', go: 'enterRl()' },
   { k: 'dr', cls: 'dr', ic: '✏️', t: 'Dibuja y adivina', d: 'Uno dibuja, el resto adivina', go: 'enterDr()' },

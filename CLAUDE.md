@@ -18,7 +18,7 @@ Un celular hace de servidor (Termux); los demás entran por wifi o por un túnel
 
 ## Arquitectura
 ```
-server.js          HTTP + SSE + truco (aún embebido) + rutas de login/admin/static
+server.js          HTTP + SSE + rutas de login/admin/static + carga de plugins (sin lógica de juegos)
 db.js              usuarios, saldo y libro de movimientos en data.json (escritura atómica, .bak al arrancar)
 blackjack.js       mesa única contra la banca
 roulette.js        ruleta americana (0 y 00), mesa única
@@ -33,15 +33,16 @@ public/
   js/chat.js       Chat de voz WebRTC (cliente)
   js/manual.js     manual de reglas con buscador (panel encima de cualquier pantalla, botón 📖)
   js/boot.js       arranque + polling de respaldo (POLLS[pantalla])
-  js/truco.js · blackjack.js · roulette.js · drawing.js   una pantalla por juego (registran SCREENS[nombre])
+  js/blackjack.js · roulette.js · drawing.js   una pantalla por juego (registran SCREENS[nombre])
   js/shared-roulette.js   reglas de apuestas/pagos, usado por server (require) y cliente (window.RL)
   css/games/       un css por juego; `_chips.css` (fichas) y `_deck-es.css` (baraja española) se cargan primero
   js/games/        un js por juego (plugins) + `_deck-es.js` (baraja española compartida) + `vida3d.js` (tablero 3D)
   vendor/ img/     fuentes, confeti, QR, three.js y cartas (terceros, ver LICENSES.md)
+  audio/           clips de voz mp3 (el server los sirve con caché de 7 días)
 drawing.js         dibuja y adivina, sala única
 test/              tests de reglas con node:test, sin dependencias (`node --test test/*.test.js`); `test/support/speech-stub.js` simula la voz para verificar UI
 ```
-- **Tiempo real:** cada juego expone `/<juego>/events` (SSE), `/<juego>/state` (polling de respaldo, necesario para túneles) y `/<juego>/act` (POST). Truco usa `/events`, `/state`, `/act`.
+- **Tiempo real:** cada juego expone `/<juego>/events` (SSE), `/<juego>/state` (polling de respaldo, necesario para túneles) y `/<juego>/act` (POST). Los plugins (Truco incluido) usan `/g/<k>/events|state|act`; unirse es la acción `join` de `act`.
 - **Layout responsive:** cada pantalla de juego se arma con `.split > .sa + .sb`. En vertical son `display:contents` (una columna, el orden lo dan `.o1…o6`); en horizontal (`orientation:landscape` y ≥600px de ancho) son dos columnas (`.sa` escenario, `.sb` controles con scroll propio). La ruleta usa dos posiciones por casillero (`--pc/--pr` vertical, `--lc/--lr` mesa horizontal clásica). Pantallas bajas (≤540px de alto) se compactan en `app.css`.
 - **Cada juego nuevo es un PLUGIN** (no se toca server.js ni core.js). Archivos de un juego `<k>` (ej. `uno`):
   - `games/<k>.js` (server): `module.exports = (db) => ({ act(id,m), view(id), broadcast(), addClient(id,res), has(id), ping(), [state(query,id)], [post(kind,id,body)] })`. `act` devuelve `null` o un texto de error en español. `view(id)` arma el JSON de ese jugador SIN datos ocultos de otros. `broadcast()` manda `data: <json de view>` por SSE a cada cliente; `addClient` registra el `res` SSE y manda el estado inicial; `has(id)` dice si el usuario está sentado. Rutas automáticas: `/g/<k>/events` (SSE), `/g/<k>/state`, `/g/<k>/act` (POST), `/g/<k>/post/<tipo>` (opcional, alta frecuencia). Estado en memoria, plata solo con `db.credit` y escrow. Los tiempos se leen de variables de entorno con default (para poder testear rápido).
@@ -49,12 +50,12 @@ test/              tests de reglas con node:test, sin dependencias (`node --test
   - `public/css/games/<k>.css` (se carga solo vía `/games.css`): estilos del juego + color del tile (`.tile.<k>{background:…}`). No editar `app.css` salvo arreglos compartidos.
   - `test/<k>-rules.test.js` (`node:test`): cada regla del manual validada contra el server real.
   - Sección en `manual` (dentro de `registerGame`): Objetivo, Cómo se juega, Puntaje/pagos, Tiempos, Se puede, No se puede (mismo formato que `public/js/manual.js`).
-  Los 4 primeros juegos (truco, blackjack, ruleta, dibuja) aún no usan este molde; no migrarlos sin pedido.
+  Los 3 primeros juegos (blackjack, ruleta, dibuja) aún no usan este molde; no migrarlos sin pedido.
 - Las pantallas de juego con canvas/animación **no deben recrear el DOM en cada mensaje**: construir el esqueleto una vez y actualizar partes (ver ruleta).
 
 ## Instalación en el celular, PWA e invitaciones
 - Pensado para correr en un celular con **Termux**. `instalar.sh` (una vez) instala nodejs/curl/cloudflared y crea el atajo de un toque (Termux:Widget, `~/.shortcuts`). **Regla del dueño: el server no puede consumir nada cuando no se juega**: no arranca solo (Termux:Boot solo con `--boot` explícito), se apaga solo tras `IDLE_MIN` (30) minutos sin actividad (cuenta POST y abrir la página, NO el sondeo pasivo) liberando túnel y wake-lock, y el admin puede apagarlo (`POST /admin/shutdown`). No agregar timers, sondeos ni procesos que mantengan el celu despierto fuera de la partida. `run.sh` levanta servidor + túnel en segundo plano (PID en `.server.pid`/`.tunnel.pid`), escribe `tunnel.log` y abre el navegador; `stop.sh` apaga por PID (`force` busca por nombre, no usarlo en entornos compartidos).
-- La app es una **PWA** instalable (`manifest.webmanifest`, `sw.js`, íconos). El service worker solo cachea `/vendor`, `/img` y los íconos; nunca la API, SSE ni el código de la app.
+- La app es una **PWA** instalable (`manifest.webmanifest`, `sw.js`, íconos). El service worker solo cachea `/vendor`, `/img`, `/audio` y los íconos; nunca la API, SSE ni el código de la app.
 - **Invitar amigos** (`public/js/invite.js`, botón en el inicio): QR (qrcode-generator, copiado en `vendor/`) y link por WhatsApp (`wa.me`), copiar y compartir nativo. `GET /server-info` devuelve IPs de la wifi y el link del túnel (leído de `tunnel.log`).
 - Los plugins de juego se cargan cada uno como `<script>` propio desde `/games.js`: un juego roto no tumba a los demás; un plugin que falla al requerirse en el server se saltea con un aviso.
 
@@ -95,10 +96,9 @@ test/              tests de reglas con node:test, sin dependencias (`node --test
 - Diseño compartido: tokens en `:root` de `app.css`; fichas en `public/css/games/_chips.css` (`.chip`, `.stack`, `.chip.fly`…, uso documentado en su encabezado); baraja española en `public/js/games/_deck-es.js`/`_deck-es.css` (Truco y Chinchón). Documentación: `docs/diseno-y-3d.md`.
 
 ## Pendiente
-1. Migrar el truco al molde de módulos (`truco.js` en el server).
-2. Medir fps, calor y batería del 3D (ruleta, La Vida) en un celular real (S20 FE).
-3. Probar el chat de voz entre celulares reales por internet (NAT sin TURN).
-4. Detalles cosméticos abiertos tras el QA táctil (ruleta en 667×375 solo pleno directo, botones del header de 28 px en horizontal bajo, etc.): lista completa en `docs/decisiones.md` → "Abierto".
+1. Medir fps, calor y batería del 3D (ruleta, La Vida) en un celular real (S20 FE).
+2. Probar el chat de voz entre celulares reales por internet (NAT sin TURN).
+3. Detalles cosméticos abiertos tras el QA táctil (ruleta en 667×375 solo pleno directo, botones del header de 28 px en horizontal bajo, etc.): lista completa en `docs/decisiones.md` → "Abierto".
 
 ## Cómo probar
 - Levantar con datos descartables: `PORT=3111 DATA_FILE=/tmp/x.json BOT_SPEED=0.02 node server.js`.

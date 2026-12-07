@@ -27,7 +27,7 @@ Todo color, radio, sombra y tiempo de movimiento sale de estas variables. Cambia
 - `GET /games.css` concatena todos los archivos de `public/css/games/` **en orden alfabético**, y `public/index.html` lo carga después de `app.css`. Por eso las reglas de un juego pisan a las de `app.css` si tienen la misma especificidad.
 - Orden resultante: `_chips.css`, `_deck-es.css`, `blackjack.css`, `chinchon.css`, `dibuja.css`, `poker.css`, `roulette.css`, `truco.css`, `uno.css`, `vida.css`. El guion bajo ordena antes que las minúsculas, por eso los dos archivos compartidos (`_`) van primero.
 - Prefijos de clase por juego, para no chocar: `.bj*` (Blackjack), `.ch*` (Chinchón), `.pk*` y `.ps*` (Póker), `.u*` y `.ucard`/`.ufly` (Uno), `.vd*` (La Vida), `.tr*` (Truco), `.lens`/`.rc`/`.lc` (Ruleta), `.dr*` (Dibuja).
-- Los tiles de los juegos de la raíz (`truco`, `bj`, `rl`, `dr`) están en `app.css`. `dibuja.css` y `roulette.css` repiten `.tile.dr` y `.tile.rl`, así que el que carga último gana.
+- Los tiles de los juegos de la raíz (`truco`, `bj`, `rl`, `dr`; el del Truco quedó en `app.css` aunque ya es plugin) están en `app.css`. `dibuja.css` y `roulette.css` repiten `.tile.dr` y `.tile.rl`, así que el que carga último gana.
 - `CLAUDE.md`: no editar `app.css` salvo arreglos compartidos. Lo específico de un juego va en su archivo.
 
 ## Fichas (`public/css/games/_chips.css`)
@@ -45,7 +45,7 @@ Helpers en `public/js/core.js`: `CHIPS = [10, 50, 100, 500, 1000]`, `chipLbl(v)`
 
 ## Baraja española (`public/js/games/_deck-es.js` y `_deck-es.css`)
 
-Baraja de 40 cartas dibujada en SVG por código, sin archivos. La usan Truco (`public/js/truco.js`) y Chinchón (`public/js/games/chinchon.js`). Expone `window.DeckES`:
+Baraja de 40 cartas dibujada en SVG por código, sin archivos. La usan Truco (`public/js/games/truco.js`) y Chinchón (`public/js/games/chinchon.js`). Expone `window.DeckES`:
 
 - `card(c, cls, attrs)`: carta boca arriba. `c` es `{n, s, id}`.
 - `back(cls)`: reverso.
@@ -87,7 +87,7 @@ El tamaño lo da `--cw` (ancho de la carta). El alto es 1,5 veces el ancho. CSS:
 
 **CSS 3D (`perspective`, `rotateX`/`rotateY`, `preserve-3d`), sin three.js:**
 
-- **Truco.** `.tr-room` con `perspective: 1000px`. Las cartas usan `perspective(900px) rotateX(…)` desde JS (`truco.js`), y el sobre del envido se anima con `trEnv` (`truco.css`).
+- **Truco.** `.tr-room` con `perspective: 1000px`. Las cartas usan `perspective(900px) rotateX(…)` desde JS (`games/truco.js`), y el sobre del envido se anima con `trEnv` (`truco.css`).
 - **Blackjack.** Mesa inclinada `.bjin` (`perspective(1500px) rotateX(8deg)`). Las cartas `.bjc` se voltean con `rotateY(180deg)` al pasar `.down`.
 - **Póker.** Mesa con `perspective(var(--per)) rotateX(var(--tilt))`. Cartas `.pkc` con `preserve-3d` y la animación `pkflip`.
 - **Uno.** Mesa con `perspective(900px) rotateX(58deg)`. Las cartas que vuelan tienen la cara trasera con `rotateY(180deg)`.

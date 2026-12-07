@@ -88,7 +88,7 @@ test('cuentas: /me exige un token válido (el nombre de usuario no sirve de toke
   assert.equal((await srv.post('/bj/act', { id: 'Privado', a: 'join' })).j.error, 'Sesión inválida');
   assert.equal((await srv.post('/rl/act', { id: 'Privado', a: 'join' })).j.error, 'Sesión inválida');
   assert.equal((await srv.post('/dr/act', { id: 'Privado', a: 'join' })).j.error, 'Sesión inválida');
-  assert.equal((await srv.post('/join', { id: 'Privado' })).s, 401);
+  assert.equal((await srv.post('/g/truco/act', { id: 'Privado', a: 'join' })).j.error, 'Iniciá sesión');
   const me = (await srv.get('/me?id=' + id)).j;
   const crudo = JSON.stringify(me);
   assert.ok(!crudo.includes('Zx9!q') && !crudo.includes(id), '/me no devuelve PIN ni token');
@@ -238,9 +238,9 @@ test('saldo: nunca queda negativo por ningún camino (apuestas de distintos jueg
   assert.equal((await srv.post('/rl/act', { id: pobre, a: 'bet', kind: 'red', amount: 1 })).j.error, 'Saldo insuficiente');
   assert.equal((await srv.post('/admin/act', { id: admin, a: 'add', user: 'Pobre', amount: -1 })).s, 400);
   // truco y dibujo: el host no puede empezar porque a "Pobre" no le queda saldo para cubrir la apuesta
-  await srv.post('/join', { id: admin }); await srv.post('/join', { id: pobre });
-  await srv.post('/act', { id: admin, a: 'bet', amount: 100 });
-  const tr = await srv.post('/act', { id: admin, a: 'start' });
+  await srv.post('/g/truco/act', { id: admin, a: 'join' }); await srv.post('/g/truco/act', { id: pobre, a: 'join' });
+  await srv.post('/g/truco/act', { id: admin, a: 'bet', amount: 100 });
+  const tr = await srv.post('/g/truco/act', { id: admin, a: 'start' });
   assert.equal(tr.s, 400);
   assert.match(tr.j.error, /Pobre no tiene saldo/);
   await srv.post('/dr/act', { id: admin, a: 'join' }); await srv.post('/dr/act', { id: pobre, a: 'join' });
@@ -273,7 +273,7 @@ test('seguridad básica: nadie puede leer data.json ni salirse de public/ por la
   assert.equal((await crudo('/')).s, 200);
   assert.equal((await crudo('/js/shared-roulette.js')).s, 200);
   for (const cuerpo of ['null', '[]', '"texto"', '123', '{no es json', '']) {
-    for (const ruta of ['/bj/act', '/rl/act', '/dr/act', '/dr/stroke', '/act', '/join', '/login', '/admin/act']) {
+    for (const ruta of ['/bj/act', '/rl/act', '/dr/act', '/dr/stroke', '/g/truco/act', '/login', '/admin/act']) {
       const r = await fetch(srv.base + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: cuerpo, signal: AbortSignal.timeout(3000) });
       assert.ok([200, 400, 401, 403].includes(r.status), `${ruta} con ${cuerpo}: ${r.status}`);
     }

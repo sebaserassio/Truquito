@@ -9,7 +9,7 @@ Truquito es un proceso Node sin dependencias que corre en un celular (Termux). L
 +-----------------------------------------+        +----------------------------+
 | node server.js  (PORT, default 3000)    |  HTTP  | navegador / PWA            |
 |                                         |<-------| index.html + js/ + css/    |
-|  server.js   login, admin, truco,       |  SSE   |                            |
+|  server.js   login, admin, estáticos,   |  SSE   |                            |
 |              rutas y plugins            |------->| EventSource (una pantalla) |
 |  blackjack.js roulette.js drawing.js    |        |                            |
 |  games/*.js  plugins  /g/<k>/...        |  POST  | api() -> acciones          |
@@ -24,7 +24,7 @@ Truquito es un proceso Node sin dependencias que corre en un celular (Termux). L
 ## Mapa de archivos
 
 ### Raíz
-- `server.js`: HTTP, SSE, login y admin, estáticos, el truco (todavía embebido) y el ruteo de los plugins `/g/<k>/…`. Escucha solo si se ejecuta directo (`require.main`); los tests lo importan.
+- `server.js`: HTTP, SSE, login y admin, estáticos, y el ruteo de los plugins `/g/<k>/…` (no tiene lógica de ningún juego). Escucha solo si se ejecuta directo (`require.main`); los tests lo importan.
 - `db.js`: usuarios, saldo y libro de movimientos en `data.json` (o `DATA_FILE`). Única puerta para mover plata: `credit()`.
 - `blackjack.js`, `roulette.js`, `drawing.js`: módulos de juego de la raíz. No son plugins: tienen sus propias rutas (`/bj/*`, `/rl/*`, `/dr/*`).
 - `voice.js`: señalización del chat de voz. Sala única; no transporta audio.
@@ -38,15 +38,15 @@ Truquito es un proceso Node sin dependencias que corre en un celular (Termux). L
 - `*.test.js`: once archivos con `node:test`. `helpers.js`: arranca servidores de prueba. `index.js`: ver [pruebas](pruebas.md). `support/speech-stub.js`: simulador de `speechSynthesis` para Playwright, no es un test.
 
 ### `public/`
-- `index.html`: shell. Carga, en este orden: `confetti`, `qrcode`, `shared-roulette`, `core`, `manual`, `audio`, `chat`, `invite`, `truco`, `blackjack`, `roulette`, `drawing`, `/games.js` y `boot`.
+- `index.html`: shell. Carga, en este orden: `confetti`, `qrcode`, `shared-roulette`, `core`, `manual`, `audio`, `chat`, `invite`, `blackjack`, `roulette`, `drawing`, `/games.js` y `boot`.
 - `css/app.css`: tema (tokens en `:root`), layout y tiles. `css/fonts.css`: `@font-face` de Playfair Display e Inter. `css/games/`: estilos por juego.
 - `js/core.js`: estado global, `api()`, `openStream()`, `render()`, `Snd`, `need3d()`, login, inicio, admin y `registerGame()`.
 - `js/boot.js`: arranque y polling de respaldo.
 - `js/audio.js` (objeto `Voice` y panel de sonido), `js/chat.js` (chat de voz WebRTC), `js/manual.js` (manual con buscador), `js/invite.js` (QR y WhatsApp).
-- `js/truco.js`, `js/blackjack.js`, `js/roulette.js`, `js/drawing.js`: pantallas de los juegos de la raíz.
+- `js/blackjack.js`, `js/roulette.js`, `js/drawing.js`: pantallas de los juegos que todavía no usan el molde de plugin.
 - `js/shared-roulette.js`: reglas de apuestas de la ruleta. El server la carga con `require` y el cliente la expone como `window.RL`.
 - `js/games/`: clientes de los plugins (`chinchon.js`, `poker.js`, `uno.js`, `vida.js`), `vida3d.js` (tablero three.js de La Vida) y `_deck-es.js` (baraja española compartida).
-- `vendor/`: fuentes, confetti, qrcode y three.js, con `LICENSES.md`. `img/cards/`: cartas SVG.
+- `vendor/`: fuentes, confetti, qrcode y three.js, con `LICENSES.md`. `img/cards/`: cartas SVG. `audio/`: clips de voz (mp3); el server los sirve como `audio/mpeg` con `max-age` de 7 días, igual que `vendor/` e `img/`.
 - `sw.js`, `manifest.webmanifest`, `offline.html`, `icon.svg`, `icon-*.png`, `apple-touch-icon.png`: PWA.
 
 ## Tiempo real
@@ -54,16 +54,15 @@ Truquito es un proceso Node sin dependencias que corre en un celular (Termux). L
 Cada pantalla de juego usa un stream SSE y, como respaldo, un sondeo.
 
 - **SSE.** `openStream(nombre, url, onmsg)` (`core.js`) crea un `EventSource`. Antes cierra todos los streams abiertos (`closeStreams()`), así que hay un solo stream a la vez. Al conectarse, el server manda la view del jugador, y después cada `broadcast()` manda otra. Cada 15 s el server envía `: ping` a todos los clientes SSE.
-- **Respaldo.** `boot.js` ejecuta cada 1 s `POLLS[screen]()`. En el inicio refresca cada 3 s, para saldo y ranking. Cada pantalla registra su poll: `POLLS.bj`, `POLLS.truco`, `POLLS.rl`, `POLLS.dr`, o `poll:` dentro de `registerGame`. La Vida solo sondea si pasaron más de 2,5 s sin mensaje SSE.
+- **Respaldo.** `boot.js` ejecuta cada 1 s `POLLS[screen]()`. En el inicio refresca cada 3 s, para saldo y ranking. Cada pantalla registra su poll: `POLLS.bj`, `POLLS.rl`, `POLLS.dr`, o `poll:` dentro de `registerGame`. La Vida solo sondea si pasaron más de 2,5 s sin mensaje SSE.
 - **Acciones.** `api(path, body)` hace un `POST` con `{id, ...body}`. Un 401 cierra sesión; otro error muestra un toast. El server responde `{ok: true}` o un error, y el estado nuevo llega por `broadcast()` (SSE o sondeo).
 
 | Juego | SSE | Estado (sondeo) | Acción |
 |---|---|---|---|
-| Truco (`server.js`) | `/events` | `/state` | `/act`, `/join` |
 | Blackjack | `/bj/events` | `/bj/state` | `/bj/act` |
 | Ruleta | `/rl/events` | `/rl/state` | `/rl/act` |
 | Dibuja | `/dr/events` | `/dr/state?since&ver` | `/dr/act`, `/dr/stroke` |
-| Plugins | `/g/<k>/events` | `/g/<k>/state` | `/g/<k>/act`, `/g/<k>/post/<tipo>` (sin uso hoy) |
+| Plugins (Truco, Uno, Chinchón, Póker, La Vida) | `/g/<k>/events` | `/g/<k>/state` | `/g/<k>/act`, `/g/<k>/post/<tipo>` (sin uso hoy). En el Truco, unirse es la acción `join` de `act`. |
 | Chat de voz | | `/voice/poll` | `/voice/act` (sin SSE) |
 
 ## Cómo se carga un plugin de juego
@@ -118,7 +117,7 @@ Los tiempos se leen de variables de entorno con un valor por defecto, para poder
 - **Login.** `POST /login {name, pin}`. Si el usuario no existe, se crea con `START_BALANCE` (default 1000). El primer usuario registrado es admin. El nombre es único sin distinguir mayúsculas (2 a 12 caracteres) y el PIN va de 3 a 12. El token es un hex aleatorio de 12 bytes por usuario.
 - **Movimientos.** `credit(user, delta, motivo)` devuelve `false` si el saldo quedaría negativo. Si no, actualiza el saldo y agrega un asiento al libro (se guardan los últimos 2000). Nadie debe tocar `user.balance` directamente.
 - **Persistencia.** `save()` difiere la escritura 200 ms. `saveNow()` escribe `data.json.tmp` y lo renombra sobre `data.json`, así que la escritura es atómica. Al arrancar copia `data.json` a `data.json.bak`; si `data.json` no se puede leer, usa el `.bak`. También guarda al salir (`exit`, `SIGINT`, `SIGTERM`).
-- **Escrow.** Al empezar una partida se descuenta la apuesta con `credit(-apuesta)`. Al resolver se paga, y si la ronda se cancela se devuelve. Ejemplo en `server.js`: el descuento del truco con el motivo `Truco: apuesta`.
+- **Escrow.** Al empezar una partida se descuenta la apuesta con `credit(-apuesta)`. Al resolver se paga, y si la ronda se cancela se devuelve. Ejemplo en `games/truco.js`: el descuento del truco con el motivo `Truco: apuesta`.
 - **Bots.** Son "la casa": no tienen saldo.
 - **Admin.** Las rutas `/admin/*` exigen que el `id` pertenezca a un admin. `POST /admin/act` tiene las acciones `add`, `set` (ambas pasan por `credit`), `admin` y `pin`. Además: `GET /admin/users` (usuarios y libro), `GET /admin/backup` (descarga `data.json`) y `POST /admin/shutdown`.
 
@@ -126,7 +125,7 @@ Los tiempos se leen de variables de entorno con un valor por defecto, para poder
 
 El cliente solo envía intenciones. El server valida cada una en `act` y arma una view distinta para cada jugador. Ejemplos:
 
-- **Truco** (`server.js`, `view`): `hand` es la mano del asiento propio. Las manos de los demás no viajan.
+- **Truco** (`games/truco.js`, `view`): `hand` es la mano del asiento propio. Las manos de los demás no viajan.
 - **Uno** (`games/uno.js`, `view`): `hand` es solo la propia. De los demás viaja `n` (cuántas cartas tienen).
 - **Dibuja** (`drawing.js`): la palabra solo va al dibujante, o en las fases `reveal` y `over`. Los demás reciben `mask` con guiones, y las letras reveladas.
 
@@ -147,14 +146,14 @@ Los tests que lo cubren: `uno-rules.test.js` ("la view nunca trae manos ajenas n
 ## PWA y service worker
 
 - `manifest.webmanifest`: `start_url: "/"`, `display: standalone`, íconos de 192, 512 y maskable 512.
-- `sw.js` (caché `truquito-v2`) guarda en caché solo `/vendor/*`, `/img/*` e `icon*.png`. Las navegaciones van a la red, y si el server está apagado muestran `offline.html`.
+- `sw.js` (caché `truquito-v2`) guarda en caché solo `/vendor/*`, `/img/*`, `/audio/*` e `icon*.png`. Las navegaciones van a la red, y si el server está apagado muestran `offline.html`.
 - HTML, JS, CSS, la API y los SSE nunca pasan por la caché. Los archivos de la app se sirven con `no-cache`.
 - `boot.js` registra el service worker en `/sw.js`.
 
 ## Notas de desfase
 
 - La ruleta del código es americana (0, 00 y 1 a 36, 38 casilleros; `public/js/shared-roulette.js` lo indica en su encabezado). Si algún texto del repo todavía dice "europea" o 37 casilleros, está desactualizado. Esta doc sigue al código.
-- El truco sigue embebido en `server.js`. Blackjack, ruleta y dibuja usan rutas propias, no el molde de plugin (CLAUDE.md lo dice igual).
+- Blackjack, ruleta y dibuja usan rutas propias (`/bj`, `/rl`, `/dr`), no el molde de plugin (CLAUDE.md lo dice igual). El truco ya es plugin (`games/truco.js`).
 
 ## Ver también
 

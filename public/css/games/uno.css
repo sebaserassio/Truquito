@@ -234,6 +234,8 @@
   .ufanl{display:none}
   .ubtns{width:112px}
 }
+/* 8-9 oponentes en horizontal: el ancho de cada asiento se ajusta a la mesa (ancho y alto) para que ninguna chapa pise el abanico vecino (medido 0 % con nombres de 12 letras) */
+@media (orientation:landscape) and (min-width:600px){.uopps.m8{--sw:clamp(40px,calc(3.6cqw + 8.9cqh),90px)}.uopps.m9{--sw:clamp(40px,calc(3.4cqw + 8.4cqh),90px)}}
 @media (orientation:landscape) and (min-width:600px){.utable.dense .upiles{--pw:clamp(38px,min(12.5cqw,18cqh),84px)}} /* mesa llena: pilas más chicas para no pisar las etiquetas del anillo interior */
 @media (orientation:landscape) and (min-width:900px) and (min-height:700px){.uno{--cw:96px}.utable{height:calc(100dvh - 80px)}}
 @media (orientation:landscape) and (max-height:540px){.home .tile .uno-ic{transform:rotate(-14deg) scale(.8)}}

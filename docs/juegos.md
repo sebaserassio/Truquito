@@ -4,7 +4,7 @@ Resumen de cada juego y de lo que se puede configurar. El manual completo (con b
 
 | Juego | Jugadores | Bots | Apuesta | Ritmo | Archivos |
 |---|---|---|---|---|---|
-| Truco | 2, 4 o 6 (1v1, 2v2, 3v3) | sí | sí (ganador cobra 2×) | Rápido / Normal / Animado | `server.js`, `public/js/truco.js` |
+| Truco | 2, 4 o 6 (1v1, 2v2, 3v3) | sí | sí (ganador cobra 2×) | Rápido / Normal / Animado | `games/truco.js`, `public/js/games/truco.js`, `public/css/games/truco.css` |
 | Blackjack | hasta 8 | la banca | sí (por ronda) | — | `blackjack.js`, `public/js/blackjack.js` |
 | Ruleta americana | sin tope | la casa | sí (fichas) | — | `roulette.js`, `public/js/shared-roulette.js`, `public/js/roulette.js` |
 | Dibuja y adivina | 2 a 12 | no | pozo opcional | — | `drawing.js`, `public/js/drawing.js` |

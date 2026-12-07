@@ -97,7 +97,7 @@
 @keyframes trHit{0%{transform:scale(2.2) rotate(-14deg);filter:brightness(1.8)}60%{transform:scale(.9)}100%{transform:none}}
 
 /* ---- cantos ---- */
-.tr-fx{position:absolute;inset:0;z-index:9;pointer-events:none}
+.tr-fx{position:absolute;inset:0;z-index:9;pointer-events:none;overflow:hidden;border-radius:inherit} /* el golpe del canto arranca escalado: no debe ensanchar la página */
 .tr-shout{position:absolute;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;animation:trShout 1.5s both}
 .tr-shout b{display:block;font:900 clamp(28px,10vw,50px)/1 var(--serif);font-variant-numeric:lining-nums;letter-spacing:.03em;text-transform:uppercase;
   background:linear-gradient(180deg,#fff3c2,#f0cf6b 50%,#c4891c);-webkit-background-clip:text;background-clip:text;color:transparent;
@@ -220,9 +220,9 @@
 }
 @media (orientation:portrait) and (max-height:700px){
   .tr-top{padding:5px 10px 4px}.tr-team .pts{font-size:23px}.tr-team .tally{height:16px}
-  .tr-btns{min-height:calc(34px*2 + 6px);gap:6px}.tr-b{min-height:34px;padding:6px 11px;font-size:13px}
+  .tr-btns{min-height:calc(34px*2 + 6px);gap:5px}.tr-b{min-height:34px;padding:6px 8px;font-size:12.5px} /* responder a un truco muestra 6 botones: en 2 filas, no 3 */
   .tr-status{font-size:12px;min-height:16px}
-  .tr-stage{min-height:190px}
+  .tr-stage{min-height:190px;flex-basis:calc(100dvh - 428px)} /* con 6 jugadores (marcador de 2 líneas) la mano entra sin scroll en 360x640 */
   .trs{--hcw:clamp(58px,min(26vw,11dvh),118px)}
 }
 @media (orientation:portrait) and (min-width:700px){

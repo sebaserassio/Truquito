@@ -187,12 +187,17 @@
     // el click hacia el elemento tocable más cercano (hasta ~10 px) y con las cartas solapadas caía en la vecina.
     // Un arrastre horizontal (scroll de la mano) no cuenta como toque.
     let pd = null, up = null;
+    // La carta levantada (rotada, escalada y subida) es dueña de su columna: se mapea el punto a las coordenadas locales de la carta
+    // con la inversa de su transform (el rect envolvente no sirve: con la rotación del abanico deja una cuña sin cubrir en su borde de abajo).
+    const inSelColumn = (el, x, y) => {
+      const w = el.offsetWidth, h = el.offsetHeight, hr = R.hin.getBoundingClientRect(), t = getComputedStyle(el).transform;
+      const v = new DOMMatrix(t === 'none' ? undefined : t).inverse().transformPoint(new DOMPoint(x - hr.left - w / 2, y - hr.top - h));
+      const last = handSorted.length && handSorted[handSorted.length - 1].id === sel;
+      return v.x + w / 2 >= -2 && v.x + w / 2 <= (last ? w : Math.min(handStep, w)) + 2 && v.y + h >= -2 && v.y + h <= h + w * .6;
+    };
     const cardAt = (x, y) => {
       const e = document.elementFromPoint(x, y), c = e && e.closest('.ucard.hc'), s = sel && handEls.get(sel);
-      if (s && c !== s) { // la carta levantada dejó libre el borde de abajo de su franja: ese toque sigue siendo suyo
-        const r = s.getBoundingClientRect(), w = s.offsetWidth, l = R.hin.getBoundingClientRect().left + s._x;
-        if (x >= l - 2 && x <= l + Math.min(handStep, w) + 2 && y > r.bottom - 2 && y <= r.bottom + w * .6) return s;
-      }
+      if (s && c !== s && inSelColumn(s, x, y)) return s; // ese toque sigue siendo de la carta levantada
       return c && R.hin.contains(c) ? c : null;
     };
     R.hin.addEventListener('pointerdown', (e) => { pd = { x: e.clientX, y: e.clientY, s: R.hand.scrollLeft, id: e.pointerId }; });

@@ -1,0 +1,698 @@
+[
+ {
+  "clave": "¡envido!",
+  "slug": "envido",
+  "text": "¡Envido!",
+  "pron": "¡Envido!"
+ },
+ {
+  "clave": "¡real envido!",
+  "slug": "real-envido",
+  "text": "¡Real Envido!",
+  "pron": "¡Real Envido!"
+ },
+ {
+  "clave": "¡falta envido!",
+  "slug": "falta-envido",
+  "text": "¡Falta Envido!",
+  "pron": "¡Falta Envido!"
+ },
+ {
+  "clave": "¡truco!",
+  "slug": "truco",
+  "text": "¡Truco!",
+  "pron": "¡Truco!"
+ },
+ {
+  "clave": "¡retruco!",
+  "slug": "retruco",
+  "text": "¡Retruco!",
+  "pron": "¡Retruco!"
+ },
+ {
+  "clave": "¡vale cuatro!",
+  "slug": "vale-cuatro",
+  "text": "¡Vale Cuatro!",
+  "pron": "¡Vale Cuatro!"
+ },
+ {
+  "clave": "¡quiero!",
+  "slug": "quiero",
+  "text": "¡Quiero!",
+  "pron": "¡Quiero!"
+ },
+ {
+  "clave": "no quiero",
+  "slug": "no-quiero",
+  "text": "No quiero",
+  "pron": "No quiero"
+ },
+ {
+  "clave": "me voy al mazo",
+  "slug": "me-voy-al-mazo",
+  "text": "Me voy al mazo",
+  "pron": "Me voy al mazo"
+ },
+ {
+  "clave": "¡salto!",
+  "slug": "salto",
+  "text": "¡Salto!",
+  "pron": "¡Salto!"
+ },
+ {
+  "clave": "¡reversa!",
+  "slug": "reversa",
+  "text": "¡Reversa!",
+  "pron": "¡Reversa!"
+ },
+ {
+  "clave": "¡más dos!",
+  "slug": "mas-dos",
+  "text": "¡Más dos!",
+  "pron": "¡Más dos!"
+ },
+ {
+  "clave": "¡uno!",
+  "slug": "uno",
+  "text": "¡UNO!",
+  "pron": "¡UNO!"
+ },
+ {
+  "clave": "¡cazado!",
+  "slug": "cazado",
+  "text": "¡Cazado!",
+  "pron": "¡Cazado!"
+ },
+ {
+  "clave": "¡más cuatro! rojo",
+  "slug": "mas-cuatro-rojo",
+  "text": "¡Más cuatro! rojo",
+  "pron": "¡Más cuatro! rojo"
+ },
+ {
+  "clave": "comodín, rojo",
+  "slug": "comodin-rojo",
+  "text": "Comodín, rojo",
+  "pron": "Comodín, rojo"
+ },
+ {
+  "clave": "¡más cuatro! amarillo",
+  "slug": "mas-cuatro-amarillo",
+  "text": "¡Más cuatro! amarillo",
+  "pron": "¡Más cuatro! amarillo"
+ },
+ {
+  "clave": "comodín, amarillo",
+  "slug": "comodin-amarillo",
+  "text": "Comodín, amarillo",
+  "pron": "Comodín, amarillo"
+ },
+ {
+  "clave": "¡más cuatro! verde",
+  "slug": "mas-cuatro-verde",
+  "text": "¡Más cuatro! verde",
+  "pron": "¡Más cuatro! verde"
+ },
+ {
+  "clave": "comodín, verde",
+  "slug": "comodin-verde",
+  "text": "Comodín, verde",
+  "pron": "Comodín, verde"
+ },
+ {
+  "clave": "¡más cuatro! azul",
+  "slug": "mas-cuatro-azul",
+  "text": "¡Más cuatro! azul",
+  "pron": "¡Más cuatro! azul"
+ },
+ {
+  "clave": "comodín, azul",
+  "slug": "comodin-azul",
+  "text": "Comodín, azul",
+  "pron": "Comodín, azul"
+ },
+ {
+  "clave": "no va más",
+  "slug": "no-va-mas",
+  "text": "No va más",
+  "pron": "No va más"
+ },
+ {
+  "clave": "hagan sus juegos",
+  "slug": "hagan-sus-juegos",
+  "text": "Hagan sus juegos",
+  "pron": "Hagan sus juegos"
+ },
+ {
+  "clave": "sale el cero",
+  "slug": "sale-el-cero",
+  "text": "Sale el cero",
+  "pron": "Sale el cero"
+ },
+ {
+  "clave": "sale el doble cero",
+  "slug": "sale-el-doble-cero",
+  "text": "Sale el doble cero",
+  "pron": "Sale el doble cero"
+ },
+ {
+  "clave": "gana la banca",
+  "slug": "gana-la-banca",
+  "text": "Gana la banca",
+  "pron": "Gana la banca"
+ },
+ {
+  "clave": "sale el 1, rojo",
+  "slug": "sale-el-1-rojo",
+  "text": "Sale el 1, rojo",
+  "pron": "Sale el 1, rojo"
+ },
+ {
+  "clave": "sale el 2, negro",
+  "slug": "sale-el-2-negro",
+  "text": "Sale el 2, negro",
+  "pron": "Sale el 2, negro"
+ },
+ {
+  "clave": "sale el 3, rojo",
+  "slug": "sale-el-3-rojo",
+  "text": "Sale el 3, rojo",
+  "pron": "Sale el 3, rojo"
+ },
+ {
+  "clave": "sale el 4, negro",
+  "slug": "sale-el-4-negro",
+  "text": "Sale el 4, negro",
+  "pron": "Sale el 4, negro"
+ },
+ {
+  "clave": "sale el 5, rojo",
+  "slug": "sale-el-5-rojo",
+  "text": "Sale el 5, rojo",
+  "pron": "Sale el 5, rojo"
+ },
+ {
+  "clave": "sale el 6, negro",
+  "slug": "sale-el-6-negro",
+  "text": "Sale el 6, negro",
+  "pron": "Sale el 6, negro"
+ },
+ {
+  "clave": "sale el 7, rojo",
+  "slug": "sale-el-7-rojo",
+  "text": "Sale el 7, rojo",
+  "pron": "Sale el 7, rojo"
+ },
+ {
+  "clave": "sale el 8, negro",
+  "slug": "sale-el-8-negro",
+  "text": "Sale el 8, negro",
+  "pron": "Sale el 8, negro"
+ },
+ {
+  "clave": "sale el 9, rojo",
+  "slug": "sale-el-9-rojo",
+  "text": "Sale el 9, rojo",
+  "pron": "Sale el 9, rojo"
+ },
+ {
+  "clave": "sale el 10, negro",
+  "slug": "sale-el-10-negro",
+  "text": "Sale el 10, negro",
+  "pron": "Sale el 10, negro"
+ },
+ {
+  "clave": "sale el 11, negro",
+  "slug": "sale-el-11-negro",
+  "text": "Sale el 11, negro",
+  "pron": "Sale el 11, negro"
+ },
+ {
+  "clave": "sale el 12, rojo",
+  "slug": "sale-el-12-rojo",
+  "text": "Sale el 12, rojo",
+  "pron": "Sale el 12, rojo"
+ },
+ {
+  "clave": "sale el 13, negro",
+  "slug": "sale-el-13-negro",
+  "text": "Sale el 13, negro",
+  "pron": "Sale el 13, negro"
+ },
+ {
+  "clave": "sale el 14, rojo",
+  "slug": "sale-el-14-rojo",
+  "text": "Sale el 14, rojo",
+  "pron": "Sale el 14, rojo"
+ },
+ {
+  "clave": "sale el 15, negro",
+  "slug": "sale-el-15-negro",
+  "text": "Sale el 15, negro",
+  "pron": "Sale el 15, negro"
+ },
+ {
+  "clave": "sale el 16, rojo",
+  "slug": "sale-el-16-rojo",
+  "text": "Sale el 16, rojo",
+  "pron": "Sale el 16, rojo"
+ },
+ {
+  "clave": "sale el 17, negro",
+  "slug": "sale-el-17-negro",
+  "text": "Sale el 17, negro",
+  "pron": "Sale el 17, negro"
+ },
+ {
+  "clave": "sale el 18, rojo",
+  "slug": "sale-el-18-rojo",
+  "text": "Sale el 18, rojo",
+  "pron": "Sale el 18, rojo"
+ },
+ {
+  "clave": "sale el 19, rojo",
+  "slug": "sale-el-19-rojo",
+  "text": "Sale el 19, rojo",
+  "pron": "Sale el 19, rojo"
+ },
+ {
+  "clave": "sale el 20, negro",
+  "slug": "sale-el-20-negro",
+  "text": "Sale el 20, negro",
+  "pron": "Sale el 20, negro"
+ },
+ {
+  "clave": "sale el 21, rojo",
+  "slug": "sale-el-21-rojo",
+  "text": "Sale el 21, rojo",
+  "pron": "Sale el 21, rojo"
+ },
+ {
+  "clave": "sale el 22, negro",
+  "slug": "sale-el-22-negro",
+  "text": "Sale el 22, negro",
+  "pron": "Sale el 22, negro"
+ },
+ {
+  "clave": "sale el 23, rojo",
+  "slug": "sale-el-23-rojo",
+  "text": "Sale el 23, rojo",
+  "pron": "Sale el 23, rojo"
+ },
+ {
+  "clave": "sale el 24, negro",
+  "slug": "sale-el-24-negro",
+  "text": "Sale el 24, negro",
+  "pron": "Sale el 24, negro"
+ },
+ {
+  "clave": "sale el 25, rojo",
+  "slug": "sale-el-25-rojo",
+  "text": "Sale el 25, rojo",
+  "pron": "Sale el 25, rojo"
+ },
+ {
+  "clave": "sale el 26, negro",
+  "slug": "sale-el-26-negro",
+  "text": "Sale el 26, negro",
+  "pron": "Sale el 26, negro"
+ },
+ {
+  "clave": "sale el 27, rojo",
+  "slug": "sale-el-27-rojo",
+  "text": "Sale el 27, rojo",
+  "pron": "Sale el 27, rojo"
+ },
+ {
+  "clave": "sale el 28, negro",
+  "slug": "sale-el-28-negro",
+  "text": "Sale el 28, negro",
+  "pron": "Sale el 28, negro"
+ },
+ {
+  "clave": "sale el 29, negro",
+  "slug": "sale-el-29-negro",
+  "text": "Sale el 29, negro",
+  "pron": "Sale el 29, negro"
+ },
+ {
+  "clave": "sale el 30, rojo",
+  "slug": "sale-el-30-rojo",
+  "text": "Sale el 30, rojo",
+  "pron": "Sale el 30, rojo"
+ },
+ {
+  "clave": "sale el 31, negro",
+  "slug": "sale-el-31-negro",
+  "text": "Sale el 31, negro",
+  "pron": "Sale el 31, negro"
+ },
+ {
+  "clave": "sale el 32, rojo",
+  "slug": "sale-el-32-rojo",
+  "text": "Sale el 32, rojo",
+  "pron": "Sale el 32, rojo"
+ },
+ {
+  "clave": "sale el 33, negro",
+  "slug": "sale-el-33-negro",
+  "text": "Sale el 33, negro",
+  "pron": "Sale el 33, negro"
+ },
+ {
+  "clave": "sale el 34, rojo",
+  "slug": "sale-el-34-rojo",
+  "text": "Sale el 34, rojo",
+  "pron": "Sale el 34, rojo"
+ },
+ {
+  "clave": "sale el 35, negro",
+  "slug": "sale-el-35-negro",
+  "text": "Sale el 35, negro",
+  "pron": "Sale el 35, negro"
+ },
+ {
+  "clave": "sale el 36, rojo",
+  "slug": "sale-el-36-rojo",
+  "text": "Sale el 36, rojo",
+  "pron": "Sale el 36, rojo"
+ },
+ {
+  "clave": "flop",
+  "slug": "flop",
+  "text": "Flop",
+  "pron": "Flop"
+ },
+ {
+  "clave": "turn",
+  "slug": "turn",
+  "text": "Turn",
+  "pron": "Térn"
+ },
+ {
+  "clave": "river",
+  "slug": "river",
+  "text": "River",
+  "pron": "Ríver"
+ },
+ {
+  "clave": "cobra el sueldo",
+  "slug": "cobra-el-sueldo",
+  "text": "Cobra el sueldo",
+  "pron": "Cobra el sueldo"
+ },
+ {
+  "clave": "carta de suerte",
+  "slug": "carta-de-suerte",
+  "text": "Carta de Suerte",
+  "pron": "Carta de Suerte"
+ },
+ {
+  "clave": "carta de imprevisto",
+  "slug": "carta-de-imprevisto",
+  "text": "Carta de Imprevisto",
+  "pron": "Carta de Imprevisto"
+ },
+ {
+  "clave": "operativo, va preso",
+  "slug": "operativo-va-preso",
+  "text": "Operativo, va preso",
+  "pron": "Operativo, va preso"
+ },
+ {
+  "clave": "va preso",
+  "slug": "va-preso",
+  "text": "Va preso",
+  "pron": "Va preso"
+ },
+ {
+  "clave": "guarda la carta de salir libre",
+  "slug": "guarda-la-carta-de-salir-libre",
+  "text": "Guarda la carta de salir libre",
+  "pron": "Guarda la carta de salir libre"
+ },
+ {
+  "clave": "va al próximo transporte",
+  "slug": "va-al-proximo-transporte",
+  "text": "Va al próximo transporte",
+  "pron": "Va al próximo transporte"
+ },
+ {
+  "clave": "va al próximo servicio",
+  "slug": "va-al-proximo-servicio",
+  "text": "Va al próximo servicio",
+  "pron": "Va al próximo servicio"
+ },
+ {
+  "clave": "trato cerrado",
+  "slug": "trato-cerrado",
+  "text": "Trato cerrado",
+  "pron": "Trato cerrado"
+ },
+ {
+  "clave": "usa su carta y sale",
+  "slug": "usa-su-carta-y-sale",
+  "text": "Usa su carta y sale",
+  "pron": "Usa su carta y sale"
+ },
+ {
+  "clave": "paga 50 y sale",
+  "slug": "paga-50-y-sale",
+  "text": "Paga 50 y sale",
+  "pron": "Paga 50 y sale"
+ },
+ {
+  "clave": "¡empate entre dos!",
+  "slug": "empate-entre-dos",
+  "text": "¡Empate entre dos!",
+  "pron": "¡Empate entre dos!"
+ },
+ {
+  "clave": "sacó dobles, sale de la comisaría",
+  "slug": "saco-dobles-sale-de-la-comisaria",
+  "text": "Sacó dobles, sale de la comisaría",
+  "pron": "Sacó dobles, sale de la comisaría"
+ },
+ {
+  "clave": "tres dobles seguidos, ¡preso!",
+  "slug": "tres-dobles-seguidos-preso",
+  "text": "Tres dobles seguidos, ¡preso!",
+  "pron": "Tres dobles seguidos, ¡preso!"
+ },
+ {
+  "clave": "retrocede 3 lugares",
+  "slug": "retrocede-3-lugares",
+  "text": "Retrocede 3 lugares",
+  "pron": "Retrocede 3 lugares"
+ },
+ {
+  "clave": "sacó 2",
+  "slug": "saco-2",
+  "text": "Sacó 2",
+  "pron": "Sacó 2"
+ },
+ {
+  "clave": "sacó 3",
+  "slug": "saco-3",
+  "text": "Sacó 3",
+  "pron": "Sacó 3"
+ },
+ {
+  "clave": "sacó 4",
+  "slug": "saco-4",
+  "text": "Sacó 4",
+  "pron": "Sacó 4"
+ },
+ {
+  "clave": "sacó 5",
+  "slug": "saco-5",
+  "text": "Sacó 5",
+  "pron": "Sacó 5"
+ },
+ {
+  "clave": "sacó 6",
+  "slug": "saco-6",
+  "text": "Sacó 6",
+  "pron": "Sacó 6"
+ },
+ {
+  "clave": "sacó 7",
+  "slug": "saco-7",
+  "text": "Sacó 7",
+  "pron": "Sacó 7"
+ },
+ {
+  "clave": "sacó 8",
+  "slug": "saco-8",
+  "text": "Sacó 8",
+  "pron": "Sacó 8"
+ },
+ {
+  "clave": "sacó 9",
+  "slug": "saco-9",
+  "text": "Sacó 9",
+  "pron": "Sacó 9"
+ },
+ {
+  "clave": "sacó 10",
+  "slug": "saco-10",
+  "text": "Sacó 10",
+  "pron": "Sacó 10"
+ },
+ {
+  "clave": "sacó 11",
+  "slug": "saco-11",
+  "text": "Sacó 11",
+  "pron": "Sacó 11"
+ },
+ {
+  "clave": "sacó 12",
+  "slug": "saco-12",
+  "text": "Sacó 12",
+  "pron": "Sacó 12"
+ },
+ {
+  "clave": "sacó 2, dobles",
+  "slug": "saco-2-dobles",
+  "text": "Sacó 2, dobles",
+  "pron": "Sacó 2, dobles"
+ },
+ {
+  "clave": "sacó 4, dobles",
+  "slug": "saco-4-dobles",
+  "text": "Sacó 4, dobles",
+  "pron": "Sacó 4, dobles"
+ },
+ {
+  "clave": "sacó 6, dobles",
+  "slug": "saco-6-dobles",
+  "text": "Sacó 6, dobles",
+  "pron": "Sacó 6, dobles"
+ },
+ {
+  "clave": "sacó 8, dobles",
+  "slug": "saco-8-dobles",
+  "text": "Sacó 8, dobles",
+  "pron": "Sacó 8, dobles"
+ },
+ {
+  "clave": "sacó 10, dobles",
+  "slug": "saco-10-dobles",
+  "text": "Sacó 10, dobles",
+  "pron": "Sacó 10, dobles"
+ },
+ {
+  "clave": "sacó 12, dobles",
+  "slug": "saco-12-dobles",
+  "text": "Sacó 12, dobles",
+  "pron": "Sacó 12, dobles"
+ },
+ {
+  "clave": "sacó 3, sigue preso",
+  "slug": "saco-3-sigue-preso",
+  "text": "Sacó 3, sigue preso",
+  "pron": "Sacó 3, sigue preso"
+ },
+ {
+  "clave": "sacó 3, paga 50 de fianza y sale",
+  "slug": "saco-3-paga-50-de-fianza-y-sale",
+  "text": "Sacó 3, paga 50 de fianza y sale",
+  "pron": "Sacó 3, paga 50 de fianza y sale"
+ },
+ {
+  "clave": "sacó 4, sigue preso",
+  "slug": "saco-4-sigue-preso",
+  "text": "Sacó 4, sigue preso",
+  "pron": "Sacó 4, sigue preso"
+ },
+ {
+  "clave": "sacó 4, paga 50 de fianza y sale",
+  "slug": "saco-4-paga-50-de-fianza-y-sale",
+  "text": "Sacó 4, paga 50 de fianza y sale",
+  "pron": "Sacó 4, paga 50 de fianza y sale"
+ },
+ {
+  "clave": "sacó 5, sigue preso",
+  "slug": "saco-5-sigue-preso",
+  "text": "Sacó 5, sigue preso",
+  "pron": "Sacó 5, sigue preso"
+ },
+ {
+  "clave": "sacó 5, paga 50 de fianza y sale",
+  "slug": "saco-5-paga-50-de-fianza-y-sale",
+  "text": "Sacó 5, paga 50 de fianza y sale",
+  "pron": "Sacó 5, paga 50 de fianza y sale"
+ },
+ {
+  "clave": "sacó 6, sigue preso",
+  "slug": "saco-6-sigue-preso",
+  "text": "Sacó 6, sigue preso",
+  "pron": "Sacó 6, sigue preso"
+ },
+ {
+  "clave": "sacó 6, paga 50 de fianza y sale",
+  "slug": "saco-6-paga-50-de-fianza-y-sale",
+  "text": "Sacó 6, paga 50 de fianza y sale",
+  "pron": "Sacó 6, paga 50 de fianza y sale"
+ },
+ {
+  "clave": "sacó 7, sigue preso",
+  "slug": "saco-7-sigue-preso",
+  "text": "Sacó 7, sigue preso",
+  "pron": "Sacó 7, sigue preso"
+ },
+ {
+  "clave": "sacó 7, paga 50 de fianza y sale",
+  "slug": "saco-7-paga-50-de-fianza-y-sale",
+  "text": "Sacó 7, paga 50 de fianza y sale",
+  "pron": "Sacó 7, paga 50 de fianza y sale"
+ },
+ {
+  "clave": "sacó 8, sigue preso",
+  "slug": "saco-8-sigue-preso",
+  "text": "Sacó 8, sigue preso",
+  "pron": "Sacó 8, sigue preso"
+ },
+ {
+  "clave": "sacó 8, paga 50 de fianza y sale",
+  "slug": "saco-8-paga-50-de-fianza-y-sale",
+  "text": "Sacó 8, paga 50 de fianza y sale",
+  "pron": "Sacó 8, paga 50 de fianza y sale"
+ },
+ {
+  "clave": "sacó 9, sigue preso",
+  "slug": "saco-9-sigue-preso",
+  "text": "Sacó 9, sigue preso",
+  "pron": "Sacó 9, sigue preso"
+ },
+ {
+  "clave": "sacó 9, paga 50 de fianza y sale",
+  "slug": "saco-9-paga-50-de-fianza-y-sale",
+  "text": "Sacó 9, paga 50 de fianza y sale",
+  "pron": "Sacó 9, paga 50 de fianza y sale"
+ },
+ {
+  "clave": "sacó 10, sigue preso",
+  "slug": "saco-10-sigue-preso",
+  "text": "Sacó 10, sigue preso",
+  "pron": "Sacó 10, sigue preso"
+ },
+ {
+  "clave": "sacó 10, paga 50 de fianza y sale",
+  "slug": "saco-10-paga-50-de-fianza-y-sale",
+  "text": "Sacó 10, paga 50 de fianza y sale",
+  "pron": "Sacó 10, paga 50 de fianza y sale"
+ },
+ {
+  "clave": "sacó 11, sigue preso",
+  "slug": "saco-11-sigue-preso",
+  "text": "Sacó 11, sigue preso",
+  "pron": "Sacó 11, sigue preso"
+ },
+ {
+  "clave": "sacó 11, paga 50 de fianza y sale",
+  "slug": "saco-11-paga-50-de-fianza-y-sale",
+  "text": "Sacó 11, paga 50 de fianza y sale",
+  "pron": "Sacó 11, paga 50 de fianza y sale"
+ }
+]

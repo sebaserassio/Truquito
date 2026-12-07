@@ -14,7 +14,7 @@ const rlKfmt = (n) => (n >= 10000 ? Math.round(n / 1000) + 'K' : n >= 1000 ? +(n
 const rlDenom = (n) => [1000, 500, 100, 50, 10].find((q) => n >= q) || 10;
 
 function enterRl() {
-  RLV = null; joinTried = false; rlDispose(); rl.built = false; rl.spin = null; rl.lens = null; rl.marks = new Map(); rl.bannerKey = ''; rl.resKey = ''; Voice.reset('rl');
+  rlGfxHook(); RLV = null; joinTried = false; rlDispose(); rl.built = false; rl.spin = null; rl.lens = null; rl.marks = new Map(); rl.bannerKey = ''; rl.resKey = ''; Voice.reset('rl');
   screen = 'rl'; render();
   openStream('rl', '/rl/events?id=' + id, rlApply);
 }
@@ -90,23 +90,29 @@ function rlTapPoint(e) {
   const ux = (land ? b.height : b.width) / RLT.W, uy = (land ? b.width : b.height) / RLT.H;
   return { x: xp - RLT.oW, y: yp - 1, ux, uy };
 }
+// Banda de borde de un casillero (en unidades): 0,3 por lado, o más si las celdas son chicas, para que la franja que toma el dedo en
+// cada borde siga midiendo ~24 px (12 por lado, sin pasar de 0,36 para que el centro del pleno no desaparezca). Si ni así llega a 22 px
+// (celdas de menos de ~31 px) el borde se toca con la lupa y el toque directo es siempre pleno.
+const rlBand = (u) => Math.min(0.36, Math.max(0.3, 12 / u));
+const rlDirect = (t) => Math.min(t.ux * rlBand(t.ux), t.uy * rlBand(t.uy)) >= 11;
 // a qué apuesta apunta un toque sobre un número: el centro es pleno; cerca del borde, la posición más cercana (caballo, cuadro, calle...)
 function rlResolve(e, n) {
   const t = rlTapPoint(e);
-  if (Math.min(t.ux, t.uy) * 0.3 < 9) return [n]; // celdas chicas (celular acostado): el borde se toca con la lupa
+  if (!rlDirect(t)) return [n];
+  const Mx = rlBand(t.ux), My = rlBand(t.uy);
   if (n === 0 || n === RLZ) { // los ceros: el centro es pleno; el borde de abajo (caballos y tríos con el 1-2-3) y el borde entre los dos ceros, la apuesta más cercana
-    const edge = t.y > -0.3 || Math.abs(t.x - 1.5) < 0.3;
+    const edge = t.y > -My || Math.abs(t.x - 1.5) < Mx;
     return (edge && rlNearest(t, null)) || [n];
   }
-  const c = (n - 1) % 3, r = Math.floor((n - 1) / 3), M = 0.3;
+  const c = (n - 1) % 3, r = Math.floor((n - 1) / 3);
   const dx = Math.abs(t.x - (c + 0.5)), dy = Math.abs(t.y - (r + 0.5));
-  if (0.5 - Math.max(dx, dy) >= M) return [n];
+  if (0.5 - dx >= Mx && 0.5 - dy >= My) return [n];
   return rlNearest(t, n) || [n];
 }
 // el borde interior de las docenas es el borde izquierdo de la mesa: ahí van la calle, la línea y la canasta (donde se dibuja su ficha)
 function rlResolveDozen(e) {
   const t = rlTapPoint(e);
-  if (Math.min(t.ux, t.uy) * 0.3 < 9 || t.x < -Math.min(0.5, Math.max(0.22, 14 / t.ux))) return null;
+  if (!rlDirect(t) || t.x < -Math.min(0.5, Math.max(0.22, 10 / t.ux))) return null;
   let best = null, bd = 1e9;
   for (const a of RL.ANCH) {
     if (a.x !== 0 || !(a.type === 'calle' || a.type === 'linea' || a.type === 'canasta')) continue;
@@ -334,9 +340,9 @@ function rlBuild(app) {
       <div class="dock" id="dock">
         <div class="rlnote" id="rlnote"></div>
         <div class="chips" id="rlchips">${CHIPS.map((v) => chipBtn(v, v === rl.chip, `rlChip(${v})`)).join('')}</div>
-        <div class="btns"><button class="sec" onclick="rlCall('undo')">↶ Deshacer</button><button class="sec" onclick="rlCall('clear')">Limpiar</button>
+        <div class="btns"><button class="sec" onclick="rlCall('undo')" aria-label="Deshacer">↶<span class="bl"> Deshacer</span></button><button class="sec" onclick="rlCall('clear')">Limpiar</button>
           <button class="sec" id="bRe" onclick="rlCall('rebet')">Repetir</button><button class="sec" onclick="rlCall('double')">×2</button>
-          <button class="sec" id="bLens" onclick="rlToggleLens()">🔍 Lupa</button></div>
+          <button class="sec" id="bLens" onclick="rlToggleLens()" aria-label="Lupa">🔍<span class="bl"> Lupa</span></button></div>
         <div class="me" id="rlsum"></div></div>
     </div></div>`;
   rlTableEvents($('rt'));
@@ -500,10 +506,11 @@ function rlRestBall(th, n) {
 function rlKick() { rl.dirty = true; if (!rl.raf && screen === 'rl') rl.raf = requestAnimationFrame(rlLoop); }
 function rlLoop(ts) {
   rl.raf = 0;
-  if (screen !== 'rl' || !RLV || document.hidden) return;
+  if (screen !== 'rl' || !RLV || document.hidden) { rl.lastTs = 0; return; }
   const now = performance.now(), pose = rlPose(now);
   rlDraw(pose, now);
   rl.dirty = false;
+  rlFrameReport(ts, pose.active);
   if (pose.ball && pose.active && pose.ball.p > 0.7 && pose.ball.p < 1) { // tic-tic al pasar por los casilleros
     const idx = Math.floor((((pose.ball.psi % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / RLA + 0.5) % 38;
     if (idx !== rl.tickIdx) { rl.tickIdx = idx; if (now - rl.tickT > 55) { Snd.tick(0.03 + 0.05 * pose.ball.p); rl.tickT = now; } }
@@ -514,31 +521,54 @@ function rlLoop(ts) {
   if (pose.active || rl.dirty || (RLV.phase === 'spinning' && rl.spin && !rl.spin.done)) rl.raf = requestAnimationFrame(rlLoop);
   else rl.g3 && (rl.g3.idle = true);
 }
+// tiempo de frame medido (solo con la rueda en movimiento y frames seguidos) para que Gfx pase a modo liviano si el celular no da abasto
+function rlFrameReport(ts, moving) {
+  const dt = ts - rl.lastTs; rl.lastTs = moving ? ts : 0;
+  if (!moving || !(dt > 0) || dt > 250 || !window.Gfx || !Gfx.report) return;
+  const f = rl.frames; f.push(dt); if (f.length > 6) f.shift();
+  if (f.length >= 4) { Gfx.report(f.reduce((a, b) => a + b, 0) / f.length); rlGfxCheck(); }
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'rl') rlKick(); });
 window.addEventListener('resize', () => { if (screen === 'rl' && $('rlcv')) { rlResize(); if (rl.lens != null) rlLensRender(); rlKick(); } });
 
 function rlDispose() {
   clearInterval(rl.clock); rl.clock = 0; cancelAnimationFrame(rl.raf); rl.raf = 0; rl.buildId++;
+  rlWheelFree();
+}
+// libera solo la rueda (3D o 2D): se usa al cambiar el modo de gráficos con la pantalla abierta
+function rlWheelFree() {
   if (rl.g3) {
     const g = rl.g3; rl.g3 = null;
     try { g.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? [].concat(o.material) : []; ms.forEach((m) => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }); }); if (g.env) g.env.dispose(); g.renderer.dispose(); g.renderer.forceContextLoss(); } catch (e) {}
   }
-  rl.g2 = null;
+  rl.g2 = null; rl.mode = '';
+  document.querySelectorAll('#rlcv .wcv').forEach((c) => c.remove());
 }
 
 // ================================================================ rueda 3D (three.js)
 const rlRoot = (a, r) => [r * Math.sin(a), -r * Math.cos(a)]; // ángulo desde las 12 en sentido horario -> x, z
+// Gráficos (selector del panel 🔊): 'auto'/'high' = 3D completo, 'low' = 3D liviano, '2d' = sin three.js. Gfx puede no existir todavía.
+const rlGfx = () => ({ use3d: !window.Gfx || Gfx.use3d !== false, low: !!(window.Gfx && Gfx.low) });
+const rlGfxSig = () => { const g = rlGfx(); return (g.use3d ? '3d' : '2d') + (g.low ? 'L' : 'H'); };
 async function rlWheelInit(bid) {
-  const wrap = $('rlcv');
+  const wrap = $('rlcv'), gx = rlGfx();
+  rl.gfxSig = rlGfxSig(); rl.frames = []; rl.lastTs = 0;
   let ok = false;
-  try { ok = await need3d(); } catch (e) { ok = false; }
+  if (gx.use3d) { try { ok = await need3d(); } catch (e) { ok = false; } }
   if (bid !== rl.buildId || !$('rlcv')) return;
   if (ok) {
-    try { if (await rl3Build(wrap, bid)) { rlResize(); rlKick(); return; } } catch (e) { console.warn('3D', e); }
+    try { if (await rl3Build(wrap, bid, gx.low)) { rlResize(); rlKick(); return; } } catch (e) { console.warn('3D', e); }
     if (bid !== rl.buildId) return;
   }
-  rl2Build(wrap); rlResize(); rlKick();
+  rl2Build(wrap, gx.low); rlResize(); rlKick();
 }
+// el modo cambió (panel o detección automática de lentitud): se arma otra rueda sin tocar el resto de la pantalla
+function rlGfxCheck() {
+  if (screen !== 'rl' || !rl.built || !$('rlcv') || rl.gfxSig === rlGfxSig()) return;
+  rlWheelFree(); rlWheelInit(++rl.buildId);
+}
+let rlGfxHooked = false;
+function rlGfxHook() { if (!rlGfxHooked && window.Gfx && Gfx.onChange) { rlGfxHooked = true; Gfx.onChange(rlGfxCheck); } }
 function rlResize() {
   const wrap = $('rlcv'); if (!wrap) return;
   const w = Math.round(wrap.clientWidth), h = Math.round(wrap.clientHeight);
@@ -605,41 +635,46 @@ function rlTrackTex(S) {
 }
 function rlSoftTex() { const c = rlCanvas(64, 64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return c; }
 
-async function rl3Build(wrap, bid) {
+async function rl3Build(wrap, bid, low) {
   await rlFonts();
   if (bid !== rl.buildId) return false;
+  // calidad: en `low` (modo liviano) = pixel ratio 1, sin antialias ni mapa de entorno, materiales estándar, texturas y mallas a la mitad
+  const Q = low ? { aa: false, pr: 1, env: false, aniso: 1, tex: 0.5, seg: 56, tor: 64, ball: [16, 10], knob: [16, 10], cyl: 12, hl: 3, phys: false }
+    : { aa: true, pr: 2, env: true, aniso: 8, tex: 1, seg: 112, tor: 128, ball: [28, 18], knob: [32, 20], cyl: 24, hl: 6, phys: true };
   const T = THREE, cv = document.createElement('canvas'); cv.className = 'wcv'; cv.id = 'wheel3'; cv.setAttribute('aria-label', 'Rueda de la ruleta'); wrap.insertBefore(cv, wrap.firstChild);
-  const renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const renderer = new T.WebGLRenderer({ canvas: cv, antialias: Q.aa, alpha: true, powerPreference: low ? 'default' : 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pr));
   renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
   renderer.setClearColor(0x000000, 0);
   const scene = new T.Scene();
   let env = null;
-  try { const pm = new T.PMREMGenerator(renderer); env = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; pm.dispose(); scene.environment = env; } catch (e) { env = null; }
-  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  if (Q.env) try { const pm = new T.PMREMGenerator(renderer); env = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; pm.dispose(); scene.environment = env; } catch (e) { env = null; }
+  const aniso = Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy());
   const tex = (canvas, repeat) => { const t = new T.CanvasTexture(canvas); t.colorSpace = T.SRGBColorSpace; t.anisotropy = aniso; if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); } return t; };
-  const woodT = tex(rlWoodTex(512, 512, '#4a230f', 7), [3, 1]), woodT2 = tex(rlWoodTex(512, 512, '#4a2612', 19)), rotorT = tex(rlRotorTex(1024)), trackT = tex(rlTrackTex(512));
-  const wood = new T.MeshPhysicalMaterial({ map: woodT, roughness: 0.4, metalness: 0.0, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 0.32 });
-  const wood2 = new T.MeshPhysicalMaterial({ map: woodT2, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.32 });
-  const track = new T.MeshPhysicalMaterial({ map: trackT, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.9, side: T.DoubleSide });
-  const brass = new T.MeshStandardMaterial({ color: 0xe0b455, metalness: 1, roughness: 0.26, envMapIntensity: 1.25, side: T.DoubleSide });
-  const brassDark = new T.MeshStandardMaterial({ color: 0xb98a2e, metalness: 1, roughness: 0.36, envMapIntensity: 1.1, side: T.DoubleSide });
+  const ts = (n) => Math.round(n * Q.tex);
+  const woodT = tex(rlWoodTex(ts(512), ts(512), '#4a230f', 7), [3, 1]), woodT2 = tex(rlWoodTex(ts(512), ts(512), '#4a2612', 19)), rotorT = tex(rlRotorTex(ts(1024))), trackT = tex(rlTrackTex(ts(512)));
+  const Phys = (o) => { if (!Q.phys) { delete o.clearcoat; delete o.clearcoatRoughness; } return new (Q.phys ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(o); }; // el clearcoat cuesta un pase extra de sombreado por pixel
+  const wood = Phys({ map: woodT, roughness: 0.4, metalness: 0.0, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 0.32 });
+  const wood2 = Phys({ map: woodT2, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.32 });
+  const track = Phys({ map: trackT, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.9, side: T.DoubleSide });
+  const brass = new T.MeshStandardMaterial({ color: 0xe0b455, metalness: low ? 0.55 : 1, roughness: low ? 0.4 : 0.26, emissive: low ? 0x3a2a08 : 0, envMapIntensity: 1.25, side: T.DoubleSide });
+  const brassDark = new T.MeshStandardMaterial({ color: 0xb98a2e, metalness: low ? 0.55 : 1, roughness: low ? 0.45 : 0.36, emissive: low ? 0x2a1c05 : 0, envMapIntensity: 1.1, side: T.DoubleSide });
   const pockets = new T.MeshStandardMaterial({ map: rotorT, roughness: 0.34, metalness: 0.08, emissive: 0xffffff, emissiveMap: rotorT, emissiveIntensity: 0.28, envMapIntensity: 0.6, side: T.DoubleSide });
-  const ballMat = new T.MeshPhysicalMaterial({ color: 0xfaf6ee, roughness: 0.12, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.4 });
+  const ballMat = Phys({ color: 0xfaf6ee, roughness: 0.12, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.4 });
   // UV planar: el mundo [-1,1] ocupa toda la textura
   const planar = (geo) => { const p = geo.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = 0.5 + p.getX(i) / 2; uv[i * 2 + 1] = 0.5 - p.getZ(i) / 2; } geo.setAttribute('uv', new T.BufferAttribute(uv, 2)); return geo; };
-  const lathe = (pts, seg = 112) => new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r, y)), seg);
+  const lathe = (pts, seg = Q.seg) => new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r, y)), seg);
   const add = (parent, geo, mat) => { const m = new T.Mesh(geo, mat); parent.add(m); return m; };
 
   // ---- estático: cuenco de madera, pista, aros de bronce, diamantes
   const base = new T.Group(); scene.add(base);
   add(base, lathe([[0, -0.3], [0.9, -0.3], [0.99, -0.22], [1.0, -0.1], [1.0, 0.05], [0.985, 0.095], [0.93, 0.115]]), wood).material.side = T.DoubleSide;
-  add(base, lathe([[0.93, 0.115], [0.9, 0.095]], 112), wood2);
+  add(base, lathe([[0.93, 0.115], [0.9, 0.095]], Q.seg), wood2);
   const trackPts = []; for (let i = 0; i <= 14; i++) { const r = 0.9 - (0.22 * i) / 14; trackPts.push([r, rlSurf(r) + 0.001]); }
-  add(base, planar(lathe(trackPts, 128)), track);
-  const ringOuter = add(base, new T.TorusGeometry(0.915, 0.014, 12, 128), brass); ringOuter.rotation.x = Math.PI / 2; ringOuter.position.y = 0.1;
-  const ringIn = add(base, new T.TorusGeometry(0.682, 0.01, 10, 128), brass); ringIn.rotation.x = Math.PI / 2; ringIn.position.y = 0.002;
-  const rimTop = add(base, new T.TorusGeometry(0.985, 0.016, 12, 128), brassDark); rimTop.rotation.x = Math.PI / 2; rimTop.position.y = 0.075;
+  add(base, planar(lathe(trackPts, Q.tor)), track);
+  const ringOuter = add(base, new T.TorusGeometry(0.915, 0.014, 12, Q.tor), brass); ringOuter.rotation.x = Math.PI / 2; ringOuter.position.y = 0.1;
+  const ringIn = add(base, new T.TorusGeometry(0.682, 0.01, 10, Q.tor), brass); ringIn.rotation.x = Math.PI / 2; ringIn.position.y = 0.002;
+  const rimTop = add(base, new T.TorusGeometry(0.985, 0.016, 12, Q.tor), brassDark); rimTop.rotation.x = Math.PI / 2; rimTop.position.y = 0.075;
   const diaGeo = new T.OctahedronGeometry(0.02, 0); diaGeo.scale(1, 0.6, 1.6);
   const dia = new T.InstancedMesh(diaGeo, brass, 8); const dm = new T.Object3D();
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2, [px, pz] = rlRoot(a, 0.765); dm.position.set(px, rlSurf(0.765) + 0.014, pz); dm.rotation.set(0, -a, 0); dm.updateMatrix(); dia.setMatrixAt(i, dm.matrix); }
@@ -647,22 +682,22 @@ async function rl3Build(wrap, bid) {
 
   // ---- rotor: anillo de casilleros, separadores, cono, torreta y brazos
   const rotor = new T.Group(); scene.add(rotor);
-  add(rotor, planar(lathe([[0.672, 0.0], [0.655, -0.03], [0.62, -0.044], [0.42, -0.048]], 128)), pockets);
+  add(rotor, planar(lathe([[0.672, 0.0], [0.655, -0.03], [0.62, -0.044], [0.42, -0.048]], Q.tor)), pockets);
   const fretGeo = new T.BoxGeometry(0.011, 0.056, 0.27);
   const frets = new T.InstancedMesh(fretGeo, brass, 38), fm = new T.Object3D();
   for (let i = 0; i < 38; i++) { const a = (i + 0.5) * RLA, [px, pz] = rlRoot(a, 0.535); fm.position.set(px, -0.02, pz); fm.rotation.set(0, -a, 0); fm.updateMatrix(); frets.setMatrixAt(i, fm.matrix); }
   rotor.add(frets);
-  const lip = add(rotor, new T.TorusGeometry(0.672, 0.011, 10, 128), brass); lip.rotation.x = Math.PI / 2; lip.position.y = 0.002;
-  add(rotor, lathe([[0.42, -0.05], [0.4, 0.0], [0.33, 0.03], [0.22, 0.075], [0.12, 0.125], [0.07, 0.15]], 96), brass);
-  const cyl = add(rotor, new T.CylinderGeometry(0.03, 0.04, 0.17, 24), brass); cyl.position.y = 0.2;
-  const knob = add(rotor, new T.SphereGeometry(0.052, 32, 20), brass); knob.position.y = 0.3;
+  const lip = add(rotor, new T.TorusGeometry(0.672, 0.011, 10, Q.tor), brass); lip.rotation.x = Math.PI / 2; lip.position.y = 0.002;
+  add(rotor, lathe([[0.42, -0.05], [0.4, 0.0], [0.33, 0.03], [0.22, 0.075], [0.12, 0.125], [0.07, 0.15]], Q.seg * 0.85 | 0), brass);
+  const cyl = add(rotor, new T.CylinderGeometry(0.03, 0.04, 0.17, Q.cyl), brass); cyl.position.y = 0.2;
+  const knob = add(rotor, new T.SphereGeometry(0.052, Q.knob[0], Q.knob[1]), brass); knob.position.y = 0.3;
   for (let k = 0; k < 4; k++) {
     const arm = new T.Group(); arm.rotation.y = (k * Math.PI) / 2; rotor.add(arm);
     const rod = add(arm, new T.CylinderGeometry(0.011, 0.011, 0.2, 10), brass); rod.rotation.z = Math.PI / 2; rod.position.set(0.1 + 0.05, 0.26, 0);
     const bl = add(arm, new T.SphereGeometry(0.026, 16, 12), brass); bl.position.set(0.255, 0.26, 0);
   }
   // casillero ganador resaltado (se enciende en el resultado)
-  const hlG = new T.BufferGeometry(), hv = [], hi = [], SEG = 6;
+  const hlG = new T.BufferGeometry(), hv = [], hi = [], SEG = Q.hl;
   for (let j = 0; j <= SEG; j++) { const a = (j / SEG - 0.5) * RLA * 0.96; for (const rr of [0.43, 0.64]) { const [px, pz] = rlRoot(a, rr); hv.push(px, -0.012, pz); } }
   for (let j = 0; j < SEG; j++) { const a = j * 2; hi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   hlG.setAttribute('position', new T.Float32BufferAttribute(hv, 3)); hlG.setIndex(hi);
@@ -670,7 +705,7 @@ async function rl3Build(wrap, bid) {
   const hl = new T.Mesh(hlG, hlM); hl.visible = false; rotor.add(hl);
 
   // ---- bola y su sombra
-  const ball = new T.Mesh(new T.SphereGeometry(BALL.r, 28, 18), ballMat); ball.visible = false; scene.add(ball);
+  const ball = new T.Mesh(new T.SphereGeometry(BALL.r, Q.ball[0], Q.ball[1]), ballMat); ball.visible = false; scene.add(ball);
   const shT = new T.CanvasTexture(rlSoftTex());
   const shadow = new T.Mesh(new T.PlaneGeometry(0.14, 0.14), new T.MeshBasicMaterial({ map: shT, transparent: true, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.visible = false; scene.add(shadow);
 
@@ -678,7 +713,7 @@ async function rl3Build(wrap, bid) {
   scene.add(new T.HemisphereLight(0xfff0d8, 0x2a1608, 0.55));
   const key = new T.DirectionalLight(0xffd9a2, 2.1); key.position.set(-1.4, 2.6, 1.6); scene.add(key);
   const rim = new T.DirectionalLight(0x9db8ff, 0.7); rim.position.set(1.8, 1.4, -1.2); scene.add(rim);
-  const glint = new T.PointLight(0xffe2b0, 1.1, 4); glint.position.set(0.2, 1.2, 0.4); scene.add(glint);
+  if (!low) { const glint = new T.PointLight(0xffe2b0, 1.1, 4); glint.position.set(0.2, 1.2, 0.4); scene.add(glint); } // la luz puntual suma un cálculo por pixel
 
   const cam = new T.PerspectiveCamera(30, 1, 0.1, 20);
   rl.g3 = { renderer, scene, cam, rotor, ball, shadow, hl, hlM, env, fit: 1, idle: true, base: new T.Vector3(0, 0, 0), tmp: new T.Vector3() };
@@ -716,13 +751,13 @@ function rl3Draw(pose, now) {
 }
 
 // ================================================================ rueda 2D (respaldo sin WebGL)
-function rl2Build(wrap) {
+function rl2Build(wrap, low) {
   const cv = document.createElement('canvas'); cv.className = 'wcv'; cv.id = 'wheel'; wrap.insertBefore(cv, wrap.firstChild);
-  rl.g2 = { cv }; rl.mode = '2d';
+  rl.g2 = { cv, pr: low ? 1 : 2 }; rl.mode = '2d';
   if (document.fonts && document.fonts.load) document.fonts.load('700 20px "Playfair Display"').then(() => { if (rl.g2) { rl2Size($('rlcv')); rlKick(); } });
 }
 function rl2Size(wrap) {
-  const g = rl.g2, cv = g.cv, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const g = rl.g2, cv = g.cv, dpr = Math.min(window.devicePixelRatio || 1, g.pr);
   const w = Math.round(wrap.clientWidth * dpr), h = Math.round(wrap.clientHeight * dpr);
   cv.width = w; cv.height = h; g.S = Math.min(w, h); g.rim = rl2Rim(Math.round(g.S)); g.rot = rl2Rotor(Math.round(g.S));
 }
